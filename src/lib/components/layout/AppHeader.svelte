@@ -1,0 +1,43 @@
+<script lang="ts">
+	import TabNavigation from './TabNavigation.svelte';
+	import ThemeToggle from './ThemeToggle.svelte';
+	import ShortcutsHelp from './ShortcutsHelp.svelte';
+	import { tooltipProps } from '$lib/tooltip';
+	import { Button } from '$lib/components/ui/button';
+	import SettingsIcon from '@lucide/svelte/icons/settings';
+	import TimerIcon from '@lucide/svelte/icons/timer';
+	import { showPopup } from '$lib/api';
+	import { day } from '$lib/stores/day';
+	import { dayRunning } from '$lib/tracking';
+</script>
+
+<header
+	class="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-3 lg:gap-6 lg:px-4"
+>
+	<span class="hidden font-semibold text-foreground lg:inline">Task Tracker</span>
+	<TabNavigation />
+	<div class="ml-auto flex shrink-0 items-center gap-1">
+		{#if dayRunning($day)}
+			<Button
+				variant="ghost"
+				size="icon"
+				aria-label="Show timer popup"
+				onclick={showPopup}
+				{...tooltipProps('Show the timer popup')}
+			>
+				<TimerIcon />
+			</Button>
+		{/if}
+		<ShortcutsHelp />
+		<ThemeToggle />
+		<Button
+			variant="ghost"
+			size="icon"
+			href="/settings"
+			aria-label="Settings"
+			{...tooltipProps('Open settings')}
+		>
+			<SettingsIcon />
+		</Button>
+	</div>
+</header>

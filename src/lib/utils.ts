@@ -1,0 +1,54 @@
+export { cn } from 'cn';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type WithoutChild<T> = T extends { child?: any } ? Omit<T, 'child'> : T;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type WithoutChildren<T> = T extends { children?: any } ? Omit<T, 'children'> : T;
+export type WithoutChildrenOrChild<T> = WithoutChildren<WithoutChild<T>>;
+export type WithElementRef<T, U extends HTMLElement = HTMLElement> = T & { ref?: U | null };
+
+/** Decimal hours for display: 1.25 is 1 h 15 min. */
+export function formatDecimalHours(hours: number): string {
+	return hours.toFixed(2);
+}
+
+/** Clock-style hours for a single task: 1.25 is "1:15". */
+export function formatHM(hours: number): string {
+	const total = Math.round(hours * 60);
+	return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** Clock-style time for seconds, rounded to the nearest minute: 4530 is "1:16". */
+export function formatSecsHM(secs: number): string {
+	return formatHM(Math.round(secs / 60) / 60);
+}
+
+/** "spent / scheduled" for a task, both rounded to the nearest minute: "0:40 / 1:15". */
+export function formatSpent(spentSecs: number, scheduledSecs: number): string {
+	return `${formatSecsHM(spentSecs)} / ${formatSecsHM(scheduledSecs)}`;
+}
+
+/** Clock-style minutes for the timer popup: 75 is "1:15". */
+export function formatMS(secs: number): string {
+	return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+}
+
+/** Hours for the overrun rounded to the nearest quarter hour, at least one quarter. */
+export function overrunHours(overrunSecs: number): number {
+	return Math.max(1, Math.round(overrunSecs / 900)) * 0.25;
+}
+
+/** Parses "1:30", "1.5", "1,5" or "90m" into decimal hours; null when unparseable or negative. */
+export function parseDuration(text: string): number | null {
+	const s = text.trim().toLowerCase();
+	let m: RegExpMatchArray | null;
+	if ((m = s.match(/^(\d+):(\d{1,2})$/))) return Number(m[1]) + Number(m[2]) / 60;
+	if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*m(?:in)?$/))) return Number(m[1].replace(',', '.')) / 60;
+	if ((m = s.match(/^(\d+(?:[.,]\d+)?)\s*h?$/))) return Number(m[1].replace(',', '.'));
+	return null;
+}
+
+/** `n` held between `min` and `max` (either may be left out). */
+export function clamp(n: number, min = -Infinity, max = Infinity): number {
+	return Math.min(max, Math.max(min, n));
+}

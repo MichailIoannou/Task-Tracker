@@ -1,0 +1,2 @@
+# Folders `tauri dev` should not watch (generated Android project and its Gradle output)
+gen/android

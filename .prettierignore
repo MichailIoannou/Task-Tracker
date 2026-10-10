@@ -1,0 +1,11 @@
+node_modules
+.svelte-kit
+build
+src-tauri
+Publish
+logs
+Project Overview
+bun.lock
+static
+e2e/.output
+e2e/screenshots

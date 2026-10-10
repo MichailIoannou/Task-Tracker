@@ -1,0 +1,105 @@
+export type TaskStatus = 'todo' | 'in-progress' | 'done' | 'no-status';
+
+export interface Tag {
+	id: string;
+	name: string;
+	/** Nord swatch name, e.g. "nord11" */
+	color: string;
+	/** Tasks carrying a tag with this off are left out of time totals (always off for Break). */
+	track: boolean;
+}
+
+export type PropertyType = 'text' | 'number' | 'date' | 'checkbox';
+
+export interface CustomProperty {
+	id: string;
+	name: string;
+	type: PropertyType;
+	/** string for text and date, number or null for number, boolean for checkbox */
+	value: string | number | boolean | null;
+}
+
+export interface Task {
+	id: string;
+	title: string;
+	/** YYYY-MM-DD; null = undated, shown on Today until given a date */
+	date: string | null;
+	/** Decimal hours */
+	duration: number;
+	status: TaskStatus;
+	tagIds: string[];
+	description: string;
+	customProperties: CustomProperty[];
+	/** RFC 3339 */
+	completedAt: string | null;
+	createdAt: string;
+	updatedAt: string;
+	/** Its duration is time actually tracked; starting it again continues from there */
+	tracked: boolean;
+	/** The exact seconds tracked on it; `duration` is this rounded to 15 minutes */
+	trackedSecs: number;
+	/** The stretches of time it was tracked in, oldest first (older tracked time has none); their sum is at most `trackedSecs` */
+	stretches: Stretch[];
+}
+
+/** One stretch of tracked time; RFC 3339 local times */
+export interface Stretch {
+	start: string;
+	end: string;
+}
+
+export interface NewTask {
+	title: string;
+	date: string | null;
+	duration: number;
+	status: TaskStatus;
+	tagIds: string[];
+}
+
+export interface Timer {
+	taskId: string;
+	plannedSecs: number;
+	elapsedSecs: number;
+	/** A break: `taskId` is then the break task. */
+	isBreak: boolean;
+	/** The task that resumes when the break ends; null if nothing was tracked before it. */
+	resumeTaskId: string | null;
+}
+
+export interface DayTracker {
+	/** Local YYYY-MM-DD */
+	date: string;
+	/** RFC 3339, rounded down to the quarter hour */
+	startedAt: string;
+	/** Total seconds the day clock was stopped or frozen; not shown anywhere at the moment */
+	frozenSecs: number;
+	/** RFC 3339 while the day is stopped (day button) or frozen (interrupted tracking); null while it runs */
+	frozenSince: string | null;
+}
+
+export interface PopupMonitor {
+	name: string;
+	width: number;
+	height: number;
+	primary: boolean;
+	chosen: boolean;
+}
+
+export interface LogEntry {
+	/** RFC 3339 */
+	time: string;
+	level: string;
+	source: 'main' | 'popup' | 'backend' | 'system';
+	message: string;
+}
+
+/** A problem the backend wants the user to see; extend the union for new kinds. */
+export type Oops =
+	| { kind: 'corruptData'; path: string; reason: string }
+	| {
+			kind: 'interruptedTracking';
+			taskId: string;
+			title: string;
+			stoppedAt: string;
+			elapsedSecs: number;
+	  };

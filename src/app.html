@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" href="%sveltekit.assets%/favicon.png" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<title>Task Tracker</title>
+		<script>
+			try {
+				document.documentElement.dataset.theme =
+					localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
+				var scheme = localStorage.getItem('scheme');
+				document.documentElement.dataset.scheme =
+					scheme === 'catppuccin' || scheme === 'islands' ? scheme : 'nord';
+				var vibrancy = Number(localStorage.getItem('vibrancy'));
+				if (localStorage.getItem('vibrancy') !== null && isFinite(vibrancy))
+					document.documentElement.style.setProperty(
+						'--vibrancy',
+						String(Math.max(0, Math.min(100, vibrancy)))
+					);
+			} catch (e) {}
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

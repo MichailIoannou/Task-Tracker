@@ -1,0 +1,130 @@
+<script lang="ts">
+	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { addDays, addMonths, formatDate, monthGrid } from '$lib/dates';
+	import { taskDropZone } from '$lib/dnd';
+	import { today } from '$lib/stores/today';
+	import { cn, formatDecimalHours } from '$lib/utils';
+
+	let {
+		selected = $bindable(),
+		month = $bindable(selected.slice(0, 8) + '01'),
+		marked,
+		totals,
+		ondropday,
+		compact = false
+	}: {
+		selected: string;
+		/** First of the shown month, as a date key. Bind it to keep the month across screens. */
+		month?: string;
+		marked: Set<string>;
+		/** Summed hours per date key, shown in each day cell. */
+		totals: Map<string, number>;
+		ondropday?: (taskId: string, date: string) => void;
+		/** Phone sizing: 44px buttons and cells, and one header row with a short month name. */
+		compact?: boolean;
+	} = $props();
+
+	const weekdays = Array.from({ length: 7 }, (_, i) =>
+		formatDate(addDays('2024-01-01', i), { weekday: 'short' })
+	);
+
+	const days = $derived(monthGrid(month));
+
+	function shiftMonth(delta: number) {
+		month = addMonths(month, delta);
+	}
+
+	function select(day: string) {
+		selected = day;
+		month = day.slice(0, 8) + '01';
+	}
+
+	// Only a calendar given `ondropday` takes drops; elsewhere a day cell has no drag listeners at all.
+	function dropZone(node: HTMLElement, day: string) {
+		return ondropday ? taskDropZone(node, { ondrop: (id) => ondropday?.(id, day) }) : undefined;
+	}
+</script>
+
+<div class="flex h-full min-h-0 flex-col gap-4">
+	<div class={cn('flex items-center gap-2', !compact && 'flex-wrap')}>
+		<Button
+			variant="outline"
+			size="icon"
+			class={cn(compact && 'size-11')}
+			aria-label="Previous month"
+			onclick={() => shiftMonth(-1)}
+		>
+			<ChevronLeft />
+		</Button>
+		<Button
+			variant="outline"
+			size="icon"
+			class={cn(compact && 'size-11')}
+			aria-label="Next month"
+			onclick={() => shiftMonth(1)}
+		>
+			<ChevronRight />
+		</Button>
+		<Button
+			variant="outline"
+			class={cn(compact && 'h-11')}
+			disabled={month.slice(0, 7) === $today.slice(0, 7)}
+			onclick={() => select($today)}>Go To Current</Button
+		>
+		<h1 class={cn('ml-2 font-semibold', compact ? 'min-w-0 truncate text-lg' : 'text-2xl')}>
+			{formatDate(month, { month: compact ? 'short' : 'long', year: 'numeric' })}
+		</h1>
+	</div>
+
+	<div
+		class={cn(
+			'grid grid-cols-7 text-center text-sm text-muted-foreground',
+			compact ? 'gap-0.5' : 'gap-1'
+		)}
+	>
+		{#each weekdays as weekday (weekday)}
+			<div>{weekday}</div>
+		{/each}
+	</div>
+
+	<div class={cn('grid min-h-0 grid-cols-7', compact ? 'gap-0.5' : 'flex-1 grid-rows-6 gap-1')}>
+		{#each days as day (day)}
+			<button
+				type="button"
+				aria-label={formatDate(day, {
+					weekday: 'long',
+					year: 'numeric',
+					month: 'long',
+					day: 'numeric'
+				})}
+				aria-pressed={day === selected}
+				onclick={() => select(day)}
+				use:dropZone={day}
+				class={cn(
+					'flex flex-col items-center justify-center gap-1 rounded-lg text-sm transition-colors',
+					compact ? 'min-h-11' : 'min-h-10',
+					day === selected ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
+					day !== selected && !day.startsWith(month.slice(0, 7)) && 'text-muted-foreground/50',
+					day === $today && 'ring-2 ring-ring',
+					'data-[drag-over]:bg-muted data-[drag-over]:ring-2 data-[drag-over]:ring-ring'
+				)}
+			>
+				{Number(day.slice(8))}
+				<span
+					class={cn(
+						'size-1.5 rounded-full',
+						marked.has(day)
+							? day === selected
+								? 'bg-primary-foreground'
+								: 'bg-primary'
+							: 'invisible'
+					)}
+				></span>
+				<span class="text-[10px] leading-none tabular-nums opacity-75">
+					{totals.has(day) ? formatDecimalHours(totals.get(day) ?? 0) : ''}
+				</span>
+			</button>
+		{/each}
+	</div>
+</div>

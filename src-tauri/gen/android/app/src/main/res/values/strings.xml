@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">"Task Tracker"</string>
+    <string name="main_activity_title">"Task Tracker"</string>
+</resources>

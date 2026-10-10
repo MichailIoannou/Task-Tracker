@@ -1,0 +1,415 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn-svelte/tailwind.css';
+@import '@fontsource-variable/inter';
+@import './themes/catppuccin.css';
+@import './themes/islands.css';
+
+/* Docs are not markup: without this every edit to the notes rebuilds the CSS and reloads both windows in dev. */
+@source not '../Project Overview';
+@source not '../README.md';
+@source not '../e2e';
+
+@theme {
+	--color-nord0: var(--swatch-nord0);
+	--color-nord1: var(--swatch-nord1);
+	--color-nord2: var(--swatch-nord2);
+	--color-nord3: var(--swatch-nord3);
+	--color-nord4: var(--swatch-nord4);
+	--color-nord5: var(--swatch-nord5);
+	--color-nord6: var(--swatch-nord6);
+	--color-nord7: var(--swatch-nord7);
+	--color-nord8: var(--swatch-nord8);
+	--color-nord9: var(--swatch-nord9);
+	--color-nord10: var(--swatch-nord10);
+	--color-nord11: var(--swatch-nord11);
+	--color-nord12: var(--swatch-nord12);
+	--color-nord13: var(--swatch-nord13);
+	--color-nord14: var(--swatch-nord14);
+	--color-nord15: var(--swatch-nord15);
+	--color-swatch-on: var(--swatch-on);
+	--color-swatch-on-10: var(--swatch-on-10);
+	--color-swatch-on-nord9: var(--swatch-on-nord9, var(--swatch-on));
+	--color-swatch-on-nord11: var(--swatch-on-nord11, var(--swatch-on));
+	--color-swatch-on-nord14: var(--swatch-on-nord14, var(--swatch-on));
+	--color-swatch-on-nord15: var(--swatch-on-nord15, var(--swatch-on));
+}
+
+@custom-variant dark (&:where(:root:not([data-theme="light"]) *));
+
+:root {
+	/* --contrast (0..100, set by the settings slider; default 0) mixes surfaces and text away from each other by contrast/2 percent: 0 is plain Nord, 50 a 25% mix, 100 a 50% mix. */
+	--contrast-up: clamp(0%, calc(var(--contrast, 0) * 0.5%), 50%);
+	--surface-up: black;
+	--text-up: white;
+	--background: color-mix(
+		in oklab,
+		var(--color-nord0) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--foreground: color-mix(
+		in oklab,
+		var(--color-nord6) calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--card: color-mix(
+		in oklab,
+		var(--color-nord1) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--card-foreground: color-mix(
+		in oklab,
+		var(--color-nord6) calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--popover: color-mix(
+		in oklab,
+		var(--color-nord1) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--popover-foreground: color-mix(
+		in oklab,
+		var(--color-nord6) calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--primary: var(--color-nord8);
+	--primary-foreground: var(--color-nord0);
+	--secondary: var(--color-nord2);
+	--secondary-foreground: var(--color-nord6);
+	--muted: color-mix(
+		in oklab,
+		var(--color-nord2) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--muted-foreground: color-mix(
+		in oklab,
+		var(--color-nord4) calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--accent: var(--color-nord7);
+	--accent-foreground: var(--color-nord0);
+	--destructive: var(--color-nord11);
+	--border: color-mix(
+		in oklab,
+		var(--color-nord2) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--input: color-mix(
+		in oklab,
+		var(--color-nord2) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--ring: var(--color-nord8);
+	--swatch-nord0: #2e3440;
+	--swatch-nord1: #3b4252;
+	--swatch-nord2: #434c5e;
+	--swatch-nord3: #4c566a;
+	--swatch-nord4: #d8dee9;
+	--swatch-nord5: #e5e9f0;
+	--swatch-nord6: #eceff4;
+	--raw-swatch-nord7: #8fbcbb;
+	--raw-swatch-nord8: #88c0d0;
+	--raw-swatch-nord9: #81a1c1;
+	--raw-swatch-nord10: #5e81ac;
+	--raw-swatch-nord11: #bf616a;
+	--raw-swatch-nord12: #d08770;
+	--raw-swatch-nord13: #ebcb8b;
+	--raw-swatch-nord14: #a3be8c;
+	--raw-swatch-nord15: #b48ead;
+	--swatch-on: #2e3440;
+	--swatch-on-10: #eceff4;
+	--radius: 0.625rem;
+	color-scheme: dark;
+}
+
+/*
+ * Vibrancy (--vibrancy 0..100, set by the settings slider; default 50 = the theme's own colours).
+ * The scheme files define the raw coloured values (--raw-swatch-nord7..15, and --raw-primary / -accent / -ring / -destructive
+ * in Catppuccin and Islands); this is the one place that turns them into the used values by scaling OKLCH chroma:
+ * 0 -> x0.25, 50 -> x1 (exactly), 100 -> x1.6, linear in between. Neutrals (nord0..6, backgrounds, borders, text) are not touched.
+ * Without relative colour syntax the raw value is used as is and the slider does nothing.
+ */
+:root {
+	--vibrancy-scale: calc(
+		0.25 + 0.75 * min(clamp(0, var(--vibrancy, 50), 100), 50) / 50 + 0.6 *
+			max(clamp(0, var(--vibrancy, 50), 100) - 50, 0) / 50
+	);
+	--swatch-nord7: var(--raw-swatch-nord7);
+	--swatch-nord8: var(--raw-swatch-nord8);
+	--swatch-nord9: var(--raw-swatch-nord9);
+	--swatch-nord10: var(--raw-swatch-nord10);
+	--swatch-nord11: var(--raw-swatch-nord11);
+	--swatch-nord12: var(--raw-swatch-nord12);
+	--swatch-nord13: var(--raw-swatch-nord13);
+	--swatch-nord14: var(--raw-swatch-nord14);
+	--swatch-nord15: var(--raw-swatch-nord15);
+}
+:root[data-scheme]:not([data-scheme='nord']) {
+	--primary: var(--raw-primary);
+	--accent: var(--raw-accent);
+	--ring: var(--raw-ring);
+	--destructive: var(--raw-destructive);
+}
+@supports (color: oklch(from red l c h)) {
+	:root {
+		--swatch-nord7: oklch(from var(--raw-swatch-nord7) l calc(c * var(--vibrancy-scale)) h);
+		--swatch-nord8: oklch(from var(--raw-swatch-nord8) l calc(c * var(--vibrancy-scale)) h);
+		--swatch-nord9: oklch(from var(--raw-swatch-nord9) l calc(c * var(--vibrancy-scale)) h);
+		--swatch-nord10: oklch(from var(--raw-swatch-nord10) l calc(c * var(--vibrancy-scale)) h);
+		--swatch-nord11: oklch(from var(--raw-swatch-nord11) l calc(c * var(--vibrancy-scale)) h);
+		--swatch-nord12: oklch(from var(--raw-swatch-nord12) l calc(c * var(--vibrancy-scale)) h);
+		--swatch-nord13: oklch(from var(--raw-swatch-nord13) l calc(c * var(--vibrancy-scale)) h);
+		--swatch-nord14: oklch(from var(--raw-swatch-nord14) l calc(c * var(--vibrancy-scale)) h);
+		--swatch-nord15: oklch(from var(--raw-swatch-nord15) l calc(c * var(--vibrancy-scale)) h);
+	}
+	:root[data-scheme]:not([data-scheme='nord']) {
+		--primary: oklch(from var(--raw-primary) l calc(c * var(--vibrancy-scale)) h);
+		--accent: oklch(from var(--raw-accent) l calc(c * var(--vibrancy-scale)) h);
+		--ring: oklch(from var(--raw-ring) l calc(c * var(--vibrancy-scale)) h);
+		--destructive: oklch(from var(--raw-destructive) l calc(c * var(--vibrancy-scale)) h);
+	}
+}
+
+:root[data-theme='light'] {
+	--background: color-mix(
+		in oklab,
+		var(--color-nord6) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--foreground: color-mix(
+		in oklab,
+		var(--color-nord0) calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--card: color-mix(
+		in oklab,
+		var(--color-nord5) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--card-foreground: color-mix(
+		in oklab,
+		var(--color-nord0) calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--popover: color-mix(
+		in oklab,
+		var(--color-nord5) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--popover-foreground: color-mix(
+		in oklab,
+		var(--color-nord0) calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--primary: var(--color-nord10);
+	--primary-foreground: var(--color-nord6);
+	--secondary: var(--color-nord4);
+	--secondary-foreground: var(--color-nord1);
+	--muted: color-mix(
+		in oklab,
+		var(--color-nord5) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--muted-foreground: color-mix(
+		in oklab,
+		var(--color-nord2) calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--accent: var(--color-nord9);
+	--accent-foreground: var(--color-nord0);
+	--destructive: var(--color-nord11);
+	--border: color-mix(
+		in oklab,
+		var(--color-nord4) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--input: color-mix(
+		in oklab,
+		var(--color-nord4) calc(100% - var(--contrast-up)),
+		var(--surface-up)
+	);
+	--ring: var(--color-nord10);
+	--surface-up: white;
+	--text-up: black;
+	color-scheme: light;
+}
+
+@theme inline {
+	--font-sans: 'Inter Variable', sans-serif;
+	--color-ring: var(--ring);
+	--color-input: var(--input);
+	--color-border: var(--border);
+	--color-destructive: var(--destructive);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-accent: var(--accent);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-muted: var(--muted);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-secondary: var(--secondary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-primary: var(--primary);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-popover: var(--popover);
+	--color-card-foreground: var(--card-foreground);
+	--color-card: var(--card);
+	--color-foreground: var(--foreground);
+	--color-background: var(--background);
+	--radius-sm: calc(var(--radius) * 0.6);
+	--radius-md: calc(var(--radius) * 0.8);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) * 1.4);
+	--radius-2xl: calc(var(--radius) * 1.8);
+	--radius-3xl: calc(var(--radius) * 2.2);
+	--radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border) transparent;
+	}
+	body {
+		@apply bg-background text-foreground;
+	}
+	html {
+		@apply font-sans;
+	}
+}
+
+/* Block editor (task description): content styles; there is no typography plugin. */
+.block-editor-wrap .block-editor {
+	min-height: 12rem;
+	padding: 0.25rem 0.5rem;
+	font-size: 0.875rem;
+	line-height: 1.6;
+	outline: none;
+	overflow-wrap: anywhere;
+}
+.block-editor-wrap[data-empty='true'] .block-editor > p:first-child::before {
+	content: var(--placeholder);
+	float: left;
+	height: 0;
+	pointer-events: none;
+	color: var(--muted-foreground);
+}
+.block-editor > * + * {
+	margin-top: 0.5rem;
+}
+.block-editor h1 {
+	font-size: 1.5rem;
+	font-weight: 700;
+	line-height: 1.3;
+	margin-top: 1rem;
+}
+.block-editor h2 {
+	font-size: 1.25rem;
+	font-weight: 650;
+	line-height: 1.35;
+	margin-top: 0.875rem;
+}
+.block-editor h3 {
+	font-size: 1.05rem;
+	font-weight: 600;
+	margin-top: 0.75rem;
+}
+.block-editor ul,
+.block-editor ol {
+	padding-left: 1.5rem;
+}
+.block-editor ul {
+	list-style: disc;
+}
+.block-editor ul ul {
+	list-style: circle;
+}
+.block-editor ol {
+	list-style: decimal;
+}
+.block-editor li > * + * {
+	margin-top: 0.25rem;
+}
+.block-editor ul[data-type='taskList'] {
+	list-style: none;
+	padding-left: 0.25rem;
+}
+.block-editor ul[data-type='taskList'] li {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+}
+.block-editor ul[data-type='taskList'] li > label {
+	flex: none;
+	margin-top: 0.3rem;
+	user-select: none;
+}
+.block-editor ul[data-type='taskList'] li > label input {
+	accent-color: var(--primary);
+	cursor: pointer;
+}
+.block-editor ul[data-type='taskList'] li > div {
+	flex: 1;
+	min-width: 0;
+}
+.block-editor ul[data-type='taskList'] li[data-checked='true'] > div {
+	color: var(--muted-foreground);
+	text-decoration: line-through;
+}
+.block-editor blockquote {
+	border-left: 3px solid var(--border);
+	padding-left: 0.75rem;
+	color: var(--muted-foreground);
+}
+.block-editor pre {
+	overflow-x: auto;
+	border-radius: var(--radius-md);
+	background: var(--muted);
+	padding: 0.5rem 0.75rem;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 0.8125rem;
+}
+.block-editor code {
+	border-radius: var(--radius-sm);
+	background: var(--muted);
+	padding: 0.1em 0.3em;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 0.85em;
+}
+.block-editor pre code {
+	background: none;
+	padding: 0;
+	font-size: inherit;
+}
+.block-editor hr {
+	border: none;
+	border-top: 1px solid var(--border);
+	margin-block: 1rem;
+}
+.block-editor a {
+	color: var(--primary);
+	text-decoration: underline;
+	cursor: pointer;
+}
+.block-editor s {
+	text-decoration: line-through;
+}
+
+/* Phone layout (data-phone is set on <html> when `isPhone`): touch targets of 44 px and 16 px form
+ * text so the page does not zoom on focus. Unlayered on purpose, so it wins over utility classes. */
+html[data-phone]
+	:is(button, [role='button'], a[data-slot='button'], select, input, textarea):not(
+		[data-sonner-toast] *,
+		input[type='checkbox'],
+		input[type='radio']
+	) {
+	min-height: 2.75rem;
+}
+html[data-phone] :is(button, a[data-slot='button']):not([data-sonner-toast] *) {
+	min-width: 2.75rem;
+}
+html[data-phone] :is(input, textarea, select) {
+	font-size: 16px;
+}
+html[data-phone] .block-editor-wrap .block-editor {
+	font-size: 1rem;
+}

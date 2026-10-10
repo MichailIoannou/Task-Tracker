@@ -1,0 +1,237 @@
+//! Per-device settings kept in their own `settings.json` (not in the data file) because Rust needs
+//! them at start-up, before any window script runs. One file on every platform (the app data dir):
+//! the popup monitor and the decorations are read on desktop only, the minimum segment on all of them. The whole file is
+//! loaded once into `SettingsState`; commands change the state and rewrite the file, and the
+//! tracking code reads the state, never the file.
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::{Manager, Runtime};
+
+/// A stretch shorter than this many seconds is given to the task switched to (0: off).
+pub const DEFAULT_MIN_SEGMENT_SECS: u64 = 60;
+pub const MAX_MIN_SEGMENT_SECS: u64 = 3600;
+
+fn default_min_segment_secs() -> u64 {
+    DEFAULT_MIN_SEGMENT_SECS
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// A missing field takes its default, so older files load unchanged.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    /// `null` / absent means the primary monitor. Only read on desktop.
+    #[serde(default)]
+    pub popup_monitor: Option<String>,
+    #[serde(default = "default_min_segment_secs")]
+    pub min_segment_secs: u64,
+    /// The main window's native title bar and borders (desktop). Off: the page draws its own bar.
+    #[serde(default = "default_true")]
+    pub native_decorations: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            popup_monitor: None,
+            min_segment_secs: DEFAULT_MIN_SEGMENT_SECS,
+            native_decorations: true,
+        }
+    }
+}
+
+pub struct SettingsState {
+    path: Option<PathBuf>,
+    pub settings: Mutex<Settings>,
+}
+
+impl SettingsState {
+    pub fn load(path: Option<PathBuf>) -> Self {
+        let settings = path.as_deref().map(load).unwrap_or_default();
+        SettingsState {
+            path,
+            settings: Mutex::new(settings),
+        }
+    }
+
+    /// Changes the settings and rewrites the file; the state keeps the change even if writing fails.
+    pub fn update(&self, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        let mut s = self.settings.lock().map_err(|e| e.to_string())?;
+        f(&mut s);
+        match &self.path {
+            Some(path) => save(path, &s),
+            None => Err("no app data dir".into()),
+        }
+    }
+}
+
+pub fn settings_path<R: Runtime>(app: &impl Manager<R>) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|d| d.join("settings.json"))
+}
+
+/// A missing or unreadable file gives the defaults; unreadable ones are logged.
+fn load(path: &Path) -> Settings {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Settings::default();
+    };
+    serde_json::from_str(&text).unwrap_or_else(|e| {
+        eprintln!("warning: settings.json unreadable, using the defaults: {e}");
+        Settings::default()
+    })
+}
+
+fn save(path: &Path, settings: &Settings) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    // Write beside the target, then rename, like the data file.
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// The chosen popup monitor's name (desktop).
+#[cfg(desktop)]
+pub fn popup_monitor<R: Runtime>(app: &impl Manager<R>) -> Option<String> {
+    let state = app.try_state::<SettingsState>()?;
+    let s = state.settings.lock().ok()?;
+    s.popup_monitor.clone()
+}
+
+/// The one accessor the tracking code uses: the minimum segment in seconds (state, no file read).
+/// Without managed state (bare test apps) the default.
+pub fn min_segment_secs<R: Runtime>(app: &impl Manager<R>) -> u64 {
+    app.try_state::<SettingsState>()
+        .and_then(|s| s.settings.lock().ok().map(|s| s.min_segment_secs))
+        .unwrap_or(DEFAULT_MIN_SEGMENT_SECS)
+}
+
+#[tauri::command]
+pub fn get_min_segment_secs(state: tauri::State<SettingsState>) -> Result<u64, String> {
+    Ok(state.settings.lock().map_err(|e| e.to_string())?.min_segment_secs)
+}
+
+/// Takes effect on the next switch. Clamped to 0..=3600.
+#[tauri::command]
+pub fn set_min_segment_secs(state: tauri::State<SettingsState>, secs: u64) -> Result<(), String> {
+    state.update(|s| s.min_segment_secs = secs.min(MAX_MIN_SEGMENT_SECS))
+}
+
+/// Start-up: creates the main window (`"create": false` in tauri.conf.json) already without its native frame
+/// when the setting is off. tao only turns on client-side decorations on Wayland while it builds the window
+/// (platform_impl/linux/window.rs); a later `set_decorations` is not honoured there.
+#[cfg(desktop)]
+pub fn create_main_window<R: Runtime>(app: &impl Manager<R>) -> tauri::Result<()> {
+    let native = app
+        .try_state::<SettingsState>()
+        .and_then(|s| s.settings.lock().ok().map(|s| s.native_decorations))
+        .unwrap_or(true);
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned();
+    let Some(config) = config else {
+        return Err(tauri::Error::Io(std::io::Error::other(
+            "no window labelled \"main\" in tauri.conf.json",
+        )));
+    };
+    tauri::WebviewWindowBuilder::from_config(app, &config)?
+        .decorations(native)
+        .build()?;
+    Ok(())
+}
+
+/// Whether the main window really has its native frame now (it can differ from the setting until a restart).
+/// The page draws its own title bar when it has not.
+#[tauri::command]
+pub fn get_window_decorated(app: tauri::AppHandle) -> bool {
+    #[cfg(desktop)]
+    if let Some(main) = app.get_webview_window("main") {
+        return main.is_decorated().unwrap_or(true);
+    }
+    #[cfg(mobile)]
+    let _ = app;
+    true
+}
+
+#[tauri::command]
+pub fn get_native_decorations(state: tauri::State<SettingsState>) -> Result<bool, String> {
+    Ok(state
+        .settings
+        .lock()
+        .map_err(|e| e.to_string())?
+        .native_decorations)
+}
+
+/// Applies at once to the main window where the platform allows (the popup is always frameless); on Wayland and
+/// the phone it is only stored and the window follows it at the next start.
+#[tauri::command]
+pub fn set_native_decorations(
+    app: tauri::AppHandle,
+    state: tauri::State<SettingsState>,
+    on: bool,
+) -> Result<(), String> {
+    #[cfg(all(desktop, target_os = "linux"))]
+    let live = !crate::kwin::is_wayland();
+    #[cfg(all(desktop, not(target_os = "linux")))]
+    let live = true;
+    #[cfg(desktop)]
+    if let Some(main) = app.get_webview_window("main").filter(|_| live) {
+        main.set_decorations(on).map_err(|e| e.to_string())?;
+    }
+    #[cfg(mobile)]
+    let _ = app;
+    state.update(|s| s.native_decorations = on)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_fields_take_their_defaults() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!((s.popup_monitor, s.min_segment_secs), (None, 60));
+        let s: Settings = serde_json::from_str(r#"{"popupMonitor":"DP-2"}"#).unwrap();
+        assert_eq!(
+            (s.popup_monitor.as_deref(), s.min_segment_secs),
+            (Some("DP-2"), 60)
+        );
+        let s: Settings = serde_json::from_str(r#"{"minSegmentSecs":0}"#).unwrap();
+        assert_eq!(s.min_segment_secs, 0);
+    }
+
+    #[test]
+    fn native_decorations_default_on_and_load_off() {
+        assert!(Settings::default().native_decorations);
+        let s: Settings = serde_json::from_str(r#"{"popupMonitor":"DP-2"}"#).unwrap();
+        assert!(s.native_decorations);
+        let s: Settings = serde_json::from_str(r#"{"nativeDecorations":false}"#).unwrap();
+        assert!(!s.native_decorations);
+    }
+
+    #[test]
+    fn a_change_is_written_and_keeps_the_other_fields() {
+        let path = std::env::temp_dir().join(format!("task-tracker-settings-{}.json", uuid::Uuid::new_v4()));
+        std::fs::write(&path, r#"{"popupMonitor":"DP-2"}"#).unwrap();
+        let state = SettingsState::load(Some(path.clone()));
+        state.update(|s| s.min_segment_secs = 30).unwrap();
+        let again = load(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(
+            (again.popup_monitor.as_deref(), again.min_segment_secs),
+            (Some("DP-2"), 30)
+        );
+    }
+}
