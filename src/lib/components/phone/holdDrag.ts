@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store';
+import { startBall } from '$lib/dragBall';
 
 // Hold a card, drag it onto a target (a status). One action (`holdDrag`) plus the pure parts:
 // the long-press state machine (`step`) and the hit test (`hitTest`). Targets are any elements
@@ -65,46 +66,30 @@ function targetRects(): TargetRect[] {
 	});
 }
 
-export type HoldDragOptions = { ondrop: (target: string) => void };
+/** `ondrop` gets a status target; `onmenu` is a right-click, or a long press released without moving or dropping. */
+export type HoldDragOptions = { ondrop: (target: string) => void; onmenu?: () => void };
 
 export function holdDrag(node: HTMLElement, options: HoldDragOptions) {
 	let opts = options;
 	let state = IDLE;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let pointerId = -1;
-	let ghost: HTMLElement | null = null;
-	let grab: Point = { x: 0, y: 0 };
+	let ball: ReturnType<typeof startBall> | null = null;
 	let over: string | null = null;
 	let lastDimmed = '';
+	let moved = false;
 
 	const run = (e: HoldEvent) => (state = step(state, e));
 
 	function position(x: number, y: number) {
-		if (ghost) ghost.style.transform = `translate(${x - grab.x}px, ${y - grab.y}px)`;
+		ball?.move(x, y);
 	}
 
 	function start(x: number, y: number) {
 		run({ type: 'hold' });
 		if (state.phase !== 'dragging') return;
 		navigator.vibrate?.(10);
-		const rect = node.getBoundingClientRect();
-		grab = { x: x - rect.left, y: y - rect.top };
-		ghost = node.cloneNode(true) as HTMLElement;
-		ghost.removeAttribute('data-task-id');
-		ghost.setAttribute('aria-hidden', 'true');
-		ghost.inert = true;
-		Object.assign(ghost.style, {
-			position: 'fixed',
-			left: '0',
-			top: '0',
-			width: `${rect.width}px`,
-			zIndex: '100',
-			pointerEvents: 'none',
-			opacity: '0.92',
-			boxShadow: '0 8px 24px rgb(0 0 0 / 0.3)',
-			scale: '1.02'
-		});
-		document.body.appendChild(ghost);
+		ball = startBall(node, x, y, { topLayer: true });
 		position(x, y);
 		lastDimmed = node.style.opacity;
 		node.style.opacity = '0.35';
@@ -114,6 +99,7 @@ export function holdDrag(node: HTMLElement, options: HoldDragOptions) {
 			/* the pointer is already gone */
 		}
 		over = null;
+		moved = false;
 		dragging.set({ over });
 	}
 
@@ -123,8 +109,8 @@ export function holdDrag(node: HTMLElement, options: HoldDragOptions) {
 		const target = over;
 		state = step(state, { type: 'cancel' });
 		if (!wasDragging) return;
-		ghost?.remove();
-		ghost = null;
+		ball?.end(false);
+		ball = null;
 		node.style.opacity = lastDimmed;
 		over = null;
 		dragging.set(null);
@@ -142,6 +128,7 @@ export function holdDrag(node: HTMLElement, options: HoldDragOptions) {
 		node.addEventListener('click', swallow, true);
 		setTimeout(() => node.removeEventListener('click', swallow, true), 150);
 		if (drop && target) opts.ondrop(target);
+		else if (drop && !moved) opts.onmenu?.();
 	}
 
 	function onDown(e: PointerEvent) {
@@ -159,6 +146,8 @@ export function holdDrag(node: HTMLElement, options: HoldDragOptions) {
 		if (state.phase !== 'dragging') return;
 		e.preventDefault();
 		position(e.clientX, e.clientY);
+		if (state.origin && movedBeyond(state.origin, { x: e.clientX, y: e.clientY }, SLOP_PX * 2))
+			moved = true;
 		const id = hitTest(targetRects(), e.clientX, e.clientY);
 		if (id !== over) {
 			over = id;
@@ -176,7 +165,11 @@ export function holdDrag(node: HTMLElement, options: HoldDragOptions) {
 	function onTouchMove(e: TouchEvent) {
 		if (state.phase === 'dragging' && e.cancelable) e.preventDefault();
 	}
-	const onContextMenu = (e: Event) => e.preventDefault();
+	// A mouse right-click opens the menu; a touch long press is handled on release (it is also the drag start).
+	function onContextMenu(e: MouseEvent) {
+		e.preventDefault();
+		if (state.phase === 'idle' && (e as PointerEvent).pointerType !== 'touch') opts.onmenu?.();
+	}
 
 	node.addEventListener('pointerdown', onDown);
 	node.addEventListener('pointermove', onMove);

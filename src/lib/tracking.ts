@@ -1,5 +1,15 @@
-import type { DayTracker, Task, Timer } from '$lib/types';
+import { BREAK_TAG } from '$lib/constants';
+import { clock } from '$lib/dates';
+import type { DayTracker, Tag, Task, Timer } from '$lib/types';
 import { overrunHours } from '$lib/utils';
+
+/** The step of the quick duration buttons (also the shortest duration), in hours. */
+export const DURATION_STEP = 0.25;
+
+/** The duration steppers show for a running task, including one past its planned time (overtime); not on a break or without a timer. */
+export function canAdjustDuration(view: TimerView): boolean {
+	return view.tracking || view.overTime;
+}
 
 export type TimerAction = 'start' | 'pause' | 'resume';
 
@@ -20,6 +30,13 @@ export function timerAction(
 	return task.status !== 'done' ? 'start' : null;
 }
 
+/** Which button the current timer's control shows (pause it, or resume from a break); null when there is nothing to resume. */
+export function currentTimerAction(timer: Timer | null): TimerAction | null {
+	if (!timer) return null;
+	if (!timerView(timer).onBreak) return 'pause';
+	return canResume(timer) ? 'resume' : null;
+}
+
 /** Whether today's tracking is on: started and not stopped (or frozen by an interruption). */
 export function dayRunning(day: DayTracker | null): boolean {
 	return !!day && !day.frozenSince;
@@ -33,6 +50,8 @@ export interface TimerView {
 	tracking: boolean;
 	/** The bar's fill: a break fills every 15 minutes, a task its planned time (past 1 it overflows). */
 	value: number;
+	/** A task is running past its planned time (never a break). */
+	overTime: boolean;
 }
 
 export function timerView(timer: Timer | null): TimerView {
@@ -43,12 +62,7 @@ export function timerView(timer: Timer | null): TimerView {
 		: onBreak
 			? (timer.elapsedSecs % 900) / 900
 			: timer.elapsedSecs / (timer.plannedSecs || 1);
-	return { onBreak, tracking, value };
-}
-
-/** 24-hour HH:MM clock label for a date. */
-export function clock(d: Date): string {
-	return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+	return { onBreak, tracking, value, overTime: !!timer && !onBreak && !tracking };
 }
 
 /** The time of `iso`, prefixed with its date when it is not the same day as `now`. */
@@ -84,4 +98,18 @@ export function newTaskTiming(timer: Timer | null): { overrunSecs: number; durat
 			? timer.elapsedSecs - timer.plannedSecs
 			: 0;
 	return { overrunSecs, duration: overrunSecs ? overrunHours(overrunSecs) : 0.25 };
+}
+
+/** The tags of the most recently used tasks (newest first, no duplicates, never the Break tag), at most `limit`: the popup's quick picks. */
+export function recentTags(tasks: Task[], tags: Tag[], limit = 4): Tag[] {
+	const stamp = (t: Task) => Date.parse(t.updatedAt) || 0;
+	const out: Tag[] = [];
+	for (const task of [...tasks].sort((a, b) => stamp(b) - stamp(a))) {
+		for (const id of task.tagIds) {
+			const tag = tags.find((t) => t.id === id);
+			if (tag && tag.name !== BREAK_TAG && !out.includes(tag)) out.push(tag);
+			if (out.length >= limit) return out;
+		}
+	}
+	return out;
 }

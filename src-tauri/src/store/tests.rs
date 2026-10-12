@@ -1,9 +1,6 @@
 use super::*;
-use chrono::{DateTime, Duration, TimeZone};
-
-fn at(day: u32, h: u32, m: u32, s: u32) -> DateTime<Local> {
-    Local.with_ymd_and_hms(2026, 3, day, h, m, s).unwrap()
-}
+use crate::test_util::{at, new_task, span as span_of};
+use chrono::{DateTime, Duration};
 
 #[test]
 fn update_task_cannot_clear_tracked() {
@@ -60,7 +57,23 @@ fn editing_a_resting_tasks_duration_sets_its_exact_time_but_a_plan_does_not() {
         s.update_task(edited.clone(), true).unwrap().tracked_secs,
         14 * 60 + 5
     );
-    assert_eq!(at_rest.update_task(edited, false).unwrap().tracked_secs, 1800);
+    // Tracked time is the stretch sum: a longer duration is only the plan.
+    assert_eq!(
+        at_rest.update_task(edited, false).unwrap().tracked_secs,
+        14 * 60 + 5
+    );
+}
+
+#[test]
+fn loading_repairs_tracked_time_that_is_not_the_stretch_sum() {
+    let mut s = Store::default();
+    let t = s.create_task(new_task(TaskStatus::Todo));
+    s.credit_tracked(&t.id, 3600, at(10, 9, 0, 0));
+    s.tasks[0].tracked_secs = 7200;
+    let (s, notes) = Store::from_json_noting(&s.to_json().unwrap()).unwrap();
+    assert_eq!(s.tasks[0].tracked_secs, 3600);
+    assert_eq!(notes[0].d, -3600);
+    assert!(needs_pre_merge_copy(&notes));
 }
 
 #[test]
@@ -94,16 +107,6 @@ fn task_without_custom_properties_still_loads() {
     let t = serde_json::from_str::<Task>(json).unwrap();
     assert!(t.custom_properties.is_empty());
     assert_eq!(t.date.as_deref(), Some("2026-01-02"));
-}
-
-fn new_task(status: TaskStatus) -> NewTask {
-    NewTask {
-        title: "Write".into(),
-        date: Some("2026-01-02".into()),
-        duration: 1.5,
-        status,
-        tag_ids: vec![],
-    }
 }
 
 #[test]
@@ -410,13 +413,6 @@ fn malformed_json_fails_to_load() {
     std::fs::remove_file(&path).unwrap();
 }
 
-fn stretch(from: DateTime<Local>, to: DateTime<Local>) -> Stretch {
-    Stretch {
-        start: from.to_rfc3339(),
-        end: to.to_rfc3339(),
-    }
-}
-
 /// A tracked task at rest with two stretches of 10 and 20 minutes (30 min in all).
 fn task_with_stretches(s: &mut Store) -> Task {
     let t = s.create_task(new_task(TaskStatus::Done));
@@ -437,8 +433,8 @@ fn editing_a_duration_down_shortens_the_stretches_from_the_end() {
     assert_eq!(
         t.stretches,
         [
-            stretch(at(10, 9, 0, 0), at(10, 9, 10, 0)),
-            stretch(at(10, 9, 40, 0), at(10, 9, 45, 0))
+            span_of(at(10, 9, 0, 0), at(10, 9, 10, 0)),
+            span_of(at(10, 9, 40, 0), at(10, 9, 45, 0))
         ]
     );
     // down to nothing: every stretch goes
@@ -455,7 +451,7 @@ fn editing_a_duration_to_drop_a_whole_stretch_and_part_of_the_next() {
     // trim directly to 5 minutes: the 20 minute stretch goes, the 10 minute one is cut to 5
     let mut t = t;
     t.trim_stretches(300);
-    assert_eq!(t.stretches, [stretch(at(10, 9, 0, 0), at(10, 9, 5, 0))]);
+    assert_eq!(t.stretches, [span_of(at(10, 9, 0, 0), at(10, 9, 5, 0))]);
 }
 
 #[test]
@@ -465,7 +461,32 @@ fn editing_a_duration_up_leaves_the_stretches_alone() {
     let before = t.stretches.clone();
     t.duration = 1.0;
     let t = s.update_task(t, false).unwrap();
-    assert_eq!((t.tracked_secs, t.stretches), (3600, before));
+    // the longer duration is only the plan: tracked time stays the stretch sum
+    assert_eq!((t.tracked_secs, t.stretches, t.duration), (1800, before, 1.0));
+}
+
+#[test]
+fn a_duration_edit_never_adds_tracked_time_without_a_stretch() {
+    let mut s = Store::default();
+    let mut t = task_with_stretches(&mut s);
+    // down to nothing: the task stays tracked with no time and no stretch
+    t.duration = 0.0;
+    let mut t = s.update_task(t, false).unwrap();
+    assert_eq!((t.tracked, t.tracked_secs, t.stretches.len()), (true, 0, 0));
+    // back up to an hour: only the plan grows, nothing is tracked without a stretch
+    t.duration = 1.0;
+    let t = s.update_task(t, false).unwrap();
+    assert_eq!((t.tracked_secs, t.stretches.len(), t.duration), (0, 0, 1.0));
+    // and loading the saved file does not give the hour back as tracked time
+    let (loaded, _) = Store::from_json_noting(&s.to_json().unwrap()).unwrap();
+    assert_eq!(loaded.tasks[0].tracked_secs, 0);
+    // a stretchless task tracked before stretches existed keeps its time when its plan grows
+    s.create_task(new_task(TaskStatus::Done));
+    let old = s.tasks.last_mut().unwrap();
+    (old.tracked, old.tracked_secs) = (true, 1800);
+    let mut old = old.clone();
+    old.duration = 2.0;
+    assert_eq!(s.update_task(old, false).unwrap().tracked_secs, 1800);
 }
 
 #[test]
@@ -493,17 +514,10 @@ fn a_task_without_stretches_loads_and_stretches_round_trip() {
             "completedAt":null,"createdAt":"x","updatedAt":"x","tracked":true,"trackedSecs":3600}"#;
     let mut t: Task = serde_json::from_str(json).unwrap();
     assert!(t.stretches.is_empty());
-    t.stretches.push(stretch(at(10, 9, 0, 0), at(10, 10, 0, 0)));
+    t.stretches.push(span_of(at(10, 9, 0, 0), at(10, 10, 0, 0)));
     let text = serde_json::to_string(&t).unwrap();
     assert!(text.contains(r#""stretches":[{"start":"#));
     assert_eq!(serde_json::from_str::<Task>(&text).unwrap(), t);
-}
-
-fn span_of(from: DateTime<Local>, to: DateTime<Local>) -> Stretch {
-    Stretch {
-        start: from.to_rfc3339(),
-        end: to.to_rfc3339(),
-    }
 }
 
 fn with_stretches(spans: &[(DateTime<Local>, DateTime<Local>)]) -> Task {
@@ -511,7 +525,7 @@ fn with_stretches(spans: &[(DateTime<Local>, DateTime<Local>)]) -> Task {
     let t = s.create_task(new_task(TaskStatus::Todo));
     let task = s.tasks.iter_mut().find(|k| k.id == t.id).unwrap();
     task.stretches = spans.iter().map(|&(a, b)| span_of(a, b)).collect();
-    task.tracked_secs = task.stretches.iter().map(Stretch::secs).sum::<i64>() as u64;
+    task.tracked_secs = task.stretch_secs() as u64;
     task.clone()
 }
 
@@ -595,7 +609,7 @@ fn merging_a_store_touches_only_tasks_with_something_to_join() {
     ]);
     let (a_id, b_id) = (a.id.clone(), b.id.clone());
     s.tasks = vec![a, b];
-    let changed = s.merge_adjacent_stretches(|_, _| false);
+    let changed = s.merge_adjacent_stretches(&mut None).0;
     assert_eq!(changed.len(), 1);
     assert_eq!(changed[0].id, a_id);
     assert_eq!(s.tasks[0].stretches.len(), 1);
@@ -604,7 +618,7 @@ fn merging_a_store_touches_only_tasks_with_something_to_join() {
     assert_eq!(s.tasks[1].stretches.len(), 2);
     // Two different tasks with touching stretches stay two tasks with a stretch each.
     s.tasks[1].stretches = vec![span_of(at(10, 10, 0, 0), at(10, 10, 30, 0))];
-    assert!(s.merge_adjacent_stretches(|_, _| false).is_empty());
+    assert!(s.merge_adjacent_stretches(&mut None).0.is_empty());
 }
 
 #[test]
@@ -616,15 +630,12 @@ fn merging_keeps_tracked_time_the_stretch_sum_and_moves_the_timed_tasks_timer_wi
     ]);
     let id = t.id.clone();
     s.tasks = vec![t];
-    let mut elapsed = 4000i64;
-    let timed = s.merge_adjacent_stretches(|task, d| {
-        assert_eq!(task, id);
-        elapsed += d;
-        true
-    });
+    let mut timer = Some(crate::timer::Timer::new(id, 7200, 4000));
+    let (timed, moved) = s.merge_adjacent_stretches(&mut timer);
     assert_eq!(timed.len(), 1);
+    assert!(moved);
     assert_eq!(s.tasks[0].tracked_secs, 3600);
-    assert_eq!(elapsed, 3400);
+    assert_eq!(timer.unwrap().elapsed_secs, 3400);
 }
 
 #[test]
@@ -653,7 +664,7 @@ fn the_load_merge_reports_what_it_joined() {
         let mut s = Store::default();
         s.tasks = vec![with_stretches(spans)];
         s.tasks[0].title = "Loop 1".into();
-        s.merge_adjacent_stretches_noted(|_, _| false).1
+        s.merge_stretches_noting(None).notes
     };
     let touching = note(&[
         (at(10, 9, 0, 0), at(10, 9, 30, 0)),
@@ -684,4 +695,111 @@ fn the_load_merge_reports_what_it_joined() {
         (at(10, 9, 40, 0), at(10, 10, 0, 0))
     ])
     .is_empty());
+}
+
+#[test]
+fn add_span_keeps_stretches_oldest_first_and_ignores_empty_spans() {
+    let mut t = with_stretches(&[
+        (at(10, 9, 0, 0), at(10, 9, 30, 0)),
+        (at(10, 11, 0, 0), at(10, 11, 30, 0)),
+    ]);
+    t.add_span(at(10, 10, 0, 0).fixed_offset(), at(10, 10, 30, 0).fixed_offset());
+    t.add_span(at(10, 12, 0, 0).fixed_offset(), at(10, 12, 0, 0).fixed_offset());
+    let starts: Vec<_> = t.stretches.iter().map(|s| s.start.clone()).collect();
+    assert_eq!(t.stretches.len(), 3);
+    assert_eq!(starts[1], at(10, 10, 0, 0).to_rfc3339());
+}
+
+#[test]
+fn a_twin_is_another_task_of_the_same_day_with_the_same_name() {
+    let mut s = Store::default();
+    let a = s.create_task(new_task(TaskStatus::Todo));
+    let b = s.create_task(NewTask {
+        title: "Read".into(),
+        ..new_task(TaskStatus::Todo)
+    });
+    let other_day = s.create_task(NewTask {
+        title: "Read".into(),
+        date: Some("2026-01-03".into()),
+        ..new_task(TaskStatus::Todo)
+    });
+    assert_eq!(s.find_day_twin(&a.id, " read ").map(|t| &t.id), Some(&b.id));
+    assert_eq!(s.find_day_twin(&a.id, "Write"), None);
+    assert_eq!(s.find_day_twin(&other_day.id, "Read"), None);
+}
+
+#[test]
+fn merging_pools_stretches_time_tags_and_descriptions_and_repoints_the_timer() {
+    let mut s = Store::default();
+    let mut a = s.create_task(new_task(TaskStatus::Todo));
+    let mut b = s.create_task(new_task(TaskStatus::Todo));
+    a.description = "one".into();
+    a.tag_ids = vec!["x".into(), "y".into()];
+    b.description = "two".into();
+    b.tag_ids = vec!["y".into(), "z".into()];
+    s.update_task(a.clone(), false).unwrap();
+    s.update_task(b.clone(), false).unwrap();
+    s.credit_tracked(&a.id, 600, at(2, 10, 0, 0));
+    s.credit_tracked(&b.id, 300, at(2, 10, 5, 0));
+    let mut timer = Some(Timer::new(b.id.clone(), 900, 300));
+    let kept = s.merge_tasks(&a.id, &b.id, &mut timer).unwrap();
+    assert_eq!(s.tasks.len(), 1);
+    assert_eq!(kept.description, "one\n\ntwo");
+    assert_eq!(kept.tag_ids, ["x", "y", "z"]);
+    assert_eq!((kept.tracked_secs, kept.stretches.len()), (900, 2));
+    let t = timer.unwrap();
+    assert_eq!((t.task_id.as_str(), t.elapsed_secs), (a.id.as_str(), 900));
+    // The usual pass after every operation joins the touching stretches.
+    let mut timer = None;
+    s.merge_adjacent_stretches(&mut timer);
+    assert_eq!(s.tasks[0].stretches.len(), 1);
+    assert_eq!(s.tasks[0].tracked_secs, 900);
+}
+
+#[test]
+fn a_task_cannot_be_merged_into_itself_or_a_missing_task() {
+    let mut s = Store::default();
+    let a = s.create_task(new_task(TaskStatus::Todo));
+    assert!(s.merge_tasks(&a.id, &a.id, &mut None).is_err());
+    assert!(s.merge_tasks(&a.id, "nope", &mut None).is_err());
+}
+
+#[test]
+fn create_or_merge_task_reuses_day_twin() {
+    let mut s = Store::default();
+    let first = s.create_task(new_task(TaskStatus::Todo));
+    let mut timer = None;
+    let mut dup = new_task(TaskStatus::Todo);
+    dup.title = " write ".into();
+    let (kept, absorbed) = s.create_or_merge_task(dup, &mut timer);
+    assert_eq!(kept.id, first.id);
+    assert!(absorbed.is_some());
+    assert_eq!(s.tasks.len(), 1);
+    assert_eq!(s.tasks[0].duration, 1.5);
+
+    let mut other_day = new_task(TaskStatus::Todo);
+    other_day.date = Some("2026-01-03".into());
+    let (other, absorbed) = s.create_or_merge_task(other_day, &mut timer);
+    assert!(absorbed.is_none());
+    assert_ne!(other.id, first.id);
+    assert_eq!(s.tasks.len(), 2);
+}
+
+#[test]
+fn normalise_merges_twins_made_by_a_move_to_another_day() {
+    let mut s = Store::default();
+    let first = s.create_task(new_task(TaskStatus::Todo));
+    let mut other_day = new_task(TaskStatus::Todo);
+    other_day.date = Some("2026-01-03".into());
+    let mut moved = s.create_task(other_day);
+    assert_eq!(s.tasks.len(), 2);
+    moved.date = first.date.clone();
+    s.update_task(moved.clone(), false).unwrap();
+    assert_eq!(s.tasks.len(), 2);
+    let mut changes = crate::changes::Changes::default();
+    crate::changes::normalise(&mut s, &mut None, &mut changes);
+    assert_eq!(s.tasks.len(), 1);
+    assert_eq!(s.tasks[0].id, first.id);
+    assert_eq!(changes.deleted, vec![moved.id]);
+    assert!(changes.updated.iter().any(|t| t.id == first.id));
 }

@@ -100,7 +100,8 @@
 		<Dialog.Header>
 			<Dialog.Title>Import data?</Dialog.Title>
 			<Dialog.Description>
-				Replace all tasks and tags with the contents of {importName}? This cannot be undone.
+				Replace all tasks and tags with the contents of {importName}? You can undo this afterwards
+				until the app closes.
 			</Dialog.Description>
 		</Dialog.Header>
 		<Dialog.Footer>

@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { clock } from '$lib/dates';
 import {
 	canResume,
-	clock,
 	dayRunning,
 	hoursSince,
 	newTaskTiming,
 	popupIdleHides,
 	popupShouldShow,
+	recentTags,
 	stoppedAtLabel,
 	timerAction,
-	timerView
+	currentTimerAction,
+	timerView,
+	canAdjustDuration
 } from './tracking';
-import type { DayTracker, Timer } from './types';
+import type { DayTracker, Tag, Task, Timer } from './types';
 
 const timer = (taskId: string, isBreak = false, resumeTaskId: string | null = null): Timer => ({
 	taskId,
@@ -33,6 +36,15 @@ describe('timerAction', () => {
 		['done, no timer', { id: 'a', status: 'done' }, null, null]
 	] as const)('%s', (_name, task, t, expected) => {
 		expect(timerAction(task, t)).toBe(expected);
+	});
+});
+
+describe('currentTimerAction', () => {
+	it('pauses a running timer, resumes a break with a task to return to, else offers nothing', () => {
+		expect(currentTimerAction(timer('a'))).toBe('pause');
+		expect(currentTimerAction(null)).toBe(null);
+		expect(currentTimerAction(timer('a', true, 'b'))).toBe('resume');
+		expect(currentTimerAction(timer('a', true))).toBe(null);
 	});
 });
 
@@ -68,19 +80,34 @@ describe('timerView', () => {
 	});
 
 	it('shows nothing without a timer', () => {
-		expect(timerView(null)).toEqual({ onBreak: false, tracking: false, value: 0 });
+		expect(timerView(null)).toEqual({ onBreak: false, tracking: false, value: 0, overTime: false });
 	});
 
 	it('is green and fills with the planned time while a task is within it', () => {
-		expect(timerView(t(300, 900))).toEqual({ onBreak: false, tracking: true, value: 1 / 3 });
+		expect(timerView(t(300, 900))).toEqual({
+			onBreak: false,
+			tracking: true,
+			value: 1 / 3,
+			overTime: false
+		});
 	});
 
 	it('is red and overflows once the task is past its time', () => {
-		expect(timerView(t(1800, 900))).toEqual({ onBreak: false, tracking: false, value: 2 });
+		expect(timerView(t(1800, 900))).toEqual({
+			onBreak: false,
+			tracking: false,
+			value: 2,
+			overTime: true
+		});
 	});
 
 	it('is red during a break and wraps every 15 minutes', () => {
-		expect(timerView(t(1350, 0, true))).toEqual({ onBreak: true, tracking: false, value: 0.5 });
+		expect(timerView(t(1350, 0, true))).toEqual({
+			onBreak: true,
+			tracking: false,
+			value: 0.5,
+			overTime: false
+		});
 	});
 });
 
@@ -146,5 +173,41 @@ describe('newTaskTiming', () => {
 		['long overrun', t(900 + 3600), 3600, 1]
 	])('%s', (_name, tm, overrunSecs, duration) => {
 		expect(newTaskTiming(tm)).toEqual({ overrunSecs, duration });
+	});
+});
+
+describe('recentTags', () => {
+	const tag = (id: string, name = id): Tag => ({ id, name, color: 'nord11', track: true });
+	const all = [tag('a'), tag('b'), tag('c'), tag('d'), tag('e'), tag('br', 'Break')];
+	const task = (updatedAt: string, tagIds: string[]) => ({ updatedAt, tagIds }) as Task;
+
+	it('lists the newest tasks tags first, once each, up to the limit', () => {
+		const tasks = [
+			task('2026-10-01T10:00:00Z', ['e']),
+			task('2026-10-03T10:00:00Z', ['a', 'b']),
+			task('2026-10-02T10:00:00Z', ['b', 'c', 'd']),
+			task('2026-10-04T10:00:00Z', [])
+		];
+		expect(recentTags(tasks, all).map((t) => t.id)).toEqual(['a', 'b', 'c', 'd']);
+		expect(recentTags(tasks, all, 2).map((t) => t.id)).toEqual(['a', 'b']);
+	});
+
+	it('skips the Break tag and unknown ids', () => {
+		expect(recentTags([task('2026-10-01T10:00:00Z', ['br', 'zz', 'a'])], all)).toEqual([all[0]]);
+	});
+});
+
+describe('canAdjustDuration', () => {
+	const t = (elapsedSecs: number, isBreak = false): Timer => ({
+		...timer('a', isBreak),
+		elapsedSecs,
+		plannedSecs: 900
+	});
+
+	it('is offered within the planned time and in overtime, not on a break or without a timer', () => {
+		expect(canAdjustDuration(timerView(t(300)))).toBe(true);
+		expect(canAdjustDuration(timerView(t(1800)))).toBe(true);
+		expect(canAdjustDuration(timerView(t(300, true)))).toBe(false);
+		expect(canAdjustDuration(timerView(null))).toBe(false);
 	});
 });

@@ -1,21 +1,44 @@
 <script lang="ts">
+	import { openTask } from '$lib/taskPanel';
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { listen } from '@tauri-apps/api/event';
 	import { toast } from 'svelte-sonner';
 	import { Toaster } from '$lib/components/ui/sonner';
 	import TitleBar from '$lib/components/layout/TitleBar.svelte';
-	import { loadNativeDecorations, windowDecorated } from '$lib/stores/settings';
+	import {
+		loadNativeDecorations,
+		loadSkipRecentAnimations,
+		loadWheelEffect,
+		loadDragAsText,
+		windowDecorated
+	} from '$lib/stores/settings';
 	import AppHeader from '$lib/components/layout/AppHeader.svelte';
 	import PhoneShell from '$lib/components/phone/PhoneShell.svelte';
 	import { isPhone } from '$lib/platform';
 	import OopsPopup from '$lib/components/main/OopsPopup.svelte';
+	import TaskPanel from '$lib/components/main/TaskPanel.svelte';
+	import MergePrompt from '$lib/components/shared/MergePrompt.svelte';
 
 	let { children } = $props();
 
+	function onclick(e: MouseEvent) {
+		if (isPhone || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey)
+			return;
+		const m = (e.target as HTMLElement)
+			.closest('a')
+			?.getAttribute('href')
+			?.match(/^\/task\/([^/?#]+)$/);
+		if (!m) return;
+		e.preventDefault();
+		openTask(m[1]);
+	}
+
 	onMount(() => {
 		if (!isPhone) loadNativeDecorations();
-		const unlisten = listen<string>('open-task', (e) => goto('/task/' + e.payload));
+		loadSkipRecentAnimations();
+		loadWheelEffect();
+		loadDragAsText();
+		const unlisten = listen<string>('open-task', (e) => openTask(e.payload));
 		// Tauri command errors arrive as plain strings.
 		function onRejection(e: PromiseRejectionEvent) {
 			toast.error(typeof e.reason === 'string' ? e.reason : String(e.reason));
@@ -32,15 +55,18 @@
 {#if isPhone}
 	<PhoneShell>{@render children()}</PhoneShell>
 {:else}
-	<div class="flex h-screen flex-col bg-background text-foreground">
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="flex h-screen flex-col bg-background text-foreground" {onclick}>
 		{#if !$windowDecorated}<TitleBar />{/if}
 		<AppHeader />
 		<main class="flex-1 overflow-y-auto p-4 md:p-6">
 			{@render children()}
 		</main>
+		<TaskPanel />
 	</div>
 {/if}
 <OopsPopup />
+<MergePrompt />
 <!-- On the phone the toasts sit above the bottom bar. -->
 {#if isPhone}
 	<Toaster

@@ -3,8 +3,15 @@
 		value,
 		size = 'md',
 		animated = true,
+		slow = false,
 		class: className = ''
-	}: { value: number; size?: 'sm' | 'md'; animated?: boolean; class?: string } = $props();
+	}: {
+		value: number;
+		size?: 'sm' | 'md';
+		animated?: boolean;
+		slow?: boolean;
+		class?: string;
+	} = $props();
 
 	const id = $props.id();
 
@@ -58,7 +65,11 @@
 			stroke-linecap="round"
 		/>
 		<g clip-path="url(#{id}-clip)">
-			<g class="wave" class:paused={!animated} style="--wavelength: {wavelength}px">
+			<g
+				class="wave"
+				class:paused={!animated}
+				style="--wavelength: {wavelength}px; --flow: {slow ? 3 : 1}s"
+			>
 				<path
 					d={path}
 					fill="none"
@@ -81,7 +92,7 @@
 	}
 
 	.wave {
-		animation: flow 1s linear infinite;
+		animation: flow var(--flow, 1s) linear infinite;
 	}
 
 	.wave.paused {

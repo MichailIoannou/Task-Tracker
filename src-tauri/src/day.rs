@@ -39,9 +39,12 @@ pub struct DayTracker {
     pub late_secs: u64,
 }
 
+/// The `YYYY-MM-DD` format of a task's `date`.
+pub const DATE_FMT: &str = "%Y-%m-%d";
+
 /// Local YYYY-MM-DD.
 pub fn date_key(t: DateTime<Local>) -> String {
-    t.format("%Y-%m-%d").to_string()
+    t.format(DATE_FMT).to_string()
 }
 
 /// Rounds down to the previous quarter hour (8:25 -> 8:15).
@@ -130,7 +133,7 @@ impl Store {
         task.add_stretch(secs.saturating_sub(task.tracked_secs), at);
         task.tracked_secs = secs;
         task.trim_stretches(secs);
-        task.duration = round_quarter_secs(secs) as f64 / 3600.0;
+        task.set_duration_from_secs(secs);
         task.tracked = true;
         task.updated_at = now();
         Some(task.clone())
@@ -199,7 +202,7 @@ impl Store {
     pub fn discard_session(&mut self, id: &str, prior: Option<f64>, planned_secs: u64) -> Option<Task> {
         let task = self.tasks.iter_mut().find(|t| t.id == id)?;
         if task.tracked {
-            task.duration = round_quarter_secs(task.tracked_secs) as f64 / 3600.0;
+            task.rederive_duration();
         } else if let Some(prior) = prior.filter(|_| round_secs(task.duration) == planned_secs) {
             task.duration = prior;
         }
@@ -235,7 +238,7 @@ impl Store {
     /// one; when the first one is resized or moved (or back-dated) to before the start, the start
     /// follows it earlier. It leaves the start when nothing is tracked yet (the next change
     /// trims it). A late first start (`late_secs`) is the lead-in the first task takes, so it is
-    /// kept. Run after every change (`changes::apply`). True when the start moved.
+    /// kept. Run after every change by `changes::normalise` (from `changes::apply`). True when the start moved.
     pub fn trim_day_start(&mut self, timer: &Option<Timer>, now: DateTime<Local>) -> bool {
         let Some(day) = self.day(&date_key(now)) else {
             return false;
@@ -243,11 +246,11 @@ impl Store {
         let Ok(started) = DateTime::parse_from_rfc3339(&day.started_at) else {
             return false;
         };
-        let Ok(date) = NaiveDate::parse_from_str(&day.date, "%Y-%m-%d") else {
+        let Ok(date) = NaiveDate::parse_from_str(&day.date, DATE_FMT) else {
             return false;
         };
         let lead = Duration::seconds(day.late_secs as i64 + START_SLACK_SECS);
-        let Some(first) = crate::timeline::first_start(self, timer, now, date) else {
+        let Some(first) = crate::blocks::first_start(self, timer, now, date) else {
             return false;
         };
         // Earlier by more than the slack.
@@ -402,7 +405,7 @@ impl Store {
             return BreakEnd::Removed;
         }
         let task = &mut self.tasks[i];
-        task.duration = round_quarter_secs(kept) as f64 / 3600.0;
+        task.set_duration_from_secs(kept);
         task.tracked = true;
         task.add_stretch(kept.saturating_sub(task.tracked_secs), at);
         task.tracked_secs = kept;

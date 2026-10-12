@@ -1,7 +1,17 @@
 // The drag previews and the arrow-key steps: where a dragged edge, a moved block or an edge stepped with
 // the keyboard would land, by the backend's rules (`timelineRules.ts`). Kept apart from `timeline.ts`.
-import { moveStretch, nextStop, resizeStretches, type Edge } from './timelineRules';
-import { QUARTER, type TimelineBlock } from './timeline';
+import {
+	moveStretch,
+	nextStop,
+	resizePlannedEnd,
+	MINUTE,
+	QUARTER,
+	resizeStretches,
+	setTrackedRange,
+	occ,
+	type Edge
+} from './timelineRules';
+import type { TimelineBlock } from './timeline';
 
 /** A resize in progress: where the dragged edge ends up and which neighbour edge it pushes. */
 export interface ResizePreview {
@@ -89,4 +99,38 @@ export function keyStop(
 		? (resizePreview(blocks, i, edge, at + dir * QUARTER, now, steal)?.to ?? null)
 		: nextStop(blocks, b, edge, dir, now, steal);
 	return to === null || to === at ? null : to;
+}
+
+/**
+ * Where dragging the planned end of `blocks[i]` toward `want` lands (`resizePlannedEnd`, the backend's
+ * rule; the end may lie in the future): the new planned end, the tracked end when the plan is cleared,
+ * or null when the rule refuses (the running block).
+ */
+export function planEndPreview(blocks: TimelineBlock[], i: number, want: number): number | null {
+	const b = blocks[i];
+	if (!b) return null;
+	const res = resizePlannedEnd(blocks, b, want);
+	if ('error' in res) return null;
+	const own = res.changes[0];
+	return own ? (own.planEnd ?? b.end) : (b.planEnd ?? b.end);
+}
+
+/**
+ * Where the tracked end of the fully planned block `blocks[i]` goes when dragged toward `want`
+ * (`setTrackedRange`, the backend's rule, set exactly): to the whole minute, clamped to a minute
+ * after the start, now and the next block's start (or the block's own planned end, when later).
+ * Null when the rule refuses anyway.
+ */
+export function rangePreview(
+	blocks: TimelineBlock[],
+	i: number,
+	want: number,
+	now: number
+): number | null {
+	const b = blocks[i];
+	if (!b) return null;
+	const next = blocks[i + 1];
+	const hi = next ? Math.max(next.start, occ(b)) : Infinity;
+	const to = Math.min(Math.max(Math.round(want / MINUTE) * MINUTE, b.start + MINUTE), now, hi);
+	return 'error' in setTrackedRange(blocks, b, b.start, to, now) ? null : to;
 }

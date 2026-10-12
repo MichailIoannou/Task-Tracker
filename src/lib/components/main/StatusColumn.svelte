@@ -2,6 +2,7 @@
 	import StatusBadge from '$lib/components/shared/StatusBadge.svelte';
 	import CompactTask from '$lib/components/shared/CompactTask.svelte';
 	import TaskCard from '$lib/components/shared/TaskCard.svelte';
+	import TimelineMenu from './TimelineMenu.svelte';
 	import TaskQuickAdd from '$lib/components/shared/TaskQuickAdd.svelte';
 	import { moveTask, updateTask } from '$lib/api';
 	import { STATUSES } from '$lib/constants';
@@ -9,10 +10,13 @@
 	import { draggableTask, taskDropZone } from '$lib/dnd';
 	import { formatTasks } from '$lib/taskText';
 	import { createTasksFromText } from '$lib/textDrop';
-	import { runningTaskId, timer } from '$lib/stores/timer';
+	import { wheel } from '$lib/wheel';
+	import { wheelEffect } from '$lib/stores/settings';
+	import { timer } from '$lib/stores/timer';
 	import { chronological, firstStart, timedCount } from '$lib/order';
 	import { sumHours } from '$lib/totals';
 	import { formatDecimalHours } from '$lib/utils';
+	import { createCountUp, scaled } from '$lib/countUp.svelte';
 	import type { Task, TaskStatus } from '$lib/types';
 
 	let {
@@ -20,7 +24,8 @@
 		tasks,
 		date,
 		compact = false,
-		reorder = false
+		reorder = false,
+		intro
 	}: {
 		status: TaskStatus;
 		tasks: Task[];
@@ -28,10 +33,20 @@
 		compact?: boolean;
 		/** Dropping between cards places the task there (the Today board); off keeps plain status drops. */
 		reorder?: boolean;
+		/** Opening animation key (the Today tab): cards fade in oldest first, the hours count up. */
+		intro?: string;
 	} = $props();
 
+	const count = createCountUp(() => intro);
+	const progress = $derived(count.value);
+	// Card i starts at i/n of the first 60 % of the run and fades over the last 40 %.
+	function fade(i: number, n: number) {
+		if (progress >= 1) return undefined;
+		return Math.min(1, Math.max(0, (progress - (i / n) * 0.6) / 0.4));
+	}
+
 	const label = $derived(STATUSES.find((s) => s.value === status)?.label ?? status);
-	const total = $derived(sumHours(tasks, $tags, $runningTaskId));
+	const total = $derived(sumHours(tasks, $tags, $timer));
 	// Timed tasks first, by when they were first timed; the rest in their manual order.
 	const ordered = $derived(chronological(tasks, $timer));
 	const timed = $derived(timedCount(ordered, $timer));
@@ -63,23 +78,28 @@
 >
 	<header class="flex items-center gap-2 px-1">
 		<StatusBadge {status} />
-		<span class="text-sm text-muted-foreground">{formatDecimalHours(total)}</span>
+		<span class="text-sm text-muted-foreground">{formatDecimalHours(scaled(total, progress))}</span>
 	</header>
-	<div role="list" class="flex flex-col gap-2">
-		{#each ordered as task (task.id)}
-			<div
-				role="listitem"
-				data-task-id={task.id}
-				use:draggableTask={{ id: task.id, text: formatTasks([task], $tags) }}
-				class="rounded-lg"
-			>
-				{#if compact}
-					<CompactTask {task} />
-				{:else}
-					<TaskCard {task} />
-				{/if}
+	<TimelineMenu tasks={ordered}>
+		{#snippet children(props)}
+			<div {...props} role="list" class="flex flex-col gap-2" use:wheel={$wheelEffect}>
+				{#each ordered as task, i (task.id)}
+					<div
+						role="listitem"
+						data-task-id={task.id}
+						use:draggableTask={{ id: task.id, text: formatTasks([task], $tags) }}
+						class="rounded-lg"
+						style:opacity={fade(i, ordered.length)}
+					>
+						{#if compact}
+							<CompactTask {task} />
+						{:else}
+							<TaskCard {task} />
+						{/if}
+					</div>
+				{/each}
 			</div>
-		{/each}
-	</div>
+		{/snippet}
+	</TimelineMenu>
 	<TaskQuickAdd {date} {status} />
 </section>

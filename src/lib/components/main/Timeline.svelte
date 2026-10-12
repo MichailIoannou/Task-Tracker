@@ -5,31 +5,46 @@
 </script>
 
 <script lang="ts">
+	const NOTICE_FADE_MS = 400;
+	const NOTICE_MS = 4000;
+	// Blocks fade in one after another when the strip is drawn.
+	const BLOCK_FADE_MS = 900;
+	const BLOCK_FADE_STAGGER_MS = 160;
+	// A block shows its title once it has this much room.
+	const TITLE_MIN_PX = 44;
+	// How much one "+" / "−" press zooms
+	const ZOOM_STEP = 1.5;
+	// The grab width (px) of the end handle of a fully planned block.
+	const PLANNED_HANDLE_PX = 6;
+	/** Width of the outline around a block's planned part (the `inset-0.5` of its fill). */
+	const PLAN_FRAME_PX = 2;
+
+	import { taskHref } from '$lib/taskPanel';
 	import { Maximize, Minus, Plus } from '@lucide/svelte';
 	import { onMount, tick } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { Button } from '$lib/components/ui/button';
 	import TimelineMenu from './TimelineMenu.svelte';
-	import { formatDate, toDateKey } from '$lib/dates';
+	import { clock, formatDate, fromDateKey, toDateKey } from '$lib/dates';
 	import { tags } from '$lib/stores/tasks';
 	import { timer } from '$lib/stores/timer';
 	import {
+		blockGradient,
 		blockLabel,
 		mergeOthers,
 		otherLabel,
 		buildBlocks,
-		clock,
+		handleTime,
 		handleWidth,
 		layoutTimeline,
-		readingClock
+		readingClock,
+		type PlacedBlock
 	} from '$lib/timeline';
-	import { MINUTE } from '$lib/timelineRules';
+	import { MINUTE, type Edge, type ResizeMode } from '$lib/timelineRules';
+	import { createCountUp } from '$lib/countUp.svelte';
 	import { createTimelineDrag } from './timelineDrag.svelte';
 	import { tooltipProps } from '$lib/tooltip';
 	import type { Task } from '$lib/types';
-
-	// A block shows its title once it has this much room.
-	const TITLE_MIN_PX = 44;
 
 	/**
 	 * `day` is the date key to show (default today). With `focusTaskId` the strip is in focus mode: only
@@ -42,8 +57,22 @@
 		tasks,
 		day,
 		focusTaskId,
-		readonly = false
-	}: { tasks: Task[]; day?: string; focusTaskId?: string; readonly?: boolean } = $props();
+		readonly = false,
+		intro
+	}: {
+		tasks: Task[];
+		day?: string;
+		focusTaskId?: string;
+		readonly?: boolean;
+		/** Opening animation key (the Today tab); none: no animation. */
+		intro?: string;
+	} = $props();
+
+	// Opening animation (`intro`, the Today tab): the background wipes in from the left and the blocks
+	// follow slightly behind, so the oldest appear first; the shared count-up easing, off when motion is reduced.
+	const count = createCountUp(() => intro);
+	const wipe = $derived(count.value);
+	const wipeClip = (p: number) => (p >= 1 ? undefined : `inset(0 ${(1 - p) * 100}% 0 0)`);
 	const focus = $derived(focusTaskId !== undefined);
 	let ownZoom = $state(1);
 	const zoom = $derived(readonly ? 1 : focus ? ownZoom : todayZoom);
@@ -51,10 +80,6 @@
 		if (focus) ownZoom = z;
 		else todayZoom = z;
 	}
-
-	// How much one "+" / "−" press zooms
-	const ZOOM_STEP = 1.5;
-	const NOTICE_MS = 4000;
 
 	// The viewport (the scrolling box); `strip` is the content inside it, `contentWidth` wide.
 	let width = $state(0);
@@ -81,8 +106,9 @@
 
 	const dayMs = $derived.by(() => {
 		if (!day) return now;
-		const [y, m, d] = day.split('-').map(Number);
-		return new Date(y, m - 1, d, 12).getTime();
+		const noon = fromDateKey(day);
+		noon.setHours(12);
+		return noon.getTime();
 	});
 	const isToday = $derived(toDateKey(new Date(dayMs)) === toDateKey(new Date(now)));
 	// The blocks the rules work on (all of the day) and the ones drawn (focus mode merges the others).
@@ -95,8 +121,10 @@
 		now: () => now,
 		focus: () => focus,
 		strip: () => strip,
+		viewLeft: () => scroller?.getBoundingClientRect().left,
 		scrollLeft: () => scroller?.scrollLeft ?? 0,
-		say
+		say,
+		tasks: () => tasks
 	});
 	const layout = $derived(layoutTimeline(drawn, width, now, zoom, isToday, drag.dragStart));
 	const listLabel = $derived(
@@ -189,6 +217,56 @@
 	});
 </script>
 
+<!-- `range`: the tracked end of a fully planned block (its <li> is zero wide) sits inside its planned part from
+	its start, so it never covers the previous block's end handle. -->
+{#snippet handle(block: PlacedBlock, edge: Edge, mode: ResizeMode, hw: number)}
+	{@const at = handleTime(block, edge, mode)}
+	{@const plan = mode === 'plan'}
+	<!-- A focusable separator is a widget (ARIA); Svelte does not know that. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+	<div
+		role="separator"
+		tabindex="0"
+		aria-orientation="vertical"
+		aria-label="{plan
+			? 'Planned end'
+			: edge === 'start'
+				? 'Start'
+				: 'End'} of {block.title}, {clock(at)}"
+		aria-valuenow={new Date(at).getHours() * 60 + new Date(at).getMinutes()}
+		aria-valuetext={clock(at)}
+		data-edge={edge}
+		data-plan={plan ? 'true' : undefined}
+		onpointerdown={(e) => drag.startResize(e, block, edge, mode)}
+		onpointermove={drag.moveResize}
+		onpointerup={drag.endResize}
+		onpointercancel={drag.endResize}
+		onkeydown={(e) => drag.keyResize(e, block, edge, mode)}
+		class="absolute inset-y-0 z-10 flex cursor-ew-resize touch-none items-center outline-none {edge ===
+		'start'
+			? 'left-0 justify-start'
+			: plan
+				? 'justify-end'
+				: 'right-0 justify-end'} group/handle"
+		style:width="{hw}px"
+		style:left={plan
+			? `${block.width + block.planWidth - hw}px`
+			: mode === 'range'
+				? '0px'
+				: undefined}
+	>
+		<span
+			class="h-3/5 w-0.5 rounded-full bg-foreground/70 opacity-0 transition-opacity group-hover:opacity-100 group-hover/handle:opacity-100 group-focus-visible/handle:opacity-100 group-has-[:focus-visible]:opacity-100 {drag.isResizing(
+				block,
+				edge,
+				mode
+			)
+				? 'opacity-100'
+				: ''}"
+		></span>
+	</div>
+{/snippet}
+
 <svelte:window onkeydown={drag.onKey} />
 
 {#if !readonly || drawn.length > 0}
@@ -196,7 +274,7 @@
 		{#if notice}
 			<p
 				role="status"
-				transition:fade={{ duration: 400 }}
+				transition:fade={{ duration: NOTICE_FADE_MS }}
 				class="pointer-events-none absolute right-0 bottom-full left-0 z-30 mb-1 truncate rounded bg-popover px-2 py-1 text-xs text-popover-foreground shadow ring-1 ring-foreground/10"
 			>
 				{notice}
@@ -217,6 +295,7 @@
 					class="relative {readonly
 						? 'h-7'
 						: 'h-8'} overflow-hidden rounded-md bg-muted/50 ring-1 ring-border ring-inset"
+					style:clip-path={wipeClip(wipe)}
 				>
 					<div aria-hidden="true" class="pointer-events-none absolute inset-0">
 						{#each layout.ticks as tick (tick.left)}
@@ -226,116 +305,174 @@
 							></div>
 						{/each}
 					</div>
-					<TimelineMenu {tasks} enabled={!readonly && !focus}>
-						{#snippet children(props)}
-							<ul {...props} aria-label={listLabel} class="absolute inset-0">
-								{#each drag.shown as block (`${block.taskId}:${block.start}`)}
-									{#if block.removed}
-										<!-- consumed by the dragged edge: gone from the strip -->
-									{:else if block.other}
-										{@const label = otherLabel(block)}
-										<li
-											data-testid="timeline-other"
-											class="absolute inset-y-0"
-											style:left="{block.left}px"
-											style:width="{block.width}px"
-										>
-											<div
-												role="img"
-												aria-label={label}
-												{...tooltipProps(label)}
-												class="{block.colorClass} h-full rounded-sm border-x border-background"
-											></div>
-										</li>
-									{:else}
-										{@const label = blockLabel(block)}
-										{@const hw = handleWidth(block.width)}
-										<li
-											class="group absolute inset-y-0 {drag.isMoving(block) ? 'z-20' : ''}"
-											style:left="{block.left}px"
-											style:width="{block.width}px"
-											style:transform={drag.offsetOf(block) !== undefined
-												? `translateX(${drag.offsetOf(block)}px)`
-												: undefined}
-										>
-											<svelte:element
-												this={focus ? 'div' : 'a'}
-												href={focus ? undefined : `/task/${block.taskId}`}
-												role={focus ? 'group' : undefined}
-												data-task-id={block.taskId}
-												draggable="false"
-												aria-label={label}
-												{...tooltipProps(label)}
-												onpointerdown={readonly
-													? undefined
-													: (e: PointerEvent) => drag.startMove(e, block)}
-												onpointermove={readonly ? undefined : drag.moveMove}
-												onpointerup={readonly ? undefined : drag.endMove}
-												onpointercancel={readonly ? undefined : drag.endMove}
-												onclick={(e: MouseEvent) => {
-													if (drag.swallowClick) e.preventDefault();
-												}}
-												ondragstart={(e: DragEvent) => e.preventDefault()}
-												class="{block.colorClass} flex h-full items-center overflow-hidden {block.running
-													? 'rounded-l-sm rounded-r-none'
-													: 'rounded-sm'} border-x border-background {block.width >= TITLE_MIN_PX
-													? 'px-1.5'
-													: ''} text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset {block.running
-													? 'brightness-110'
-													: ''} {drag.isTarget(block)
-													? 'ring-2 ring-ring ring-inset'
-													: ''} {drag.isMoving(block) ? 'opacity-70 shadow-md' : ''}"
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<div
+						class="absolute inset-0"
+						style:clip-path={wipeClip(Math.max(0, (wipe - 0.25) / 0.75))}
+						ondragenter={drag.placeOver}
+						ondragover={drag.placeOver}
+						ondragleave={drag.placeLeave}
+						ondrop={drag.placeDrop}
+					>
+						<TimelineMenu {tasks} enabled={!readonly && !focus}>
+							{#snippet children(props)}
+								<ul {...props} aria-label={listLabel} class="absolute inset-0">
+									{#each drag.shown as block, i (`${block.taskId}:${block.start}`)}
+										{#if block.removed}
+											<!-- consumed by the dragged edge: gone from the strip -->
+										{:else if block.other}
+											{@const label = otherLabel(block)}
+											<li
+												data-testid="timeline-other"
+												in:fade={{ duration: BLOCK_FADE_MS, delay: i * BLOCK_FADE_STAGGER_MS }}
+												class="absolute inset-y-0"
+												style:left="{block.left}px"
+												style:width="{block.width}px"
 											>
-												{#if block.width >= TITLE_MIN_PX}
-													<span class="min-w-0 truncate">{block.title}</span>
+												<div
+													role="img"
+													aria-label={label}
+													{...tooltipProps(label)}
+													class="{block.colorClass} h-full rounded-sm border-x border-background"
+												></div>
+												{#if block.planWidth > 0}
+													<!-- Another task's planned time: an outline, no fill. -->
+													<div
+														data-testid="timeline-other-planned"
+														class="absolute inset-y-0 rounded-sm ring-1 ring-muted-foreground/40 ring-inset"
+														style:left="{block.width}px"
+														style:width="{block.planWidth}px"
+													></div>
 												{/if}
-											</svelte:element>
-											{#if !readonly && hw > 0 && !drag.moving}
-												{#each ['start', 'end'] as const as edge (edge)}
-													{#if !(edge === 'end' && block.running)}
-														{@const at = edge === 'start' ? block.start : block.end}
-														<!-- A focusable separator is a widget (ARIA); Svelte does not know that. -->
-														<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+											</li>
+										{:else}
+											{@const label = blockLabel(block)}
+											{@const hw = handleWidth(block.width)}
+											{@const gradient = blockGradient(block.tagColors)}
+											{@const offset = drag.offsetOf(block)}
+											{@const joined = block.width > 0}
+											<li
+												in:fade={{ duration: BLOCK_FADE_MS, delay: i * BLOCK_FADE_STAGGER_MS }}
+												class="group absolute inset-y-0 {drag.isMoving(block) ? 'z-20' : ''}"
+												style:left="{block.left}px"
+												style:width="{block.width}px"
+												style:transform={offset !== undefined
+													? `translateX(${offset}px)`
+													: undefined}
+											>
+												{#if block.width > 0}
+													<svelte:element
+														this={focus ? 'div' : 'a'}
+														href={focus ? undefined : taskHref(block.taskId)}
+														role={focus ? 'group' : undefined}
+														data-task-id={block.taskId}
+														data-block-start={new Date(block.start).toISOString()}
+														draggable="false"
+														aria-label={label}
+														{...tooltipProps(label)}
+														onpointerdown={readonly
+															? undefined
+															: (e: PointerEvent) => drag.startMove(e, block)}
+														onpointermove={readonly ? undefined : drag.moveMove}
+														onpointerup={readonly ? undefined : drag.endMove}
+														onpointercancel={readonly ? undefined : drag.endMove}
+														onclick={(e: MouseEvent) => {
+															if (drag.swallowClick) e.preventDefault();
+														}}
+														ondragstart={(e: DragEvent) => e.preventDefault()}
+														style:background-image={gradient}
+														class="{block.colorClass} flex h-full items-center overflow-hidden {block.running ||
+														block.planWidth > 0
+															? 'rounded-l-sm rounded-r-none border-l border-background'
+															: 'rounded-sm border-x border-background'} {block.width >=
+														TITLE_MIN_PX
+															? 'px-1.5'
+															: ''} text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset {block.running
+															? 'brightness-110'
+															: ''} {drag.isTarget(block)
+															? 'ring-2 ring-ring ring-inset'
+															: ''} {drag.isMoving(block) ? 'opacity-70 shadow-md' : ''}"
+													>
+														{#if block.width >= TITLE_MIN_PX}
+															<span class="min-w-0 truncate">{block.title}</span>
+														{/if}
+													</svelte:element>
+												{/if}
+												{#if block.planWidth > 0}
+													<!-- The planned part: a faint outline of the tag gradient (60%) around a lighter fill of it (40%), stronger where it lies before now; joined flat to the tracked part. -->
+													<div
+														data-testid="timeline-planned"
+														role="img"
+														data-task-id={block.width > 0 ? undefined : block.taskId}
+														data-block-start={block.width > 0
+															? undefined
+															: new Date(block.start).toISOString()}
+														aria-label={label}
+														{...tooltipProps(label)}
+														style:left="{block.width}px"
+														style:width="{block.planWidth}px"
+														class="absolute inset-y-0 overflow-hidden bg-background {joined
+															? 'rounded-l-none rounded-r-sm'
+															: 'rounded-sm'}"
+													>
 														<div
-															role="separator"
-															tabindex="0"
-															aria-orientation="vertical"
-															aria-label="{edge === 'start'
-																? 'Start'
-																: 'End'} of {block.title}, {clock(at)}"
-															aria-valuenow={new Date(at).getHours() * 60 +
-																new Date(at).getMinutes()}
-															aria-valuetext={clock(at)}
-															data-edge={edge}
-															onpointerdown={(e) => drag.startResize(e, block, edge)}
-															onpointermove={drag.moveResize}
-															onpointerup={drag.endResize}
-															onpointercancel={drag.endResize}
-															onkeydown={(e) => drag.keyResize(e, block, edge)}
-															class="absolute inset-y-0 z-10 flex cursor-ew-resize touch-none items-center outline-none {edge ===
-															'start'
-																? 'left-0 justify-start'
-																: 'right-0 justify-end'} group/handle"
-															style:width="{hw}px"
+															class="{block.colorClass} absolute inset-0 opacity-60"
+															style:background-image={gradient}
+														></div>
+														<div
+															class="absolute inset-0.5 overflow-hidden {joined
+																? 'rounded-l-none rounded-r-[3px]'
+																: 'rounded-[3px]'} bg-background"
 														>
-															<span
-																class="h-3/5 w-0.5 rounded-full bg-foreground/70 opacity-0 transition-opacity group-hover:opacity-100 group-hover/handle:opacity-100 group-focus-visible/handle:opacity-100 group-has-[:focus-visible]:opacity-100 {drag.isResizing(
-																	block,
-																	edge
-																)
-																	? 'opacity-100'
-																	: ''}"
-															></span>
+															<div
+																data-testid="timeline-planned-fill"
+																class="{block.colorClass} absolute inset-0 opacity-40"
+																style:background-image={gradient}
+															></div>
+															{#if block.planFill > 0}
+																<div
+																	data-testid="timeline-planned-past"
+																	class="{block.colorClass} absolute inset-y-0 left-0 opacity-30"
+																	style:width="{Math.max(block.planFill - PLAN_FRAME_PX, 0)}px"
+																	style:background-image={gradient}
+																></div>
+															{/if}
 														</div>
+													</div>
+												{/if}
+												{#if !readonly && !block.continued && !drag.moving}
+													<!-- The edges set the tracked time (snapping, stealing); not the running block's end. -->
+													{#if hw > 0}
+														{#each ['start', 'end'] as const as edge (edge)}
+															{#if !(edge === 'end' && block.running)}
+																{@render handle(block, edge, 'edge', hw)}
+															{/if}
+														{/each}
+													{:else if block.width === 0 && !block.running && block.start < now}
+														<!-- A fully planned block starting in the past gains tracked time at its end, exactly. -->
+														{@render handle(block, 'end', 'range', PLANNED_HANDLE_PX)}
 													{/if}
-												{/each}
-											{/if}
-										</li>
-									{/if}
-								{/each}
-							</ul>
-						{/snippet}
-					</TimelineMenu>
+													<!-- The right edge of the planned part: only planned time changes. -->
+													{#if block.planEnd !== undefined && !block.running && handleWidth(block.planWidth) > 0}
+														{@render handle(block, 'end', 'plan', handleWidth(block.planWidth))}
+													{/if}
+												{/if}
+											</li>
+										{/if}
+									{/each}
+								</ul>
+							{/snippet}
+						</TimelineMenu>
+						{#if drag.placePreview}
+							<div
+								aria-hidden="true"
+								data-testid="timeline-place-preview"
+								class="pointer-events-none absolute inset-y-0 z-20 rounded-sm bg-primary/60 ring-2 ring-ring ring-inset"
+								style:left="{drag.placePreview.left}px"
+								style:width="{drag.placePreview.width}px"
+							></div>
+						{/if}
+					</div>
 					{#if layout.nowLeft !== null}
 						<div
 							aria-hidden="true"
@@ -356,13 +493,13 @@
 							</span>
 						{/if}
 					{/each}
-					{#if drag.dragLabel}
+					{#if drag.label}
 						<span
 							data-testid="timeline-drag-label"
 							class="absolute top-0 z-10 -translate-x-1/2 rounded bg-popover px-1 leading-4 font-medium text-popover-foreground shadow ring-1 ring-foreground/10"
-							style:left="{drag.dragLabel.left}px"
+							style:left="{drag.label.left}px"
 						>
-							{drag.dragLabel.text}
+							{drag.label.text}
 						</span>
 					{/if}
 				</div>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { expectNoHorizontalOverflow, openApp, pageErrors, shot } from '../helpers';
+import { expectNoHorizontalOverflow, openApp, pageErrors, shot, TODAY_HEADING } from '../helpers';
 
 // Known console noise to ignore: none so far. Add entries here with a reason.
 const ALLOWED_ERRORS: RegExp[] = [];
@@ -19,7 +19,7 @@ const routes = [
 		name: 'today',
 		path: '/today',
 		landmark: (p: import('@playwright/test').Page) =>
-			p.getByRole('heading', { level: 1, name: /Today/ })
+			p.getByRole('heading', { level: 1, name: TODAY_HEADING })
 	},
 	{
 		name: 'settings',

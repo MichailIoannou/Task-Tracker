@@ -1,7 +1,7 @@
 <script lang="ts">
 	import TagBadge from '$lib/components/shared/TagBadge.svelte';
 	import { tags } from '$lib/stores/tasks';
-	import { runningTaskId } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer';
 	import { mergeByTitle, sumHours, tagsOf } from '$lib/totals';
 	import { formatDecimalHours } from '$lib/utils';
 	import type { Task } from '$lib/types';
@@ -10,19 +10,19 @@
 
 	const done = $derived(tasks.filter((t) => t.status === 'done'));
 	const rows = $derived(
-		mergeByTitle(done, $runningTaskId).map((row) => ({
+		mergeByTitle(done, $timer).map((row) => ({
 			...row,
 			tags: tagsOf(row, $tags)
 		}))
 	);
 </script>
 
-<div class="flex flex-col gap-2 rounded-lg border p-3">
+<div class="flex h-full min-h-0 flex-col gap-2 rounded-lg border p-3">
 	<span class="text-sm">Tasks Done</span>
 	{#if rows.length === 0}
 		<p class="text-sm text-muted-foreground">Nothing done yet this week.</p>
 	{:else}
-		<ul class="flex flex-col gap-1.5">
+		<ul class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
 			{#each rows as row (row.title.toLowerCase())}
 				<li class="flex items-center gap-2 text-sm">
 					<span class="min-w-0 flex-1 truncate" title={row.title}>{row.title}</span>
@@ -37,7 +37,7 @@
 		</ul>
 		<div class="flex items-baseline justify-between gap-2 border-t pt-2 text-sm font-medium">
 			<span>Total</span>
-			<span class="tabular-nums">{formatDecimalHours(sumHours(done, $tags, $runningTaskId))}</span>
+			<span class="tabular-nums">{formatDecimalHours(sumHours(done, $tags, $timer))}</span>
 		</div>
 	{/if}
 </div>

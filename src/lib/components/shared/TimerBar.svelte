@@ -9,6 +9,7 @@
 <SquigglyProgress
 	{size}
 	value={view.value}
-	animated={view.tracking}
+	animated={view.tracking || view.onBreak}
+	slow={view.onBreak}
 	class={view.tracking ? 'text-nord14' : 'text-nord11'}
 />

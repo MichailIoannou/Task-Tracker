@@ -3,6 +3,7 @@ import {
 	addDays,
 	addMonths,
 	addMonthsKeepDay,
+	clock,
 	formatDate,
 	fromDateKey,
 	monthGrid,
@@ -107,5 +108,13 @@ describe('addMonthsKeepDay', () => {
 		['2026-12-10', 1, '2027-01-10']
 	])('%s %+d -> %s', (key, delta, expected) => {
 		expect(addMonthsKeepDay(key, delta)).toBe(expected);
+	});
+});
+
+describe('clock', () => {
+	it('is the local HH:MM of a Date or of milliseconds', () => {
+		const d = new Date(2026, 0, 5, 9, 7, 30);
+		expect(clock(d)).toBe('09:07');
+		expect(clock(d.getTime())).toBe('09:07');
 	});
 });

@@ -2,15 +2,17 @@
 	import Calendar from '$lib/components/shared/Calendar.svelte';
 	import { formatDate } from '$lib/dates';
 	import { tags, tasks } from '$lib/stores/tasks';
-	import { runningTaskId } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer';
 	import TaskGroups from './TaskGroups.svelte';
-	import { dayTotals } from './dayTotals';
+	import { dayHours, tasksByDate } from '$lib/totals';
 	import { calendarMonth, calendarSelected } from './viewState';
 
 	const marked = $derived(
 		new Set($tasks.map((t) => t.date).filter((d): d is string => d !== null))
 	);
-	const totals = $derived(dayTotals($tasks, $tags, $runningTaskId));
+	// Grouping depends only on the tasks; only the sums read the timer.
+	const byDate = $derived(tasksByDate($tasks));
+	const totals = $derived(dayHours(byDate, $tags, $timer));
 	const dayTasks = $derived($tasks.filter((t) => t.date === $calendarSelected));
 </script>
 

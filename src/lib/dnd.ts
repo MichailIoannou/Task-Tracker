@@ -1,6 +1,10 @@
 // Native drag-and-drop for task cards. The task id travels in its own DataTransfer type (`ID_TYPE`);
-// `text/plain` carries the task as a readable line, so dropping a card into another program inserts it,
+// with the setting "Drag tasks out as text" on, `text/plain` carries the task as a readable line, so dropping a card into another program inserts it,
 // and dropping plain text on a zone with an `ontext` handler creates tasks from it.
+
+import { get } from 'svelte/store';
+import { startBall } from './dragBall';
+import { dragAsText } from './stores/settings';
 
 export const ID_TYPE = 'application/x-task-tracker-id';
 
@@ -30,27 +34,68 @@ function isEditable(el: EventTarget | null): boolean {
 /** The id of the card being dragged; `dataTransfer` data is unreadable during `dragover`. */
 let draggedId: string | null = null;
 
+/** The id of the task card being dragged now, if any (for drop targets that must preview during `dragover`). */
+export function draggedTaskId(): string | null {
+	return draggedId;
+}
+
 /** Makes `node` draggable, carrying the task `id` and its `text` line (see `formatTasks`). */
 export function draggableTask(node: HTMLElement, task: { id: string; text: string }) {
 	node.draggable = true;
+	// A card is never a text selection: with selectable text, WebKit would drag the selected text (and other
+	// selected parts of the page) as a phantom image instead of the card.
+	node.style.userSelect = 'none';
+	node.style.webkitUserSelect = 'none';
+	let activeEnd: (() => void) | null = null;
 	const ondragstart = (e: DragEvent) => {
 		if (e.dataTransfer) {
-			// Nothing but the two types below: other programs prefer a URL or HTML to the text line.
+			// Nothing but these types: other programs prefer a URL or HTML to the text line. The text
+			// makes the system show a text-file icon, and cannot be added later in the drag, so it is a setting.
 			e.dataTransfer.clearData();
 			e.dataTransfer.setData(ID_TYPE, task.id);
-			e.dataTransfer.setData('text/plain', task.text);
+			if (get(dragAsText)) e.dataTransfer.setData('text/plain', task.text);
 			// Other programs may copy the line; inside the app the drop moves the task.
 			e.dataTransfer.effectAllowed = 'copyMove';
 		}
 		draggedId = task.id;
+		// Belt and braces: a selection made during the press must not ride along as the drag image.
+		window.getSelection()?.removeAllRanges();
+		// The pick-up ball (see `startBall`) replaces the browser's drag image, which is hidden.
+		const hidden = document.createElement('div');
+		hidden.style.cssText = 'position:fixed;top:-10px;left:-10px;width:1px;height:1px';
+		document.body.appendChild(hidden);
+		e.dataTransfer?.setDragImage(hidden, 0, 0);
+		setTimeout(() => hidden.remove());
+		const ball = startBall(node, e.clientX, e.clientY);
+		const follow = (ev: DragEvent) => {
+			// The last dragover can report 0, 0 (the pointer left the window): keep the ball where it was.
+			if (ev.clientX || ev.clientY) ball.move(ev.clientX, ev.clientY);
+		};
+		document.addEventListener('dragover', follow, true);
+		// A drag can end without a drop or dragend reaching the page (WebKitGTK lost it while dragging the running
+		// task, whose card re-renders every second), which left the ball stuck. During a native drag the page gets no
+		// pointer events, so a press, a release or a move with no button down means the drag is over.
+		const lost = (ev: PointerEvent) => {
+			if (ev.type !== 'pointermove' || ev.buttons === 0) end();
+		};
+		const lostTypes = ['pointerdown', 'pointerup', 'pointermove'] as const;
 		// A dropped card often moves out of its list, and then it never sees its own dragend.
-		const end = () => {
+		const end = (ev?: Event) => {
 			draggedId = null;
+			document.removeEventListener('dragover', follow, true);
 			document.removeEventListener('drop', end, true);
 			document.removeEventListener('dragend', end, true);
+			for (const t of lostTypes) document.removeEventListener(t, lost, true);
+			if (activeEnd === end) activeEnd = null;
+			// The innermost drop zone the drop landed in: the card's own list means the task stays put.
+			const zone = ev?.target instanceof Element ? ev.target.closest('[data-drop-zone]') : null;
+			ball.end(ev?.type === 'drop', task.id, !!zone?.contains(node));
 		};
+		activeEnd?.();
+		activeEnd = end;
 		document.addEventListener('drop', end, true);
 		document.addEventListener('dragend', end, true);
+		for (const t of lostTypes) document.addEventListener(t, lost, true);
 	};
 	const ondragend = () => {
 		draggedId = null;
@@ -60,6 +105,9 @@ export function draggableTask(node: HTMLElement, task: { id: string; text: strin
 	const onpointerdown = (e: PointerEvent) => {
 		const link = e.target instanceof Element ? e.target.closest('a') : null;
 		if (link) link.draggable = false;
+		// Drop any text selection before the press: a press inside a selection would otherwise start a native
+		// drag of that selected text, which shows up as phantom page text next to the card.
+		window.getSelection()?.removeAllRanges();
 	};
 	node.addEventListener('pointerdown', onpointerdown);
 	node.addEventListener('dragstart', ondragstart);
@@ -70,9 +118,12 @@ export function draggableTask(node: HTMLElement, task: { id: string; text: strin
 			task = next;
 		},
 		destroy() {
+			activeEnd?.();
 			node.removeEventListener('pointerdown', onpointerdown);
 			node.removeEventListener('dragstart', ondragstart);
 			node.removeEventListener('dragend', ondragend);
+			node.style.userSelect = '';
+			node.style.webkitUserSelect = '';
 		}
 	};
 }
@@ -163,6 +214,7 @@ type DropOptions = {
 export function taskDropZone(node: HTMLElement, options: DropOptions) {
 	let { ondrop, reorder, ontext, pinned } = options;
 
+	node.setAttribute('data-drop-zone', '');
 	const setOver = (over: boolean) => node.toggleAttribute('data-drag-over', over);
 	const cards = () => [...node.querySelectorAll<HTMLElement>('[data-task-id]')];
 

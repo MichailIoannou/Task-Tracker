@@ -327,10 +327,7 @@ mod tests {
     }
 
     fn span(from: DateTime<Local>, to: DateTime<Local>) -> crate::store::Stretch {
-        crate::store::Stretch {
-            start: from.to_rfc3339(),
-            end: to.to_rfc3339(),
-        }
+        crate::store::Stretch::tracked(from.to_rfc3339(), to.to_rfc3339())
     }
 
     #[test]

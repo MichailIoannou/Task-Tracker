@@ -1,19 +1,5 @@
 use super::*;
-use chrono::TimeZone;
-
-fn at(day: u32, h: u32, m: u32, s: u32) -> DateTime<Local> {
-    Local.with_ymd_and_hms(2026, 3, day, h, m, s).unwrap()
-}
-
-fn new_task(status: TaskStatus) -> NewTask {
-    NewTask {
-        title: "Write".into(),
-        date: Some("2026-01-02".into()),
-        duration: 1.5,
-        status,
-        tag_ids: vec![],
-    }
-}
+use crate::test_util::{at, new_task, span};
 
 #[test]
 fn quarter_hour_floor() {
@@ -587,13 +573,6 @@ fn resuming_a_break_task_makes_it_in_progress_and_dates_it() {
 
 // ---- stretches ----
 
-fn span(from: DateTime<Local>, to: DateTime<Local>) -> Stretch {
-    Stretch {
-        start: from.to_rfc3339(),
-        end: to.to_rfc3339(),
-    }
-}
-
 fn stretches_of(s: &Store, id: &str) -> Vec<Stretch> {
     s.tasks.iter().find(|t| t.id == id).unwrap().stretches.clone()
 }
@@ -781,10 +760,10 @@ fn tracked_task(s: &mut Store, from: i64, to: i64) -> String {
     let t = s.create_task(new_task(TaskStatus::Done));
     let task = s.tasks.iter_mut().find(|k| k.id == t.id).unwrap();
     let base = at(10, 8, 0, 0);
-    task.stretches = vec![Stretch {
-        start: (base + Duration::minutes(from)).to_rfc3339(),
-        end: (base + Duration::minutes(to)).to_rfc3339(),
-    }];
+    task.stretches = vec![Stretch::tracked(
+        (base + Duration::minutes(from)).to_rfc3339(),
+        (base + Duration::minutes(to)).to_rfc3339(),
+    )];
     task.tracked_secs = ((to - from) * 60) as u64;
     task.tracked = true;
     t.id

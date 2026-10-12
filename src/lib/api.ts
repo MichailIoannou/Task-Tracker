@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { Edge } from '$lib/timelineRules';
 import type {
 	DayTracker,
 	LogEntry,
@@ -13,9 +14,26 @@ import type {
 export const getTasks = () => invoke<Task[]>('get_tasks');
 export const createTask = (task: NewTask) => invoke<Task>('create_task', { task });
 export const updateTask = (task: Task) => invoke<Task>('update_task', { task });
+export const findDayTwin = (id: string, title: string) =>
+	invoke<Task | null>('find_day_twin', { id, title });
+export const mergeTasks = (keepId: string, absorbedId: string) =>
+	invoke<Task>('merge_tasks', { keepId, absorbedId });
 export const moveTask = (id: string, beforeId: string | null) =>
 	invoke<void>('move_task', { id, beforeId });
 export const deleteTask = (id: string) => invoke<void>('delete_task', { id });
+
+export type PeriodKind = 'week' | 'month';
+export interface Stats {
+	start: string;
+	end: string;
+	trackedSecs: number;
+	plannedSecs: number;
+	completed: number;
+	byTag: { tagId: string | null; trackedSecs: number }[];
+	byDay: { date: string; trackedSecs: number; completed: number }[];
+}
+export const getStats = (start: string, kind: PeriodKind) =>
+	invoke<Stats>('get_stats', { start, kind });
 
 export const getTags = () => invoke<Tag[]>('get_tags');
 export const createTag = (name: string) => invoke<Tag>('create_tag', { name });
@@ -31,25 +49,39 @@ export const startTimer = (task: Pick<Task, 'id'>, elapsedSecs = 0) =>
 export const pauseTimer = () => invoke<void>('pause_timer');
 export const resumeTimer = () => invoke<void>('resume_timer');
 
+/** A timeline block: its task and the start of its stretch (epoch ms). Any `TimelineBlock` fits. */
+export type StretchRef = { taskId: string; start: number };
+const iso = (ms: number) => new Date(ms).toISOString();
+const named = (r: StretchRef) => ({ taskId: r.taskId, stretchStart: iso(r.start) });
+const block = (r: StretchRef) => ({ block: named(r) });
+
 /**
- * Moves one edge of a timeline block (named by its task and the start of its stretch); `steal` false
- * stops at the adjacent block instead of taking its time.
+ * Moves one edge of a timeline block to `to` (epoch ms); `steal` false stops at the adjacent block
+ * instead of taking its time.
  */
-export const resizeStretch = (
-	taskId: string,
-	stretchStart: string,
-	edge: 'start' | 'end',
-	to: string,
-	steal = true
-) => invoke<void>('resize_stretch', { taskId, stretchStart, edge, to, steal });
+export const resizeStretch = (r: StretchRef, edge: Edge, to: number, steal = true) =>
+	invoke<void>('resize_stretch', { ...block(r), edge, to: iso(to), steal });
 /** Moves a timeline block in time (keeping its length) so that it starts near `toStart`. */
-export const moveStretch = (taskId: string, stretchStart: string, toStart: string) =>
-	invoke<void>('move_stretch', { taskId, stretchStart, toStart });
+export const moveStretch = (r: StretchRef, toStart: number) =>
+	invoke<void>('move_stretch', { ...block(r), toStart: iso(toStart) });
+/** Deletes one timeline block (its stretch); the task stays with its other stretches. */
+export const deleteStretch = (r: StretchRef) => invoke<void>('delete_stretch', block(r));
+/** Moves only the planned end of a timeline block (its right edge); tracked time never changes, and the end may lie in the future. */
+export const resizePlannedEnd = (r: StretchRef, to: number) =>
+	invoke<void>('resize_planned_end', { ...block(r), to: iso(to) });
+/** Sets the tracked range of a timeline block (the tracked end of a fully planned one); the planned end stays. */
+export const setStretchRange = (r: StretchRef, start: number, end: number) =>
+	invoke<void>('set_stretch_range', { ...block(r), start: iso(start), end: iso(end) });
 /** Switches the places of two timeline blocks. */
-export const swapStretches = (
-	a: { taskId: string; stretchStart: string },
-	b: { taskId: string; stretchStart: string }
-) => invoke<void>('swap_stretches', { a, b });
+export const swapStretches = (a: StretchRef, b: StretchRef) =>
+	invoke<void>('swap_stretches', { a: named(a), b: named(b) });
+
+/**
+ * Places a task on the timeline from `at` (epoch ms): tracked time after the fact when `at` is in the
+ * past, one fully planned segment when it is now or later (the backend's `place_task` rule).
+ */
+export const placeTaskAt = (taskId: string, at: number) =>
+	invoke<void>('place_task_at', { taskId, at: iso(at) });
 
 export const getDay = () => invoke<DayTracker | null>('get_day');
 export const startDay = () => invoke<void>('start_day');
@@ -64,6 +96,10 @@ export const importFromUri = (uri: string) => invoke<void>('import_from_uri', { 
 
 /** Shows the popup at the bottom right, drawn over other windows. */
 export const showPopup = () => invoke<void>('show_popup');
+/** The popup's own re-show; ignored after the user closed it by hand. */
+export const autoShowPopup = () => invoke<void>('auto_show_popup');
+/** Closes the popup by hand: nothing re-shows it until a manual open, a new break or a time-up. */
+export const dismissPopup = () => invoke<void>('dismiss_popup');
 
 export const getPopupMonitors = () => invoke<PopupMonitor[]>('get_popup_monitors');
 /** `null` puts the popup on the primary monitor. */
@@ -78,6 +114,15 @@ export const getNativeDecorations = () => invoke<boolean>('get_native_decoration
 export const getWindowDecorated = () => invoke<boolean>('get_window_decorated');
 export const setNativeDecorations = (on: boolean) => invoke<void>('set_native_decorations', { on });
 
+/** Skip a tab's opening animation if it ran in the last 30 minutes (default on). Saved per device. */
+export const getSkipRecentAnimations = () => invoke<boolean>('get_skip_recent_animations');
+export const setSkipRecentAnimations = (on: boolean) =>
+	invoke<void>('set_skip_recent_animations', { on });
+export const getWheelEffect = () => invoke<boolean>('get_wheel_effect');
+export const setWheelEffect = (on: boolean) => invoke<void>('set_wheel_effect', { on });
+export const getDragAsText = () => invoke<boolean>('get_drag_as_text');
+export const setDragAsText = (on: boolean) => invoke<void>('set_drag_as_text', { on });
+
 export const logMessage = (level: string, source: string, message: string) =>
 	invoke<void>('log_message', { level, source, message });
 export const getLogs = () => invoke<LogEntry[]>('get_logs');
@@ -87,3 +132,7 @@ export const getOops = () => invoke<Oops[]>('get_oops');
 export const dismissOops = (kind: Oops['kind']) => invoke<void>('dismiss_oops', { kind });
 export const resolveInterruptedTracking = (extend: boolean) =>
 	invoke<void>('resolve_interrupted_tracking', { extend });
+/** false when nothing to undo */
+export const undo = () => invoke<boolean>('undo');
+/** false when nothing to redo */
+export const redo = () => invoke<boolean>('redo');

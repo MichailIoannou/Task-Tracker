@@ -24,7 +24,7 @@ test('status tabs show one status at a time, Todo first', async ({ page }) => {
 		.getByRole('navigation', { name: 'Main' })
 		.getByRole('link', { name: 'Weekly' })
 		.click();
-	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Today' }).click();
+	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Daily' }).click();
 	await expect(tab(page, /^In Progress/)).toHaveAttribute('aria-selected', 'true');
 });
 
@@ -49,7 +49,7 @@ test('Start new task creates the task and starts its timer; pause and stop day',
 	await page.keyboard.press('Enter');
 
 	await expect(card.getByRole('link', { name: 'Focus work' })).toBeVisible();
-	await expect(card.getByRole('button', { name: 'Pause' })).toBeVisible();
+	await expect(card.getByRole('button', { name: 'Pause timer' })).toBeVisible();
 	await expect(card).toContainText('0:00 / 15:00');
 	const log = (await calls(page)).map((c) => c.cmd);
 	expect(log.indexOf('create_task')).toBeGreaterThan(-1);
@@ -64,15 +64,15 @@ test('Start new task creates the task and starts its timer; pause and stop day',
 	await card.getByRole('button', { name: 'Add 15 minutes' }).click();
 	await expect(card).toContainText('/ 30:00');
 
-	await card.getByRole('button', { name: 'Pause' }).click();
+	await card.getByRole('button', { name: 'Pause timer' }).click();
 	await expect(card.getByText('Break', { exact: true })).toBeVisible();
-	await expect(card.getByRole('button', { name: 'Resume task' })).toBeVisible();
+	await expect(card.getByRole('button', { name: 'Resume timer' })).toBeVisible();
 	await expect(card.getByRole('link')).toHaveCount(0);
 	await shot(page, 'today-break');
 
 	await card.getByRole('button', { name: 'Stop day' }).click();
 	await expect(card.getByRole('button', { name: 'Start day' })).toBeVisible();
-	await expect(card.getByRole('button', { name: /Pause|Resume task/ })).toHaveCount(0);
+	await expect(card.getByRole('button', { name: /Pause|Resume/ })).toHaveCount(0);
 	await expect(card).toContainText('not running');
 });
 
@@ -87,6 +87,18 @@ test('a running day with nothing timed says so', async ({ page }) => {
 		});
 	});
 	await expect(page.getByText('nothing is being timed')).toBeVisible();
+});
+
+test('Right-click a task: context menu renames it', async ({ page }) => {
+	await openApp(page, '/today', { today: TODAY });
+	await page.getByRole('link', { name: 'Review pull requests' }).click({ button: 'right' });
+	const menu = page.getByRole('dialog');
+	await expect(menu.getByRole('button', { name: 'Copy title' })).toBeVisible();
+	await expect(menu.getByRole('button', { name: 'Delete' })).toBeVisible();
+	await menu.getByRole('button', { name: 'Rename' }).click();
+	await page.getByLabel('Title').fill('Review all pull requests');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByRole('link', { name: 'Review all pull requests' })).toBeVisible();
 });
 
 test('Move menu: change the status of a task', async ({ page }) => {
@@ -185,11 +197,26 @@ test('hold a card and drop it on a status tab moves the task; a quick tap still 
 	await page.mouse.move(box.x + 40, box.y + box.height / 2);
 	await page.mouse.down();
 	await page.waitForTimeout(550);
-	await page.mouse.move(box.x + 40, box.y + 150, { steps: 4 });
+	await page.mouse.move(box.x + 200, box.y + box.height / 2, { steps: 4 });
 	await page.mouse.up();
 	expect(await calls(page, 'update_task')).toHaveLength(1);
 
 	// A quick tap opens the task.
 	await page.getByRole('link', { name: 'Review pull requests' }).click();
 	await expect(page).toHaveURL(/\/task\//);
+});
+
+test('back / forward step through days; other days grey out the Start button', async ({ page }) => {
+	await openApp(page, '/today', { today: TODAY });
+	await expect(page.getByRole('button', { name: 'Start day' })).toBeVisible();
+	await expect(page.getByRole('textbox', { name: 'Start new task' })).toBeVisible();
+	await page.getByRole('button', { name: 'Previous day' }).click();
+	// Other days are titled by their weekday (TimerCard); 2026-10-06 is a Tuesday.
+	await expect(page.getByRole('heading', { name: 'Tuesday', exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Review pull requests' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Start day' })).toBeDisabled();
+	await expect(page.getByRole('textbox', { name: 'Start new task' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Next day' }).click();
+	await expect(page.getByRole('heading', { name: 'Daily', exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Review pull requests' })).toBeVisible();
 });

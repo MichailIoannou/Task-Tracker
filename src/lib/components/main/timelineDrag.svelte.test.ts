@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { layoutTimeline, type TimelineBlock } from '$lib/timeline';
-import { createTimelineDrag } from './timelineDrag.svelte';
+import { createTimelineDrag, EXPAND_DELAY_MS, EXPAND_TICK_MS } from './timelineDrag.svelte';
 
 // A plain function, not a spy: a spy tracks the promise it returned, and a rejected one then counts as unhandled.
 const api = vi.hoisted(() => ({
@@ -11,7 +11,8 @@ const api = vi.hoisted(() => ({
 	resizeCalls: 0,
 	swapCalls: 0
 }));
-vi.mock('$lib/api', () => ({
+vi.mock('$lib/api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/api')>()),
 	moveStretch: () => {
 		api.calls++;
 		return api.moveStretch();
@@ -58,6 +59,7 @@ function setup(blocks: TimelineBlock[]) {
 		layout: () => layoutTimeline(blocks, WIDTH, NOW, 1, true, drag.dragStart),
 		now: () => NOW,
 		focus: () => false,
+		tasks: () => [],
 		strip: () => undefined,
 		scrollLeft: () => 0,
 		say
@@ -86,7 +88,7 @@ describe('resize', () => {
 		expect(drag.active).toBe(true);
 		drag.moveResize(pointer(-100)); // about 12 minutes earlier
 		expect(drag.dragStart).toBeLessThan(first.start);
-		expect(drag.dragLabel?.text).toBe('08:50');
+		expect(drag.label?.text).toBe('08:50');
 		drag.cancel();
 		expect(drag.active).toBe(false);
 		expect(drag.dragStart).toBeUndefined();
@@ -173,6 +175,33 @@ describe('move', () => {
 	});
 });
 
+describe('move released outside the strip', () => {
+	it('a window pointerup ends the drag and sends the move once', async () => {
+		vi.stubGlobal('window', new EventTarget());
+		const { drag, placed } = setup([first, second]);
+		drag.startMove(pointer(600, 'pointerdown'), placed()[1]);
+		drag.moveMove(pointer(660)); // 7 minutes later, pointer then leaves the strip
+		window.dispatchEvent(new Event('pointerup'));
+		expect(api.calls).toBe(1);
+		await vi.waitFor(() => expect(drag.active).toBe(false));
+		vi.unstubAllGlobals();
+		// A later pointer move with the button up does not drag the block again.
+		drag.moveMove({ ...pointer(900), buttons: 0 } as unknown as PointerEvent);
+		expect(drag.moving).toBe(false);
+		expect(api.calls).toBe(1);
+	});
+
+	it('a move with no button down ends the drag instead of following the pointer on re-entry', async () => {
+		const { drag, placed } = setup([first, second]);
+		drag.startMove(pointer(600, 'pointerdown'), placed()[1]);
+		drag.moveMove(pointer(660));
+		expect(drag.moving).toBe(true);
+		drag.moveMove({ ...pointer(700), buttons: 0 } as unknown as PointerEvent);
+		expect(api.calls).toBe(1);
+		await vi.waitFor(() => expect(drag.active).toBe(false));
+	});
+});
+
 describe('Escape', () => {
 	const escape = { key: 'Escape' } as KeyboardEvent;
 
@@ -198,5 +227,56 @@ describe('Escape', () => {
 		expect(drag.active).toBe(true);
 		resolve();
 		await vi.waitFor(() => expect(drag.active).toBe(false));
+	});
+});
+
+describe('holding at the start of the day', () => {
+	it('moves the dragged start earlier while held, and keeps it after leaving the zone', () => {
+		vi.useFakeTimers();
+		try {
+			// The block starts mid-morning so the day has room to grow before midnight.
+			const a = block('a', at(9), at(10));
+			const { drag, placed } = setup([a]);
+			drag.startResize(pointer(0, 'pointerdown'), placed()[0], 'start');
+			drag.moveResize(pointer(2));
+			const t0 = drag.dragStart!;
+			vi.advanceTimersByTime(EXPAND_DELAY_MS - 100);
+			expect(drag.dragStart).toBe(t0);
+			// 80 steps of 9 s = 12 minutes.
+			vi.advanceTimersByTime(100 + 79 * EXPAND_TICK_MS);
+			const held = drag.dragStart!;
+			expect(held).toBeLessThan(t0);
+			// Leaving the zone does not give the time back.
+			drag.moveResize(pointer(30));
+			vi.advanceTimersByTime(5000);
+			expect(drag.dragStart!).toBeLessThan(a.start);
+			drag.cancel();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("resize, release, resize: the second drag starts without the first one's expansion or timer", () => {
+		vi.useFakeTimers();
+		try {
+			const a = block('a', at(9), at(10));
+			const { drag, placed } = setup([a]);
+			drag.startResize(pointer(0, 'pointerdown'), placed()[0], 'start');
+			drag.moveResize(pointer(2));
+			vi.advanceTimersByTime(EXPAND_DELAY_MS + 80 * EXPAND_TICK_MS);
+			expect(drag.dragStart!).toBeLessThan(a.start);
+			drag.endResize(pointer(2, 'pointerup'));
+			expect(vi.getTimerCount()).toBe(0);
+			drag.cancel();
+			drag.startResize(pointer(100, 'pointerdown'), placed()[0], 'start');
+			// Out of the zone: nothing is taken off.
+			drag.moveResize(pointer(100));
+			expect(drag.dragStart).toBe(a.start);
+			vi.advanceTimersByTime(5000);
+			expect(drag.dragStart).toBe(a.start);
+			drag.cancel();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

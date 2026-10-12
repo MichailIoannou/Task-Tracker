@@ -15,3 +15,6 @@ export const weekPicked = writable<string | null>(null);
 /** The month grid's first of month and the selected date on Calendar. */
 export const calendarSelected = writable(todayKey());
 export const calendarMonth = writable(todayKey().slice(0, 8) + '01');
+
+/** The day shown on Today (a date key); null follows the current day. Other days hide the tracking buttons. */
+export const todayDay = writable<string | null>(null);

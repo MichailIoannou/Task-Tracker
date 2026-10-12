@@ -28,8 +28,12 @@ export function formatSpent(spentSecs: number, scheduledSecs: number): string {
 	return `${formatSecsHM(spentSecs)} / ${formatSecsHM(scheduledSecs)}`;
 }
 
-/** Clock-style minutes for the timer popup: 75 is "1:15". */
-export function formatMS(secs: number): string {
+/** Clock-style minutes:seconds for the timer popup: 75 secs is "1:15"; an hour or more is "Xh MM:SS": 10620 is "2h 57:00". */
+export function formatMinSec(secs: number): string {
+	if (secs >= 3600) {
+		const rest = secs % 3600;
+		return `${Math.floor(secs / 3600)}h ${String(Math.floor(rest / 60)).padStart(2, '0')}:${String(rest % 60).padStart(2, '0')}`;
+	}
 	return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 }
 

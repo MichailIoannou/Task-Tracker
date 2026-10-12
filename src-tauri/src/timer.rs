@@ -119,6 +119,14 @@ impl Timer {
         }
     }
 
+    /// The timer of the task `task_id` as `Store::begin_timing` set it up.
+    pub fn started(task_id: String, start: &crate::day::TimerStart) -> Self {
+        Timer {
+            prior_duration: start.prior_duration,
+            ..Timer::new(task_id, start.planned_secs, start.elapsed_secs)
+        }
+    }
+
     /// A break on the break task `break_id`, after which `resume_task_id` (if any) continues.
     pub fn new_break(break_id: String, resume_task_id: Option<String>) -> Self {
         Timer {

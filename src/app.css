@@ -9,6 +9,9 @@
 @source not '../Project Overview';
 @source not '../README.md';
 @source not '../e2e';
+/* Same for the loop's scripts and its state: the status line rewrites .claude/usage.json on every Claude Code turn. */
+@source not '../.claude';
+@source not '../scripts';
 
 @theme {
 	--color-nord0: var(--swatch-nord0);
@@ -86,6 +89,7 @@
 		var(--color-nord4) calc(100% - var(--contrast-up)),
 		var(--text-up)
 	);
+	--hint: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));
 	--accent: var(--color-nord7);
 	--accent-foreground: var(--color-nord0);
 	--destructive: var(--color-nord11);
@@ -215,6 +219,7 @@
 		var(--color-nord2) calc(100% - var(--contrast-up)),
 		var(--text-up)
 	);
+	--hint: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));
 	--accent: var(--color-nord9);
 	--accent-foreground: var(--color-nord0);
 	--destructive: var(--color-nord11);
@@ -243,6 +248,7 @@
 	--color-accent-foreground: var(--accent-foreground);
 	--color-accent: var(--accent);
 	--color-muted-foreground: var(--muted-foreground);
+	--color-hint: var(--hint);
 	--color-muted: var(--muted);
 	--color-secondary-foreground: var(--secondary-foreground);
 	--color-secondary: var(--secondary);
@@ -291,7 +297,7 @@
 	float: left;
 	height: 0;
 	pointer-events: none;
-	color: var(--muted-foreground);
+	color: var(--hint);
 }
 .block-editor > * + * {
 	margin-top: 0.5rem;
@@ -412,4 +418,14 @@ html[data-phone] :is(input, textarea, select) {
 }
 html[data-phone] .block-editor-wrap .block-editor {
 	font-size: 1rem;
+}
+
+/* The card a drag was picked up from stays in place with a dashed outline (see `dragBall.ts`).
+   The desktop lists put the drag on a borderless wrapper around the card (its `.group` root), so the card is styled too. */
+[data-drag-source],
+[data-drag-source] > .group {
+	/* One dashed border in one colour, whether or not the card was outlined (the tracked task's primary border). */
+	border-style: dashed !important;
+	border-color: var(--color-muted-foreground) !important;
+	outline: none !important;
 }

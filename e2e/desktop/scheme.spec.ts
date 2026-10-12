@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { calls, openApp, shot } from '../helpers';
+import { calls, openApp, shot, TODAY_HEADING } from '../helpers';
 
 const bg = (page: import('@playwright/test').Page) =>
 	page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -17,7 +17,7 @@ test('Settings switches the colour scheme to Catppuccin in dark and light', asyn
 	expect(await page.evaluate(() => localStorage.getItem('scheme'))).toBe('catppuccin');
 
 	await page.goto('/today');
-	await page.getByRole('heading', { level: 1, name: /Today/ }).waitFor();
+	await page.getByRole('heading', { level: 1, name: TODAY_HEADING }).waitFor();
 	await page.waitForTimeout(500);
 	await shot(page, 'today-catppuccin-dark');
 
@@ -39,7 +39,7 @@ test('Settings switches the colour scheme to Islands in dark and light', async (
 	expect(await page.evaluate(() => localStorage.getItem('scheme'))).toBe('islands');
 
 	await page.goto('/today');
-	await page.getByRole('heading', { level: 1, name: /Today/ }).waitFor();
+	await page.getByRole('heading', { level: 1, name: TODAY_HEADING }).waitFor();
 	await page.waitForTimeout(500);
 	await shot(page, 'today-islands-dark');
 

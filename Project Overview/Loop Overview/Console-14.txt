@@ -1,0 +1,35 @@
+Loop 14, started 2026-10-12 05:41: the console of scripts/run-loop.py, written by the script.
+
+05:41:55 START run 1 at 05:41 - 0:00 of 2 h; 5-hour limit 33% used (no new run from 85%), week 3%
+05:42:01 3 new line(s) in LIVE-NOTES.md, PENDING-VERIFICATION.md; Bookkeeper (agent) starts
+05:50:07 START run 2 at 05:50 - 0:08 of 2 h; 5-hour limit 35% used (no new run from 85%), week 3%
+05:57:14 2 new line(s) in LIVE-NOTES.md; Bookkeeper (agent) starts
+06:01:33 1 new line(s) in LIVE-NOTES.md; Bookkeeper (agent) starts
+06:12:56 START run 3 at 06:12 - 0:31 of 2 h; 5-hour limit 41% used (no new run from 85%), week 4%
+06:27:35 2 new line(s) in LIVE-NOTES.md; Bookkeeper (agent) starts
+06:28:45 image img.png -> Images/img-1012-062703.png, 1 file(s) updated
+06:37:12 START run 4 at 06:37 - 0:55 of 2 h; 5-hour limit 48% used (no new run from 85%), week 4%
+06:58:03 START run 5 at 06:58 - 1:16 of 2 h; 5-hour limit 54% used (no new run from 85%), week 5%
+07:08:29 START run 6 at 07:08 - 1:26 of 2 h; 5-hour limit 58% used (no new run from 85%), week 5%
+07:15:02 START run 7 at 07:15 - 1:33 of 2 h; 5-hour limit 61% used (no new run from 85%), week 5%
+07:30:30 5 new line(s) in LIVE-NOTES.md; Bookkeeper (agent) starts
+07:31:42 image img.png -> Images/img-1012-072750.png, 1 file(s) updated
+07:31:42 image img_1.png -> Images/img-1012-072936.png, 1 file(s) updated
+07:36:58 START run 8 at 07:36 - 1:55 of 2 h; 5-hour limit 66% used (no new run from 85%), week 6%
+07:45:35 STOP - time budget reached after 8 run(s) - 2:03 of 2 h; 5-hour limit 1% used (no new run from 85%), week 6%
+
+Status at 07:45:35 (the loop ended):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LOOP 14 · RUN 8
+  Time    ████████████████████████  00m00s left · 2:03 elapsed
+  5h use  ░░░░░░░░░░░░░░░░░░░░░░░░  1.00% · stops at 85%
+  7d use  █░░░░░░░░░░░░░░░░░░░░░░░  6.00% · stops at 95%
+
+  ○ Orchestrator  sonnet 5.5/medium  idle
+  ○ Bookkeeper    haiku 5.5/low      idle
+  ○ Task agents   none running · 5 done
+
+  Tasks   31 total · 31 done · 0 blocked
+  Goals   2 open · 1 blocked
+  Inbox   0 bugs · 0 observations · 1 agent questions · 5 suggestions
+  Verify  16 fixes pending verification

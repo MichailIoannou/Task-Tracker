@@ -10,6 +10,12 @@ export function fromDateKey(key: string): Date {
 	return new Date(y, m - 1, d);
 }
 
+/** Local 24-hour `HH:MM` of a time. */
+export function clock(t: Date | number): string {
+	const d = new Date(t);
+	return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 export const todayKey = () => toDateKey(new Date());
 
 /** Milliseconds from `now` to the next local midnight (calendar-based, so DST days are correct). */

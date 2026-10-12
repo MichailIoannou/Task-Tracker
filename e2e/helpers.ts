@@ -1,5 +1,7 @@
 import { mkdirSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { clock, toDateKey } from '../src/lib/dates';
+import { NEW_TAG_COLORS } from '../src/lib/tagColors';
 import { timelineRulesScript } from './fake/timelineRules';
 import { installFakeBackend, seedFixture, type FakeHandle, type Fixture } from './fake-backend';
 
@@ -10,10 +12,85 @@ declare global {
 }
 
 /** Local YYYY-MM-DD of the machine the tests run on (the page shares its time zone). */
-export function localDateKey(d = new Date()): string {
-	const pad = (n: number) => String(n).padStart(2, '0');
-	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const localDateKey = (d = new Date()) => toDateKey(d);
+
+/** Local HH:MM of an ISO time. */
+export const clockOf = (iso: string) => clock(new Date(iso));
+
+/** A kanban column by its name. */
+export const column = (page: Page, name: string) =>
+	page.getByRole('region', { name, exact: true });
+
+/** Pixels per minute of a timeline block that lasts `minutes` (the scale depends on the time of day). */
+export async function pxPerMin(block: Locator, minutes: number) {
+	return (await block.boundingBox())!.width / minutes;
 }
+
+/**
+ * Presses the middle of a timeline `handle` and drags it `minutes` right (negative: left).
+ * `release: false` leaves the button down, so the drag label can be read; returns the press point.
+ */
+export async function dragHandleBy(
+	page: Page,
+	handle: Locator,
+	minutes: number,
+	pxPerMinute: number,
+	{ release = true, steps = 6 } = {}
+) {
+	const box = (await handle.boundingBox())!;
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + minutes * pxPerMinute, y, { steps });
+	if (release) await page.mouse.up();
+	return { x, y };
+}
+
+/** Presses the middle of `locator` and drags it `dx` pixels right in `steps` moves; `release: false` keeps the button down. */
+export async function dragBy(
+	page: Page,
+	locator: Locator,
+	dx: number,
+	{ steps = 6, release = true } = {}
+) {
+	const b = (await locator.boundingBox())!;
+	const x = b.x + b.width / 2;
+	const y = b.y + b.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + dx, y, { steps });
+	if (release) await page.mouse.up();
+}
+
+/** Gives Design notes (task-notes) of `fixture` a planned segment `start`-`planEnd` (HH:MM) of `today`; `end` is when its tracked part ends. */
+export function notesStretch(
+	fixture: Fixture,
+	today: string,
+	start: string,
+	end: string,
+	planEnd: string
+) {
+	fixture.tasks.find((t) => t.id === 'task-notes')!.stretches.push({
+		start: `${today}T${start}:00`,
+		end: `${today}T${end}:00`,
+		planEnd: `${today}T${planEnd}:00`
+	});
+}
+
+/** The timeline strip (a list named "Timeline …"); `scope` narrows it to a part of the page. */
+export const timelineStrip = (scope: Page | Locator, name: RegExp = /timeline/i) =>
+	scope.getByRole('list', { name });
+
+/** The timeline strip of a task page or panel: the list named "Timeline of …". */
+export const taskStrip = (scope: Page | Locator) => timelineStrip(scope, /^Timeline of/);
+
+/** A copy of a task in the fake backend, found by its id or its title. */
+export const fakeTask = (page: Page, idOrTitle: string) =>
+	page.evaluate(
+		(k) => window.__fake.tasks.find((t) => t.id === k || t.title === k)!,
+		idOrTitle
+	);
 
 const errors = new WeakMap<Page, string[]>();
 
@@ -46,7 +123,7 @@ export async function openApp(
 	await page.addInitScript({ content: timelineRulesScript() });
 	await page.addInitScript(installFakeBackend, {
 		fixture: options.fixture ?? seedFixture(today),
-		options: { today, tick: options.tick ?? false }
+		options: { today, tick: options.tick ?? false, tagColors: NEW_TAG_COLORS }
 	});
 	await page.goto(path);
 	await page.waitForFunction(() => {
@@ -102,4 +179,18 @@ export async function shot(page: Page, name: string) {
 	const dir = `e2e/screenshots/${test.info().project.name}`;
 	mkdirSync(dir, { recursive: true });
 	await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+}
+
+/** The Daily tab's h1 reads "<weekday> <day> <month> <year>" (see src/routes/(main)/today/+page.svelte). */
+export const TODAY_HEADING = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) /;
+
+/** Emits the backend's timer-tick for a task running (not a break), as the timer does once a second. */
+export async function emitTick(
+	page: Page,
+	tick: { taskId: string; elapsedSecs: number; plannedSecs: number }
+) {
+	await page.evaluate(
+		(t) => window.__fake.emit('timer-tick', { ...t, isBreak: false, resumeTaskId: null }),
+		tick
+	);
 }

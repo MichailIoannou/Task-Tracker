@@ -170,9 +170,8 @@ mod tests {
                 status: TaskStatus::Todo,
                 tag_ids: vec![],
             });
-            let sp = |a: &str, b: &str| Stretch {
-                start: format!("2026-03-10T{a}+00:00"),
-                end: format!("2026-03-10T{b}+00:00"),
+            let sp = |a: &str, b: &str| {
+                Stretch::tracked(format!("2026-03-10T{a}+00:00"), format!("2026-03-10T{b}+00:00"))
             };
             let k = s.tasks.iter_mut().find(|k| k.id == t.id).unwrap();
             k.stretches = vec![

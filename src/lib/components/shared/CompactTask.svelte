@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { taskHref } from '$lib/taskPanel';
 	import { Trash2 } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import TagBadge from '$lib/components/shared/TagBadge.svelte';
@@ -19,7 +20,7 @@
 	class="group relative flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-card p-2 text-card-foreground transition-colors hover:bg-muted"
 >
 	<a
-		href="/task/{task.id}"
+		href={taskHref(task.id)}
 		title={task.title}
 		class="block min-w-0 truncate pr-7 text-sm font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
 	>

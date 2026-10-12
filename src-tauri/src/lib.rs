@@ -1,7 +1,9 @@
+mod blocks;
 mod changes;
 mod clock;
 mod commands;
 mod day;
+mod history;
 // The popup window, its monitor choice and its KWin rule exist on desktop only.
 #[cfg(target_os = "linux")]
 mod kwin;
@@ -18,10 +20,13 @@ mod popup_monitor;
 mod popup_monitor;
 mod settings;
 mod startup;
+mod stats;
 // Redirects the process's stderr with libc: not on Android.
 #[cfg(all(unix, not(target_os = "android")))]
 mod stderr_capture;
 mod store;
+#[cfg(test)]
+mod test_util;
 mod timeline;
 mod timer;
 mod tracking;
@@ -91,6 +96,7 @@ fn spawn_timer_thread(app: tauri::AppHandle) {
             let _ = result;
         }
         if elapsed {
+            popup::reset_override();
             let _ = app.emit("timer-elapsed", &*guard);
             changes::notify_current(&app, &guard);
         }
@@ -127,7 +133,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         if args.iter().any(|a| a == "--show-popup") {
-            let _ = popup::show(app);
+            let _ = popup::toggle(app);
         } else if let Some(main) = app.get_webview_window("main") {
             let _ = main.unminimize();
             let _ = main.show();
@@ -219,6 +225,7 @@ pub fn run() {
                 );
             }
             app.manage(tracking::TimerState(Mutex::new(timer)));
+            app.manage(history::HistoryState::default());
             // The notification's Pause / Resume button can reach the commands from here on.
             #[cfg(target_os = "android")]
             ongoing_notification::ready(app.handle());
@@ -241,8 +248,13 @@ pub fn run() {
             commands::get_tasks,
             commands::create_task,
             commands::update_task,
+            commands::find_day_twin,
+            commands::merge_tasks,
             commands::delete_task,
             commands::move_task,
+            stats::get_stats,
+            history::undo,
+            history::redo,
             commands::get_tags,
             commands::create_tag,
             commands::update_tag,
@@ -257,17 +269,29 @@ pub fn run() {
             timeline::resize_stretch,
             timeline::swap_stretches,
             timeline::move_stretch,
+            timeline::delete_stretch,
+            timeline::place_task_at,
+            timeline::resize_planned_end,
+            timeline::set_stretch_range,
             commands::export_data,
             commands::import_data,
             uri_files::export_to_uri,
             uri_files::import_from_uri,
             popup::show_popup,
+            popup::auto_show_popup,
+            popup::dismiss_popup,
             popup_monitor::get_popup_monitors,
             popup_monitor::set_popup_monitor,
             settings::get_min_segment_secs,
             settings::set_min_segment_secs,
             settings::get_native_decorations,
             settings::set_native_decorations,
+            settings::get_skip_recent_animations,
+            settings::set_skip_recent_animations,
+            settings::get_wheel_effect,
+            settings::set_wheel_effect,
+            settings::get_drag_as_text,
+            settings::set_drag_as_text,
             settings::get_window_decorated,
             logs::log_message,
             logs::get_logs,
@@ -281,7 +305,10 @@ pub fn run() {
             // The timer is saved on every change and keeps counting while the app is closed.
             // Not on mobile: Android destroys and recreates the activity's window.
             #[cfg(desktop)]
-            ("main", WindowEvent::Destroyed) => window.app_handle().exit(0),
+            ("main", WindowEvent::Destroyed) => {
+                logs::info(window.app_handle(), "app closed");
+                window.app_handle().exit(0)
+            }
             _ => {}
         })
         .run(tauri::generate_context!())

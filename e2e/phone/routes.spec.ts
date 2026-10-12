@@ -7,6 +7,7 @@ const routes = [
 	{ name: 'today', path: '/today' },
 	{ name: 'weekly', path: '/weekly' },
 	{ name: 'calendar', path: '/calendar' },
+	{ name: 'stats', path: '/stats' },
 	{ name: 'settings', path: '/settings' },
 	{ name: 'task', path: '/task/task-notes' }
 ];
@@ -24,7 +25,13 @@ for (const route of routes) {
 			await openApp(page, route.path, { today: TODAY });
 			const nav = page.getByRole('navigation', { name: 'Main' });
 			await expect(nav).toBeVisible();
-			await expect(nav.getByRole('link')).toHaveText(['Today', 'Weekly', 'Calendar', 'Settings']);
+			await expect(nav.getByRole('link')).toHaveText([
+				'Daily',
+				'Weekly',
+				'Stats',
+				'Calendar',
+				'Settings'
+			]);
 			await expect(page.locator('main')).toBeVisible();
 			// The desktop header is not there.
 			await expect(page.locator('header')).toHaveCount(0);
@@ -49,7 +56,7 @@ test('bottom nav: each destination navigates and is marked current', async ({ pa
 		['Weekly', '/weekly'],
 		['Calendar', '/calendar'],
 		['Settings', '/settings'],
-		['Today', '/today']
+		['Daily', '/today']
 	]) {
 		await nav.getByRole('link', { name }).click();
 		await expect(page).toHaveURL(new RegExp(path + '$'));

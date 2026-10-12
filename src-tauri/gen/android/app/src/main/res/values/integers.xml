@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The ongoing notification's wave bar: OngoingNotifier.kt pre-draws this many frames per cycle... -->
+    <integer name="ongoing_bar_frames">20</integer>
+    <!-- ...and the ViewFlipper in notification_ongoing*.xml flips one frame every this many ms (20 x 50 ms = 1 s, 20 fps). -->
+    <integer name="ongoing_bar_flip_ms">50</integer>
+</resources>

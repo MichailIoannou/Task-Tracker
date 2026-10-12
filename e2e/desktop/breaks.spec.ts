@@ -1,8 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { BREAK_TAG_ID, seedFixture } from '../fake-backend';
-import { calls, localDateKey, openApp } from '../helpers';
+import { calls, column, localDateKey, openApp } from '../helpers';
 
-const column = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 /** The task card (the `group` wrapper) whose title link is `title`. */
 const card = (page: Page, title: string) =>
 	page.locator('.group').filter({ has: page.getByRole('link', { name: title, exact: true }) });
@@ -10,7 +9,14 @@ const card = (page: Page, title: string) =>
 test('starting a task right after a short break removes the Break card', async ({ page }) => {
 	await openApp(page, '/today');
 	await card(page, 'Review pull requests').getByRole('button', { name: 'Start timer' }).click();
-	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	// The running card shows a recording indicator, not a pause button; pausing is done from the task panel.
+	await expect(card(page, 'Review pull requests').getByRole('img', { name: 'Recording' })).toBeVisible();
+	await expect(
+		card(page, 'Review pull requests').getByRole('button', { name: 'Pause timer' })
+	).toHaveCount(0);
+	await card(page, 'Review pull requests').getByRole('link', { name: 'Review pull requests' }).click();
+	await page.getByRole('button', { name: 'Pause timer' }).click();
+	await page.keyboard.press('Escape');
 	const breakCard = column(page, 'In Progress').getByRole('link', { name: 'Break', exact: true });
 	await expect(breakCard).toBeVisible();
 

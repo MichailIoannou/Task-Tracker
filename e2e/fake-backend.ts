@@ -7,7 +7,26 @@
 // before the page's own bundle: `window.__TAURI_INTERNALS__` (invoke, transformCallback,
 // unregisterCallback, runCallback, metadata) and `window.__TAURI_EVENT_PLUGIN_INTERNALS__`.
 //
-// It is test support, not a second backend: no persistence, no rounding rules, no midnight logic.
+// It is test support, not a second backend: no persistence (state lives in the page and starts from the fixture).
+// It does keep planned durations to the quarter hour, as Rust's `round_quarter_secs` does, except after a
+// timeline edit (Rust's `Task::fit_duration`: the plan stays, raised to the tracked time, exactly, when that
+// grew past it; planned segments never change it).
+//
+// Known differences from the real Rust backend (src-tauri/src/):
+// - The minimum segment is not clamped to 0..=3600 on set (settings.rs `set_min_segment_secs`).
+// - No late-start lead-in: a late first start is not kept for the first task (day.rs `late_secs`).
+// - `place_task_at` starts no timer and no day, where Rust's `place_task` begins timing when the rules say `running`.
+// - A task's remaining time on `place_task_at` comes from the sum of its stretches, Rust's from `tracked_secs`.
+// - The running block is not derived from the timer: the timed task's last saved stretch stands in for it
+//   (timeline.rs `blocks`).
+// - The window frame follows the setting at once on every platform. Rust does so only where the platform
+//   allows (not Wayland, not the phone); elsewhere the change waits for the next start (settings.rs).
+// - No crediting on a normal task switch or on pause: the session is not credited to the task it leaves
+//   (tracking.rs `start_timer_with`, `pause_timer_with`).
+// - No midnight rollover: a timer running past midnight is not split (day.rs `roll_over`).
+// - No normalise pass: timeline edits do join touching stretches (through the shared rules), but other edits do not, and the day start is trimmed but the late-start lead-in (`late_secs`) is not kept
+//   (changes.rs `normalise`, which the Rust `apply` runs after every operation).
+// - No midnight clipping: the timeline's blocks are not clipped to the day's bounds (timeline.rs resize bounds, `day_start` / `day_end`).
 
 import type { DayTracker, Tag, Task, Timer } from '../src/lib/types';
 import type { EditResult, RuleBlock } from '../src/lib/timelineRules';
@@ -25,6 +44,8 @@ export interface FakeOptions {
 	tick?: boolean;
 	/** Window label this page claims to be. */
 	label?: string;
+	/** The colours new tags cycle through, in the backend's order (`NEW_TAG_COLORS` in src/lib/tagColors.ts). */
+	tagColors: string[];
 }
 
 /** What `window.__fake` gives a test. Everything is a live reference into the fake's state. */
@@ -199,9 +220,14 @@ export function installFakeBackend({
 	const w = window as any;
 	const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v ?? null));
 	const now = () => new Date().toISOString();
+	// Same id as BREAK_TAG_ID: this function is serialised into the page, which cannot read the module's constants.
+	const breakTagId = 'tag-break';
 
 	let minSegmentSecs = 60;
 	let nativeDecorations = true;
+	let skipRecentAnimations = true;
+	let wheelEffect = true;
+	let dragAsText = false;
 	const state = {
 		tasks: clone(fixture.tasks) as Task[],
 		tags: clone(fixture.tags) as Tag[],
@@ -212,7 +238,7 @@ export function installFakeBackend({
 		dialog: { open: null, save: null } as { open: string | null; save: string | null }
 	};
 	if (!state.tags.some((t) => t.name === 'Break'))
-		state.tags.unshift({ id: 'tag-break', name: 'Break', color: 'nord3', track: false });
+		state.tags.unshift({ id: breakTagId, name: 'Break', color: 'nord3', track: false });
 	const breakTag = () => state.tags.find((t) => t.name === 'Break')!;
 
 	// --- events: the same shape as mockIPC({ shouldMockEvents: true }) ---
@@ -254,20 +280,15 @@ export function installFakeBackend({
 	const SHORT_BREAK_SECS = 450;
 	// Rust: `round_quarter_secs` (timer.rs), durations are kept to the quarter hour.
 	const QUARTER_SECS = 900;
+	// Rust `is_break`: a task carrying the Break tag (the fake has one tag, `breakTagId`).
+	const isBreakTask = (t: Task) => t.tagIds.includes(breakTagId);
 	// Rust: `START_SLACK_SECS` (day.rs), the day's start moves only when a block is further off than this.
 	const DAY_START_SLACK_MS = 1000;
-	const NORD_COLORS = [
-		'nord7',
-		'nord8',
-		'nord9',
-		'nord10',
-		'nord11',
-		'nord12',
-		'nord13',
-		'nord14',
-		'nord15'
-	];
 	const find = (id: string) => state.tasks.find((t) => t.id === id);
+	/** Index of the task's stretch starting at `stretchStart` (-1 when there is none). */
+	const findStretch = (t: ReturnType<typeof find>, stretchStart: string) =>
+		t?.stretches.findIndex((s) => Date.parse(s.start) === Date.parse(stretchStart)) ?? -1;
+	const ref = (taskId: string, stretchStart: string) => ({ taskId, start: Date.parse(stretchStart) });
 	/** The seconds of a task timer's session: its elapsed time, less `backdated`, past the task's credited total (`session_secs`). */
 	const sessionSecs = (t: Timer, backdated = 0) =>
 		Math.max(0, t.elapsedSecs - backdated - (find(t.taskId)?.trackedSecs ?? 0));
@@ -348,7 +369,11 @@ export function installFakeBackend({
 	// written when a timer starts, so the timed task's last saved stretch stands in for the open
 	// block. Enough for the specs: they edit saved stretches, and `applyChanges` moves the timer's
 	// elapsed with them, as `settle` does. No spec drags the running block.
+	// The open-block rule itself is owned by `blocks()` in src-tauri/src/blocks.rs.
 	const rules = () => w.__timelineRules as typeof import('../src/lib/timelineRules');
+	// Keeps a task's stretches in order: `blocksOf` takes the timed task's last stretch as the running block.
+	const sortStretches = (task: Task) =>
+		task.stretches.sort((m, n) => Date.parse(m.start) - Date.parse(n.start));
 	const blocksOf = (onDayOf?: string): (RuleBlock & { task: Task; i: number })[] =>
 		state.tasks
 			.flatMap((task) =>
@@ -358,6 +383,10 @@ export function installFakeBackend({
 					taskId: task.id,
 					start: Date.parse(st.start),
 					end: Date.parse(st.end),
+					...(st.planEnd && Date.parse(st.planEnd) > Date.parse(st.end)
+						? { planEnd: Date.parse(st.planEnd) }
+						: {}),
+					isBreak: isBreakTask(task),
 					running: state.timer?.taskId === task.id && i === task.stretches.length - 1
 				}))
 			)
@@ -372,6 +401,17 @@ export function installFakeBackend({
 		const delta = new Map<Task, number>();
 		const gone: typeof all = [];
 		for (const c of res.changes) {
+			if (c.added) {
+				// A new stretch for its task (`placeTask`; a fully planned one in the future).
+				const o = find(c.taskId)!;
+				o.stretches.push({
+					start: new Date(c.start).toISOString(),
+					end: new Date(c.end).toISOString(),
+					...(c.planEnd ? { planEnd: new Date(c.planEnd).toISOString() } : {})
+				});
+				delta.set(o, (delta.get(o) ?? 0) + (c.end - c.start) / 1000);
+				continue;
+			}
 			const b = all.find((k) => k.taskId === c.taskId && k.start === c.from)!;
 			if (c.removed) {
 				// Consumed: the stretch goes (below, once every index is used), its length is lost.
@@ -380,16 +420,22 @@ export function installFakeBackend({
 				continue;
 			}
 			delta.set(b.task, (delta.get(b.task) ?? 0) + (c.end - c.start - (b.end - b.start)) / 1000);
+			// The planned end stays with the stretch unless the change sets it (`resizePlannedEnd`).
+			const plan =
+				c.planEnd === undefined
+					? b.task.stretches[b.i].planEnd
+					: c.planEnd === null
+						? undefined
+						: new Date(c.planEnd).toISOString();
 			b.task.stretches[b.i] = {
 				start: new Date(c.start).toISOString(),
-				end: new Date(c.end).toISOString()
+				end: new Date(c.end).toISOString(),
+				...(plan && Date.parse(plan) > c.end ? { planEnd: plan } : {})
 			};
 		}
 		for (const b of gone.sort((m, n) => n.i - m.i)) b.task.stretches.splice(b.i, 1);
 		for (const [task, secs] of delta) {
-			task.stretches.sort((m, n) => Date.parse(m.start) - Date.parse(n.start));
-			if (secs) adjustTracked(task, secs);
-			settleTask(task);
+			settle(task, secs);
 		}
 		// The day starts where its first block starts, earlier or later (as Store::trim_day_start does;
 		// the late-start lead-in `late_secs` is not modelled).
@@ -413,17 +459,78 @@ export function installFakeBackend({
 		if (state.timer?.taskId === task.id) {
 			state.timer.elapsedSecs = Math.max(0, state.timer.elapsedSecs + deltaSecs);
 			announceTimer();
-		} else task.duration = Math.round(task.trackedSecs / QUARTER_SECS) * 0.25;
+		}
+	};
+	// `Task::fit_duration`: a task at rest keeps its plan, raised to its tracked time when that grew past it.
+	const fitTask = (task: Task) => {
+		if (state.timer?.taskId !== task.id)
+			task.duration = rules().fitDuration(task.duration, task.trackedSecs);
+	};
+	// After a timeline edit of one task: its tracked time moves by `deltaSecs`, its stretches are sorted, a task at rest is re-fitted.
+	const settle = (task: Task, deltaSecs: number) => {
+		if (deltaSecs) adjustTracked(task, deltaSecs);
+		sortStretches(task);
+		fitTask(task);
+		settleTask(task);
 	};
 
 	const handlers: Record<string, (a: any) => unknown> = {
 		get_tasks: () => clone(state.tasks),
+		// Mirrors stats.rs: breaks and Track-off tags are left out of the tracked sums.
+		get_stats: ({ start, kind }) => {
+			const day = (d: Date) => d.toISOString().slice(0, 10);
+			const from = new Date(`${start}T00:00:00Z`);
+			const to = new Date(from);
+			if (kind === 'week') to.setUTCDate(to.getUTCDate() + 6);
+			else {
+				to.setUTCMonth(to.getUTCMonth() + 1);
+				to.setUTCDate(to.getUTCDate() - 1);
+			}
+			const byDay: { date: string; trackedSecs: number; completed: number }[] = [];
+			for (const d = new Date(from); d <= to; d.setUTCDate(d.getUTCDate() + 1))
+				byDay.push({ date: day(d), trackedSecs: 0, completed: 0 });
+			const stats = {
+				start,
+				end: day(to),
+				trackedSecs: 0,
+				plannedSecs: 0,
+				completed: 0,
+				byTag: [] as { tagId: string | null; trackedSecs: number }[],
+				byDay
+			};
+			const byTag = new Map<string | null, number>();
+			for (const t of state.tasks) {
+				const row = byDay.find((r) => r.date === t.date);
+				if (!row || isBreakTask(t)) continue;
+				if (t.status === 'done') (stats.completed++, row.completed++);
+				if (t.tagIds.some((id: string) => state.tags.find((g) => g.id === id)?.track === false))
+					continue;
+				row.trackedSecs += t.trackedSecs;
+				stats.trackedSecs += t.trackedSecs;
+				if (!t.tracked) stats.plannedSecs += Math.round(Math.max(0, t.duration) * 3600);
+				if (t.trackedSecs > 0)
+					for (const id of t.tagIds.length ? t.tagIds : [null])
+						byTag.set(id, (byTag.get(id) ?? 0) + t.trackedSecs);
+			}
+			stats.byTag = [...byTag].map(([tagId, trackedSecs]) => ({ tagId, trackedSecs }));
+			stats.byTag.sort((a, b) => b.trackedSecs - a.trackedSecs);
+			return stats;
+		},
 		create_task: ({ task }) => createTask({ ...task }),
 		update_task: ({ task }) => {
 			const i = state.tasks.findIndex((t) => t.id === task.id);
 			if (i < 0) throw `task ${task.id} not found`;
 			const done = task.status === 'done' && !task.completedAt;
-			state.tasks[i] = { ...task, updatedAt: now(), completedAt: done ? now() : task.completedAt };
+			// Tracked time and stretches belong to the backend; tracked time is the stretch sum.
+			const { trackedSecs, stretches, tracked } = state.tasks[i];
+			state.tasks[i] = {
+				...task,
+				trackedSecs,
+				stretches,
+				tracked,
+				updatedAt: now(),
+				completedAt: done ? now() : task.completedAt
+			};
 			emit('task-updated', state.tasks[i]);
 			// The running timer follows its task's duration.
 			if (state.timer && !state.timer.isBreak && state.timer.taskId === task.id) {
@@ -439,6 +546,60 @@ export function installFakeBackend({
 				state.timer = null;
 				announceTimer();
 			}
+		},
+		find_day_twin: ({ id, title }) => {
+			const me = find(id);
+			if (!me?.date || isBreakTask(me)) return null;
+			const name = String(title).trim().toLowerCase();
+			const twin = state.tasks.find(
+				(t) =>
+					t.id !== id &&
+					t.date === me.date &&
+					t.title.trim().toLowerCase() === name &&
+					!isBreakTask(t)
+			);
+			return twin ? clone(twin) : null;
+		},
+		merge_tasks: ({ keepId, absorbedId }) => {
+			const keep = find(keepId);
+			const gone = find(absorbedId);
+			if (!keep || !gone || keep === gone) throw `task ${keepId} / ${absorbedId} not found`;
+			if (isBreakTask(keep) || isBreakTask(gone)) throw 'breaks cannot be merged';
+			const keptSecs = keep.trackedSecs;
+			keep.stretches = [...keep.stretches, ...gone.stretches];
+			sortStretches(keep);
+			keep.trackedSecs += gone.trackedSecs;
+			keep.tracked = keep.tracked || gone.tracked;
+			keep.tagIds = [...new Set([...keep.tagIds, ...gone.tagIds])];
+			keep.description = [keep.description, gone.description].filter((d) => d.trim()).join('\n\n');
+			keep.customProperties = [
+				...keep.customProperties,
+				...gone.customProperties.filter((p) => !keep.customProperties.some((k) => k.id === p.id))
+			];
+			// Rust: a timer on the absorbed task keeps its plan (the absorbed duration); otherwise a
+			// tracked task's duration is re-derived from its tracked time, an untracked one adds up.
+			const timer = state.timer;
+			let goneTimed = false;
+			if (timer) {
+				if (timer.taskId === absorbedId) {
+					goneTimed = true;
+					timer.taskId = keepId;
+					timer.elapsedSecs += keptSecs;
+					keep.duration = gone.duration;
+				} else if (timer.taskId === keepId) timer.elapsedSecs += gone.trackedSecs;
+				if (timer.resumeTaskId === absorbedId) timer.resumeTaskId = keepId;
+			}
+			const timed = goneTimed || (!!timer && timer.taskId === keepId && !timer.isBreak);
+			if (!timed) {
+				if (keep.tracked) keep.duration = Math.round(keep.trackedSecs / QUARTER_SECS) * 0.25;
+				else keep.duration += gone.duration;
+			}
+			if (timer) announceTimer();
+			state.tasks = state.tasks.filter((t) => t !== gone);
+			keep.updatedAt = now();
+			emit('task-updated', keep);
+			emit('task-deleted', absorbedId);
+			return clone(keep);
 		},
 		move_task: ({ id, beforeId }) => {
 			const task = find(id);
@@ -459,7 +620,7 @@ export function installFakeBackend({
 			const tag: Tag = {
 				id: crypto.randomUUID(),
 				name,
-				color: NORD_COLORS[state.tags.length % NORD_COLORS.length],
+				color: options.tagColors[state.tags.length % options.tagColors.length],
 				track: true
 			};
 			state.tags.push(tag);
@@ -500,7 +661,7 @@ export function installFakeBackend({
 					? sessionSecs(prev, elapsedSecs ?? 0)
 					: null;
 			const micro =
-				session !== null && session < minSegmentSecs && !task.tagIds.includes(breakTag().id);
+				session !== null && session < minSegmentSecs && !isBreakTask(task);
 			// A short break is absorbed by the task started next: its card goes and its exact seconds move onto that task (`settle_break`).
 			const extra = short ? prev!.elapsedSecs : micro ? session! : 0;
 			if (short) {
@@ -512,7 +673,7 @@ export function installFakeBackend({
 				task.date = today;
 				emit('task-updated', task);
 			}
-			if (task.tagIds.includes(breakTag().id)) {
+			if (isBreakTask(task)) {
 				// A Break-tagged task runs as a break, not as a task.
 				task.status = 'in-progress';
 				emit('task-updated', task);
@@ -560,23 +721,53 @@ export function installFakeBackend({
 			announceTimer();
 		},
 
-		resize_stretch: ({ taskId, stretchStart, edge, to, steal }) =>
+		resize_stretch: ({ block: { taskId, stretchStart }, edge, to, steal }) =>
 			applyChanges(
 				rules().resizeStretches(
 					blocksOf(stretchStart),
-					{ taskId, start: Date.parse(stretchStart) },
+					ref(taskId, stretchStart),
 					edge,
 					Date.parse(to),
 					Date.now(),
 					steal ?? true
 				)
 			),
-		move_stretch: ({ taskId, stretchStart, toStart }) =>
+		move_stretch: ({ block: { taskId, stretchStart }, toStart }) =>
 			applyChanges(
 				rules().moveStretch(
 					blocksOf(stretchStart),
-					{ taskId, start: Date.parse(stretchStart) },
+					ref(taskId, stretchStart),
 					Date.parse(toStart),
+					Date.now()
+				)
+			),
+		delete_stretch: ({ block: { taskId, stretchStart } }) => {
+			const t = find(taskId);
+			const i = findStretch(t, stretchStart);
+			if (!t || i < 0) throw 'That block no longer exists';
+			// The running block is the timed task's last stretch (see `blocksOf`); Rust refuses it too.
+			if (state.timer?.taskId === taskId && i === t.stretches.length - 1) {
+				throw 'The running block cannot be deleted';
+			}
+			const [gone] = t.stretches.splice(i, 1);
+			settle(t, -(Date.parse(gone.end) - Date.parse(gone.start)) / 1000);
+		},
+		// Planned time: the planned end follows the shared rules; the other commands are minimal (Rust is the reference).
+		resize_planned_end: ({ block: { taskId, stretchStart }, to }) =>
+			applyChanges(
+				rules().resizePlannedEnd(
+					blocksOf(stretchStart),
+					ref(taskId, stretchStart),
+					Date.parse(to)
+				)
+			),
+		set_stretch_range: ({ block: { taskId, stretchStart }, start, end }) =>
+			applyChanges(
+				rules().setTrackedRange(
+					blocksOf(stretchStart),
+					ref(taskId, stretchStart),
+					Date.parse(start),
+					Date.parse(end),
 					Date.now()
 				)
 			),
@@ -584,10 +775,27 @@ export function installFakeBackend({
 			applyChanges(
 				rules().swapStretches(
 					blocksOf(a.stretchStart),
-					{ taskId: a.taskId, start: Date.parse(a.stretchStart) },
-					{ taskId: b.taskId, start: Date.parse(b.stretchStart) }
+					ref(a.taskId, a.stretchStart),
+					ref(b.taskId, b.stretchStart),
+					Date.now()
 				)
 			),
+
+		place_task_at: ({ taskId, at }) => {
+			const t = find(taskId);
+			if (!t) throw 'That task no longer exists';
+			const start = Date.parse(at);
+			const done = t.stretches.reduce((n, s) => n + Date.parse(s.end) - Date.parse(s.start), 0);
+			const res = rules().placeTask(
+				blocksOf(at),
+				taskId,
+				Math.round(t.duration * 3600_000) - done,
+				start,
+				Date.now()
+			);
+			// The placed task keeps its plan (at least its tracked time): the rest stays off the timeline.
+			applyChanges(res);
+		},
 
 		get_day: () => clone(state.day),
 		start_day: () => {
@@ -614,8 +822,15 @@ export function installFakeBackend({
 		get_min_segment_secs: () => minSegmentSecs,
 		set_min_segment_secs: (a) => void (minSegmentSecs = Number(a.secs)),
 		get_native_decorations: () => nativeDecorations,
+		auto_show_popup: () => undefined,
 		get_window_decorated: () => nativeDecorations, // the window follows at once (not Wayland)
 		set_native_decorations: (a) => void (nativeDecorations = Boolean(a.on)),
+		get_skip_recent_animations: () => skipRecentAnimations,
+		set_skip_recent_animations: (a) => void (skipRecentAnimations = Boolean(a.on)),
+		get_wheel_effect: () => wheelEffect,
+		set_wheel_effect: (a) => void (wheelEffect = Boolean(a.on)),
+		get_drag_as_text: () => dragAsText,
+		set_drag_as_text: (a) => void (dragAsText = Boolean(a.on)),
 		log_message: (a) => void state.logs.push({ time: now(), ...a }),
 		get_logs: () => clone(state.logs),
 		clear_logs: () => void (state.logs = []),

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Archive old entries of "Project Overview/COMPLETED-TASKS.md".
 
-  scripts/archive-completed.py [--keep-days N] [--dry-run]
+  scripts/archive-completed.py [--keep-days N] [--all] [--dry-run]
 
 Moves every finished task / reached goal completed more than N days ago (default 0: everything
 completed before today) to "Project Overview/Archive/Completed/<completion day>.md", one file per
 day, in the order they were completed. The archive is written before the source is trimmed, so a
-crash can at worst leave an entry in both places, never in neither.
+crash can at worst leave an entry in both places, never in neither. `--all` also moves today's
+entries: `scripts/run-loop.py` does that when a loop starts, so the file shows one loop's work.
 """
 import re
 import sys
@@ -24,6 +25,8 @@ def main():
     dry = "--dry-run" in args
     keep = int(args[args.index("--keep-days") + 1]) if "--keep-days" in args else 0
     cutoff = (date.today() - timedelta(days=keep)).isoformat()  # entries of this day and later stay
+    if "--all" in args:
+        cutoff = "9999"
 
     text = read(SOURCE)
     entries = list(ENTRY.finditer(text))
@@ -38,7 +41,7 @@ def main():
         (by_day.setdefault(day, []) if day < cutoff else kept).append(m.group(0).strip("\n"))
     moved = sum(len(v) for v in by_day.values())
     if not moved:
-        print(f"archive: nothing completed before {cutoff}")
+        print("archive: nothing to move" if "--all" in args else f"archive: nothing completed before {cutoff}")
         return
     for day, items in sorted(by_day.items()):
         print(f"archive: {len(items):3} entr{'y' if len(items) == 1 else 'ies'} -> Archive/Completed/{day}.md")

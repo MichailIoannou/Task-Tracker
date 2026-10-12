@@ -1,6 +1,7 @@
 //! What one operation changed (`Changes`), and the one place that tells the windows about it
 //! (`announce`). Commands change the timer and the store through `apply`, which holds both locks,
-//! saves `data.json` once and announces the result.
+//! runs `normalise` (the invariants that every operation must leave true), saves `data.json` once
+//! and announces the result. Lock order everywhere: timer, store, history.
 
 use crate::commands::{err, lock, AppState};
 use crate::logs;
@@ -23,18 +24,28 @@ pub struct Changes {
     pub order: Option<Vec<String>>,
     /// A tag was created, changed or deleted (`tags-changed`).
     pub tags: bool,
-    /// Everything was replaced (an import): `tags-changed` makes the frontend reload tasks and
-    /// tags from the backend.
+    /// Everything was replaced (an import, undo, redo; see `reload_everything`): `tags-changed`
+    /// makes the frontend reload tasks and tags from the backend.
     pub reload_all: bool,
     /// The day tracker changed (`day-changed`, with today's tracker as it is when announced).
     pub day: bool,
-    /// The timer changed, or was set to None (`timer-tick`).
+    /// The timer changed, or was set to None (`timer-tick`). An operation that changes the timer
+    /// must set this (`Ctx::set_timer` does): the saved copy of the timer is captured only when it
+    /// is set, so an unset change would not reach `data.json`.
     pub timer: bool,
     /// Log messages, written after the events.
     pub logs: Vec<String>,
 }
 
 impl Changes {
+    /// Everything changed: the frontend reloads tasks and tags, the day and the timer. Used by
+    /// import, undo and redo.
+    pub fn reload_everything(&mut self) {
+        self.reload_all = true;
+        self.day = true;
+        self.timer = true;
+    }
+
     /// Nothing to save or emit (log messages aside).
     pub fn is_empty(&self) -> bool {
         self.updated.is_empty()
@@ -42,6 +53,31 @@ impl Changes {
             && self.deleted.is_empty()
             && self.order.is_none()
             && !(self.tags || self.reload_all || self.day || self.timer)
+    }
+
+    /// Puts `task` over its earlier copy in `created` or `updated`, else appends it to `updated`.
+    pub fn record_updated(&mut self, task: Task) {
+        if let Some(c) = self.created.iter_mut().find(|c| c.id == task.id) {
+            *c = task;
+        } else if let Some(u) = self.updated.iter_mut().find(|u| u.id == task.id) {
+            *u = task;
+        } else {
+            self.updated.push(task);
+        }
+    }
+
+    /// Day twin `gone` was merged into `kept`: `gone` is recorded as deleted (or dropped from
+    /// `created` when this operation made it), `kept` as updated, and the timer is set.
+    pub fn record_merge(&mut self, gone: String, kept: Task) {
+        // The absorbed task may be one this operation created: the windows never knew it.
+        let was_new = self.created.iter().any(|c| c.id == gone);
+        self.created.retain(|c| c.id != gone);
+        self.updated.retain(|u| u.id != gone && u.id != kept.id);
+        if !was_new {
+            self.deleted.push(gone);
+        }
+        self.record_updated(kept);
+        self.timer = true;
     }
 }
 
@@ -64,17 +100,37 @@ impl Ctx<'_> {
 }
 
 /// Runs an operation on the timer and the store: locks timer -> store (the only order anywhere),
-/// lets `f` change them and record into `Changes`, saves `data.json` once (the timer is saved with
-/// it when it changed), releases the locks and announces. `f`'s error is returned after what it
-/// had already changed was saved and announced.
+/// lets `f` change them and record into `Changes`, runs `normalise` on the result, saves
+/// `data.json` once (the timer is saved with it when it changed), releases the locks and announces.
+/// `f`'s error is returned after what it had already changed was saved and announced.
 pub(crate) fn apply<R: Runtime, T>(
     app: &AppHandle<R>,
+    f: impl FnOnce(&mut Ctx) -> Result<T, String>,
+) -> Result<T, String> {
+    run(app, true, f)
+}
+
+/// `apply` without an undo step, for what happens by itself (the midnight roll-over, resolving an
+/// interrupted tracking): the user did not do it, so Undo must not offer it.
+pub(crate) fn apply_unrecorded<R: Runtime, T>(
+    app: &AppHandle<R>,
+    f: impl FnOnce(&mut Ctx) -> Result<T, String>,
+) -> Result<T, String> {
+    run(app, false, f)
+}
+
+/// `apply`, recording the state before `f` into the undo history when `record` (undo and redo
+/// manage the history themselves).
+fn run<R: Runtime, T>(
+    app: &AppHandle<R>,
+    record: bool,
     f: impl FnOnce(&mut Ctx) -> Result<T, String>,
 ) -> Result<T, String> {
     let timer_state = app.state::<TimerState>();
     let app_state = app.state::<AppState>();
     let mut timer = timer_state.0.lock().map_err(err)?;
     let mut store = lock(&app_state)?;
+    let before = record.then(|| crate::history::Snapshot::capture(&store, &timer));
     let mut ctx = Ctx {
         timer: &mut timer,
         store: &mut store,
@@ -82,18 +138,9 @@ pub(crate) fn apply<R: Runtime, T>(
     };
     let out = f(&mut ctx);
     let mut changes = ctx.changes;
-    // Whatever `f` did, touching stretches of one task are one (the rule lives in the store).
-    if merge_touching(&mut store, &mut timer, &mut changes) {
-        changes.timer = true;
-    }
-    // ... and the day starts where its first tracked stretch starts.
-    if store.trim_day_start(&timer, crate::clock::now()) {
-        changes.day = true;
-    }
-    if changes.timer {
-        store.timer = timer
-            .as_ref()
-            .map(|t| SavedTimer::capture(t, crate::clock::now()));
+    normalise(&mut store, &mut timer, &mut changes);
+    if let (Some(before), false) = (before, changes.is_empty()) {
+        crate::history::record(app, before.replaced_by(&timer));
     }
     let saved = if changes.is_empty() {
         Ok(())
@@ -107,29 +154,48 @@ pub(crate) fn apply<R: Runtime, T>(
     out
 }
 
-/// Joins the touching stretches of every task (`Store::merge_adjacent_stretches`) and records the
-/// tasks that changed; true when the running timer's elapsed time moved with its task.
-fn merge_touching(store: &mut Store, timer: &mut Option<Timer>, changes: &mut Changes) -> bool {
-    let mut moved = false;
-    let merged = store.merge_adjacent_stretches(|id, d| match timer.as_mut().filter(|r| r.task_id == id) {
-        Some(r) => {
-            r.elapsed_secs = (r.elapsed_secs as i64 + d).max(0) as u64;
-            moved = true;
-            true
-        }
-        None => false,
-    });
+/// Restores the invariants of the data after any operation, whatever it did; `apply` runs it once,
+/// before saving, so no operation (and no pure function it uses) has to keep them itself. In this
+/// order:
+///
+/// 1. Day twins (tasks of one day that are the same task) are merged (`Store::merge_day_twins`):
+///    the absorbed task is recorded as deleted (or dropped from `created` when this operation made
+///    it), the kept one as updated, and `changes.timer` is set. It comes first because the later
+///    steps read the tasks it leaves.
+/// 2. Touching stretches of one task are one (`Store::merge_adjacent_stretches`). A closed gap or a
+///    removed overlap changes the stretch sum, so `tracked_secs` stays the stretch sum, the timed
+///    task's `elapsed_secs` moves with it (its open block stays where it is) and a task at rest
+///    gets its duration re-derived. Tasks it changes are recorded in `changes` (replacing the copy
+///    the operation already recorded, so the windows get the merged form) and `changes.timer` is
+///    set when the timer moved. It comes before the later steps because they read the stretches it
+///    leaves.
+/// 3. The day starts where its earliest tracked stretch starts (`Store::trim_day_start`), which
+///    needs the merged stretches and the timer's moved elapsed time (it reads the open block).
+///    Sets `changes.day` when the start moved.
+/// 4. The saved copy of the timer is captured, when `changes.timer` is set (by the operation, which
+///    must set it for any timer change, or by step 1 or 2), so `data.json` holds the elapsed time after
+///    the merge. It is last because it must see the final timer.
+///
+/// The clock is read once, here, and both uses (the day start, the saved copy) take that instant.
+pub(crate) fn normalise(store: &mut Store, timer: &mut Option<Timer>, changes: &mut Changes) {
+    let now = crate::clock::now();
+    for (kept, gone) in store.merge_day_twins(timer) {
+        changes.record_merge(gone, kept);
+    }
+    let (merged, moved) = store.merge_adjacent_stretches(timer);
     for t in merged {
         // A task created by this very operation is announced as created, with its merged form.
-        if let Some(c) = changes.created.iter_mut().find(|c| c.id == t.id) {
-            *c = t;
-        } else if let Some(u) = changes.updated.iter_mut().find(|u| u.id == t.id) {
-            *u = t;
-        } else {
-            changes.updated.push(t);
-        }
+        changes.record_updated(t);
     }
-    moved
+    if moved {
+        changes.timer = true;
+    }
+    if store.trim_day_start(timer, now) {
+        changes.day = true;
+    }
+    if changes.timer {
+        store.timer = timer.as_ref().map(|t| SavedTimer::capture(t, now));
+    }
 }
 
 /// Tells every window what changed, always in this order: `task-updated`, `task-deleted`,

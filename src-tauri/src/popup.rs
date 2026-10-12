@@ -8,14 +8,26 @@ use crate::commands::{err, lock, AppState};
 use crate::popup_monitor;
 #[cfg(desktop)]
 use crate::tracking;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::AppHandle;
 #[cfg(desktop)]
 use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition};
 
+/// The manual override: set when the user closes the popup (the "×" or the shortcut). While it is
+/// set, nothing shows the popup by itself. Cleared by opening the popup by hand (header button,
+/// shortcut or `--show-popup` while it is hidden, starting the day), and when a tracked task is
+/// paused (a new break) or reaches its planned time (a new reminder).
+static OVERRIDE: AtomicBool = AtomicBool::new(false);
+
+/// A new break or time-up reminder: it is not affected by an earlier manual close.
+pub fn reset_override() {
+    OVERRIDE.store(false, Ordering::SeqCst);
+}
+
 #[cfg(desktop)]
 const POPUP_MARGIN: f64 = 16.0;
 #[cfg(desktop)]
-const POPUP_SIZE: (f64, f64) = (340.0, 140.0);
+const POPUP_SIZE: (f64, f64) = (380.0, 90.0);
 
 /// Moves the popup to the bottom-right corner of the chosen monitor's work area (the primary
 /// one unless Settings says otherwise).
@@ -45,7 +57,7 @@ pub(crate) fn position_bottom_right<R: tauri::Runtime>(app: &impl Manager<R>) ->
     );
     popup.set_position(PhysicalPosition::new(x, y))?;
     // Not `resizable: false` in the config: GTK then freezes the window at its natural
-    // size (200px high) instead of the configured 140.
+    // size (200px high) instead of the configured 90.
     let size = LogicalSize::new(POPUP_SIZE.0, POPUP_SIZE.1);
     popup.set_min_size(Some(size))?;
     popup.set_max_size(Some(size))?;
@@ -72,18 +84,44 @@ pub(crate) fn logical_position<R: tauri::Runtime>(app: &impl Manager<R>) -> Opti
     ))
 }
 
-/// Shows the popup, unless the day is not being tracked. The window manager forgets the popup's
+/// Automatic show (time up, a new state, the popup's own re-shows). Does nothing while the manual
+/// override is set (the user closed the popup by hand; only `show_manual` or a reset clears it),
+/// and nothing while the day is not being tracked. The window manager forgets the popup's
 /// position and always-on-top state while it is hidden, so both are applied again once it is
 /// mapped. It is never given focus. "popup-shown" tells the popup it came back (only when it was
 /// hidden, so the popup showing itself cannot loop).
 #[cfg(desktop)]
 pub fn show<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    if OVERRIDE.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+    show_now(app)
+}
+
+/// The user opens the popup (header button, shortcut, starting the day): clears the manual close.
+#[cfg(desktop)]
+pub fn show_manual<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    reset_override();
+    show_now(app)
+}
+
+/// The user closes the popup ("×" or shortcut): it stays closed until the override is cleared.
+#[cfg(desktop)]
+pub fn dismiss<R: tauri::Runtime>(app: &AppHandle<R>) {
+    OVERRIDE.store(true, Ordering::SeqCst);
+    hide(app);
+}
+
+#[cfg(desktop)]
+fn show_now<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let popup = app.get_webview_window("popup").ok_or("popup window not found")?;
     let running = lock(&app.state::<AppState>())?.day_running(&tracking::today_key());
     if !running {
         return Ok(());
     }
     let was_hidden = !popup.is_visible().map_err(err)?;
+    // Before `show` so it does not flash at the old spot, and after it because some window managers
+    // move a window that was just mapped.
     position_bottom_right(app).map_err(err)?;
     popup.show().map_err(err)?;
     position_bottom_right(app).map_err(err)?;
@@ -102,17 +140,53 @@ pub fn hide<R: tauri::Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Mobile: there is no popup.
-#[cfg(mobile)]
-pub fn show<R: tauri::Runtime>(_app: &AppHandle<R>) -> Result<(), String> {
-    Ok(())
+/// The keyboard shortcut's action: hides the popup while it is shown, shows it while it is hidden
+/// (`show` still applies its own rules, so nothing appears while the day is not tracked).
+#[cfg(desktop)]
+pub fn toggle<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let popup = app.get_webview_window("popup").ok_or("popup window not found")?;
+    if popup.is_visible().map_err(err)? {
+        dismiss(app);
+        Ok(())
+    } else {
+        show_manual(app)
+    }
 }
 
-/// Mobile: there is no popup.
+/// Mobile: there is no popup, so these do nothing (and there is no manual close to record).
 #[cfg(mobile)]
-pub fn hide<R: tauri::Runtime>(_app: &AppHandle<R>) {}
+mod stubs {
+    use tauri::AppHandle;
 
+    pub fn show<R: tauri::Runtime>(_app: &AppHandle<R>) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn show_manual<R: tauri::Runtime>(_app: &AppHandle<R>) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn hide<R: tauri::Runtime>(_app: &AppHandle<R>) {}
+
+    pub fn dismiss<R: tauri::Runtime>(_app: &AppHandle<R>) {}
+}
+#[cfg(mobile)]
+pub use stubs::*;
+
+/// The header button: a manual open.
 #[tauri::command]
 pub fn show_popup(app: AppHandle) -> Result<(), String> {
+    show_manual(&app)
+}
+
+/// The popup's own automatic shows (time up, a new state): ignored after a manual close.
+#[tauri::command]
+pub fn auto_show_popup(app: AppHandle) -> Result<(), String> {
     show(&app)
+}
+
+/// The popup's "×".
+#[tauri::command]
+pub fn dismiss_popup(app: AppHandle) {
+    dismiss(&app);
 }

@@ -3,7 +3,8 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { dismissOops, getOops, resolveInterruptedTracking } from '$lib/api';
-	import { clock, hoursSince, stoppedAtLabel } from '$lib/tracking';
+	import { clock } from '$lib/dates';
+	import { hoursSince, stoppedAtLabel } from '$lib/tracking';
 	import { formatHM } from '$lib/utils';
 	import type { Oops } from '$lib/types';
 

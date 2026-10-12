@@ -3,19 +3,22 @@
 	import { Button } from '$lib/components/ui/button';
 	import WeekDoneTasks from '$lib/components/main/WeekDoneTasks.svelte';
 	import WeekStats from '$lib/components/main/WeekStats.svelte';
+	import { tasksInWeek } from '$lib/boardTasks';
 	import { addDays, formatDate, startOfWeek } from '$lib/dates';
 	import { tags, tasks } from '$lib/stores/tasks';
-	import { runningTaskId } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer';
 	import { today } from '$lib/stores/today';
 	import DayStrip from './DayStrip.svelte';
 	import TaskGroups from './TaskGroups.svelte';
-	import { dayTotals } from './dayTotals';
+	import { dayHours, tasksByDate } from '$lib/totals';
 	import { weekPicked, weekStart } from './viewState';
 
 	const days = $derived(Array.from({ length: 7 }, (_, i) => addDays($weekStart, i)));
 	const currentWeekStart = $derived(startOfWeek($today));
-	const weekTasks = $derived($tasks.filter((t) => days.includes(t.date ?? '')));
-	const totals = $derived(dayTotals(weekTasks, $tags, $runningTaskId));
+	const weekTasks = $derived(tasksInWeek($tasks, days));
+	// Grouping depends only on the tasks; only the sums read the timer.
+	const byDate = $derived(tasksByDate(weekTasks));
+	const totals = $derived(dayHours(byDate, $tags, $timer));
 
 	// The day the user picked if it is in the shown week, else today (current week) or the first day.
 	const selected = $derived(
@@ -28,6 +31,9 @@
 
 	const range = $derived(
 		`${formatDate($weekStart, { month: 'short', day: 'numeric' })} – ${formatDate(addDays($weekStart, 6), { month: 'short', day: 'numeric', year: 'numeric' })}`
+	);
+	const selectedLabel = $derived(
+		formatDate(selected, { weekday: 'long', month: 'long', day: 'numeric' })
 	);
 
 	function shift(delta: number) {
@@ -70,21 +76,19 @@
 		</div>
 	</div>
 
+	<section class="flex flex-col gap-2">
+		<h2 class="px-1 text-sm font-medium text-muted-foreground">This Week</h2>
+		<WeekStats tasks={weekTasks} intro="week:{$weekStart}" />
+	</section>
+
 	<DayStrip {days} {totals} bind:selected={() => selected, (d) => ($weekPicked = d)} />
 
-	<section
-		aria-label={formatDate(selected, { weekday: 'long', month: 'long', day: 'numeric' })}
-		class="flex flex-col gap-2"
-	>
+	<section aria-label={selectedLabel} class="flex flex-col gap-2">
 		<h2 class="px-1 text-sm font-semibold">
-			{formatDate(selected, { weekday: 'long', month: 'long', day: 'numeric' })}
+			{selectedLabel}
 		</h2>
 		<TaskGroups date={selected} tasks={weekTasks.filter((t) => t.date === selected)} />
 	</section>
 
-	<section class="flex flex-col gap-2">
-		<h2 class="px-1 text-sm font-medium text-muted-foreground">This week</h2>
-		<WeekStats tasks={weekTasks} />
-	</section>
 	<WeekDoneTasks tasks={weekTasks} />
 </div>

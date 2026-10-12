@@ -86,7 +86,11 @@ export default defineConfig(() => ({
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`, and the docs and logs, which change
       //    constantly during development and would reload the running app
-      ignored: ["**/src-tauri/**", "**/Project Overview/**", "**/logs/**", "**/Publish/**", "**/e2e/**"],
+      // `.claude` holds the loop's state: the status line rewrites usage.json on every Claude Code turn
+      ignored: [
+        "**/src-tauri/**", "**/Project Overview/**", "**/logs/**", "**/Publish/**", "**/e2e/**",
+        "**/.claude/**", "**/scripts/**", "**/.idea/**", "**/.run/**",
+      ],
     },
   },
 }));

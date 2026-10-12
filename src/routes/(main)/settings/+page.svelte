@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Card from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
+	import { Switch } from '$lib/components/ui/switch';
 	import { ChevronRight } from '@lucide/svelte';
 	import DataCard from '$lib/components/main/DataCard.svelte';
 	import TagManager from '$lib/components/main/TagManager.svelte';
@@ -24,6 +25,12 @@
 		snapContrast,
 		snapVibrancy,
 		chooseNativeDecorations,
+		chooseSkipRecentAnimations,
+		chooseWheelEffect,
+		chooseDragAsText,
+		dragAsText,
+		wheelEffect,
+		skipRecentAnimations,
 		loadNativeDecorations,
 		nativeDecorations,
 		windowDecorated,
@@ -96,6 +103,22 @@
 		class="pointer-events-none absolute top-1/2 z-10 h-5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/60"
 		style:left="calc({THUMB_PX / 2}px + {(value - min) / (max - min)} * (100% - {THUMB_PX}px))"
 	></span>
+{/snippet}
+
+{#snippet switchRow(
+	labelId: string,
+	title: string,
+	description: string,
+	checked: boolean,
+	onchange: (on: boolean) => unknown
+)}
+	<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+		<div class="flex flex-col">
+			<span id={labelId} class="text-sm">{title}</span>
+			<span class="text-xs text-muted-foreground">{description}</span>
+		</div>
+		<Switch {checked} labelledby={labelId} {onchange} />
+	</div>
 {/snippet}
 
 <div class="mx-auto flex max-w-2xl flex-col gap-4">
@@ -235,27 +258,37 @@
 						</span>
 						<!-- The stored setting and the real frame differ until restart: on Wayland the frame is fixed when the window is created. -->
 						{#if $nativeDecorations !== $windowDecorated}
-							<span class="text-xs text-muted-foreground">Applies after restarting the app.</span>
+							<span class="text-xs font-medium text-nord12">Applies after restarting the app.</span>
 						{/if}
 					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={$nativeDecorations}
-						aria-labelledby="native-decorations-label"
-						class="inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-border p-0.5 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none {$nativeDecorations
-							? 'bg-primary'
-							: 'bg-muted'}"
-						onclick={() => chooseNativeDecorations(!$nativeDecorations)}
-					>
-						<span
-							class="size-4 rounded-full bg-background transition-transform {$nativeDecorations
-								? 'translate-x-5'
-								: ''}"
-						></span>
-					</button>
+					<Switch
+						checked={$nativeDecorations}
+						labelledby="native-decorations-label"
+						onchange={chooseNativeDecorations}
+					/>
 				</div>
 			{/if}
+			{@render switchRow(
+				'skip-animations-label',
+				'Skip recent opening animations',
+				'On: a day, week or month that was animated in the last 30 minutes opens without animation.',
+				$skipRecentAnimations,
+				chooseSkipRecentAnimations
+			)}
+			{@render switchRow(
+				'wheel-effect-label',
+				'Wheel effect on long lists',
+				'On: cards in a long list scale and fade toward the top and bottom edges while you scroll.',
+				$wheelEffect,
+				chooseWheelEffect
+			)}
+			{@render switchRow(
+				'drag-as-text-label',
+				'Drag tasks out as text',
+				'On: dragging a task into another program (a text editor, a chat box) inserts it as a line of text.',
+				$dragAsText,
+				chooseDragAsText
+			)}
 			{#if monitors.length > 1}
 				<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 					<span class="text-sm">Timer popup monitor</span>
@@ -323,8 +356,8 @@
 			</Card.Header>
 			<Card.Content class="space-y-2 text-sm">
 				<p>
-					To bring back the timer popup with a global key, bind a custom shortcut in your desktop's
-					keyboard-shortcut settings to this command:
+					To show or hide the timer popup with a global key, bind a custom shortcut in your
+					desktop's keyboard-shortcut settings to this command:
 				</p>
 				<code class="block rounded bg-muted px-2 py-1 break-all select-all"
 					>busctl --user call com.mike.task-tracker.SingleInstance

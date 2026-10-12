@@ -5,7 +5,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** The task whose panel is open over the current tab (desktop). */
+			taskId?: string;
+		}
 		// interface Platform {}
 	}
 

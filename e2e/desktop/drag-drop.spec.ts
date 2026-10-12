@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { calls, openApp } from '../helpers';
-
-const column = (page: import('@playwright/test').Page, name: string) =>
-	page.getByRole('region', { name, exact: true });
+import { calls, column, emitTick, openApp } from '../helpers';
 
 // Both tests drive Playwright's native `dragTo` / a hand-built DataTransfer; see each test.
 
@@ -20,6 +17,44 @@ test('dragging a card to another column changes its status', async ({ page }) =>
 	const updates = await calls(page, 'update_task');
 	expect(updates).toHaveLength(1);
 	expect(updates[0].args.task).toMatchObject({ id, status: 'done' });
+});
+
+test('a drag whose drop and dragend never reach the page does not leave its ball behind', async ({
+	page
+}) => {
+	await openApp(page, '/today');
+	const card = column(page, 'Todo').locator('[data-task-id]', { hasText: 'Review pull requests' });
+	const id = (await card.getAttribute('data-task-id'))!;
+	const balls = page.locator('body > div[aria-hidden="true"][style*="clip-path"]');
+	// Only the dragstart: WebKitGTK lost the rest of a drag of the running task (its card re-renders on every tick).
+	const box = (await card.boundingBox())!;
+	await card.evaluate(
+		(el, at) =>
+			el.dispatchEvent(
+				new DragEvent('dragstart', {
+					dataTransfer: new DataTransfer(),
+					bubbles: true,
+					clientX: at.x,
+					clientY: at.y
+				})
+			),
+		{ x: box.x + 20, y: box.y + 10 }
+	);
+	await emitTick(page, { taskId: id, elapsedSecs: 60, plannedSecs: 1800 });
+	await expect(balls).toHaveCount(1);
+	await expect(card).toHaveAttribute('data-drag-source', '');
+
+	// The next pointer move with no button down shows the drag is over.
+	await page.mouse.move(box.x + 200, box.y + 200);
+	await expect(balls).toHaveCount(0);
+	await expect(card).not.toHaveAttribute('data-drag-source');
+
+	// A real drag afterwards still works and ends clean.
+	await card.dragTo(column(page, 'Done').getByRole('button', { name: 'New Task' }));
+	await expect(
+		column(page, 'Done').locator('[data-task-id]', { hasText: 'Review pull requests' })
+	).toBeVisible();
+	await expect(balls).toHaveCount(0);
 });
 
 test('dropping text on a column creates one task per line', async ({ page }) => {

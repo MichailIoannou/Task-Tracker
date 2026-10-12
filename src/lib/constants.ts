@@ -1,19 +1,26 @@
 import type { TaskStatus } from '$lib/types';
-import { CalendarDays, CalendarRange, ScrollText, Settings, SquareKanban } from '@lucide/svelte';
+import {
+	CalendarDays,
+	CalendarRange,
+	ChartColumn,
+	ScrollText,
+	Settings,
+	SquareKanban
+} from '@lucide/svelte';
 
-export const TABS = [
-	{ href: '/calendar', label: 'Calendar', icon: CalendarDays },
-	{ href: '/weekly', label: 'Weekly', icon: CalendarRange },
-	{ href: '/today', label: 'Today', icon: SquareKanban }
-] as const;
+const TAB = {
+	stats: { href: '/stats', label: 'Stats', icon: ChartColumn },
+	calendar: { href: '/calendar', label: 'Calendar', icon: CalendarDays },
+	weekly: { href: '/weekly', label: 'Weekly', icon: CalendarRange },
+	daily: { href: '/today', label: 'Daily', icon: SquareKanban },
+	settings: { href: '/settings', label: 'Settings', icon: Settings }
+} as const;
+
+/** The desktop tab bar; the order differs from the phone's on purpose. */
+export const TABS = [TAB.stats, TAB.calendar, TAB.weekly, TAB.daily] as const;
 
 /** The phone's bottom bar. Logs (developer mode) is a row in Settings instead. */
-export const PHONE_TABS = [
-	{ href: '/today', label: 'Today', icon: SquareKanban },
-	{ href: '/weekly', label: 'Weekly', icon: CalendarRange },
-	{ href: '/calendar', label: 'Calendar', icon: CalendarDays },
-	{ href: '/settings', label: 'Settings', icon: Settings }
-] as const;
+export const PHONE_TABS = [TAB.daily, TAB.weekly, TAB.stats, TAB.calendar, TAB.settings] as const;
 
 export const LOGS_TAB = { href: '/logs', label: 'Logs', icon: ScrollText } as const;
 
@@ -31,14 +38,9 @@ export const STATUSES: { value: TaskStatus; label: string; class: string }[] = [
 /** The fixed tag every break carries; it cannot be deleted or renamed. */
 export const BREAK_TAG = 'Break';
 
-export const TAG_COLOR_CLASS: Record<string, string> = {
-	nord7: 'bg-nord7 text-swatch-on',
-	nord8: 'bg-nord8 text-swatch-on',
-	nord9: 'bg-nord9 text-swatch-on-nord9',
-	nord10: 'bg-nord10 text-swatch-on-10',
-	nord11: 'bg-nord11 text-swatch-on-nord11',
-	nord12: 'bg-nord12 text-swatch-on',
-	nord13: 'bg-nord13 text-swatch-on',
-	nord14: 'bg-nord14 text-swatch-on-nord14',
-	nord15: 'bg-nord15 text-swatch-on-nord15'
-};
+/** Whether a tag name is the Break tag; as in the backend, ignoring case and surrounding spaces. */
+export const isBreakTagName = (name: string) =>
+	name.trim().toLowerCase() === BREAK_TAG.toLowerCase();
+
+/** The app version shown next to the title. Format X.YYa/b: X major, YY minor, a alpha, b beta. */
+export const APP_VERSION = '1.02a';

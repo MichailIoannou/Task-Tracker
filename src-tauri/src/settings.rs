@@ -33,6 +33,15 @@ pub struct Settings {
     /// The main window's native title bar and borders (desktop). Off: the page draws its own bar.
     #[serde(default = "default_true")]
     pub native_decorations: bool,
+    /// Skip a tab's opening animation if it ran in the last 30 minutes.
+    #[serde(default = "default_true")]
+    pub skip_recent_animations: bool,
+    /// Long status lists scale and fade toward the viewport edges like a picker wheel.
+    #[serde(default = "default_true")]
+    pub wheel_effect: bool,
+    /// A dragged task card also carries its text line, so other programs can take it (a text-file icon shows beside the pointer).
+    #[serde(default)]
+    pub drag_as_text: bool,
 }
 
 impl Default for Settings {
@@ -41,6 +50,9 @@ impl Default for Settings {
             popup_monitor: None,
             min_segment_secs: DEFAULT_MIN_SEGMENT_SECS,
             native_decorations: true,
+            skip_recent_animations: true,
+            wheel_effect: true,
+            drag_as_text: false,
         }
     }
 }
@@ -57,6 +69,12 @@ impl SettingsState {
             path,
             settings: Mutex::new(settings),
         }
+    }
+
+    /// Reads one value out of the settings.
+    pub fn read<T>(&self, f: impl FnOnce(&Settings) -> T) -> Result<T, String> {
+        let s = self.settings.lock().map_err(|e| e.to_string())?;
+        Ok(f(&s))
     }
 
     /// Changes the settings and rewrites the file; the state keeps the change even if writing fails.
@@ -98,25 +116,30 @@ fn save(path: &Path, settings: &Settings) -> Result<(), String> {
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
+/// Reads one value out of the managed settings; `None` without managed state (bare test apps) or when the lock is poisoned.
+fn peek<R: Runtime, T>(app: &impl Manager<R>, f: impl FnOnce(&Settings) -> T) -> Option<T> {
+    let state = app.try_state::<SettingsState>()?;
+    let s = state.settings.lock().ok()?;
+    Some(f(&s))
+}
+
 /// The chosen popup monitor's name (desktop).
 #[cfg(desktop)]
 pub fn popup_monitor<R: Runtime>(app: &impl Manager<R>) -> Option<String> {
-    let state = app.try_state::<SettingsState>()?;
-    let s = state.settings.lock().ok()?;
-    s.popup_monitor.clone()
+    peek(app, |s| s.popup_monitor.clone()).flatten()
 }
 
 /// The one accessor the tracking code uses: the minimum segment in seconds (state, no file read).
 /// Without managed state (bare test apps) the default.
 pub fn min_segment_secs<R: Runtime>(app: &impl Manager<R>) -> u64 {
-    app.try_state::<SettingsState>()
-        .and_then(|s| s.settings.lock().ok().map(|s| s.min_segment_secs))
-        .unwrap_or(DEFAULT_MIN_SEGMENT_SECS)
+    peek(app, |s| s.min_segment_secs).unwrap_or(DEFAULT_MIN_SEGMENT_SECS)
 }
 
+// Uses `read`, not `peek`: as a command it always has the managed state, and `read` returns a
+// poisoned-lock error to the caller, where `peek` would quietly hand back the default.
 #[tauri::command]
 pub fn get_min_segment_secs(state: tauri::State<SettingsState>) -> Result<u64, String> {
-    Ok(state.settings.lock().map_err(|e| e.to_string())?.min_segment_secs)
+    state.read(|s| s.min_segment_secs)
 }
 
 /// Takes effect on the next switch. Clamped to 0..=3600.
@@ -130,10 +153,7 @@ pub fn set_min_segment_secs(state: tauri::State<SettingsState>, secs: u64) -> Re
 /// (platform_impl/linux/window.rs); a later `set_decorations` is not honoured there.
 #[cfg(desktop)]
 pub fn create_main_window<R: Runtime>(app: &impl Manager<R>) -> tauri::Result<()> {
-    let native = app
-        .try_state::<SettingsState>()
-        .and_then(|s| s.settings.lock().ok().map(|s| s.native_decorations))
-        .unwrap_or(true);
+    let native = peek(app, |s| s.native_decorations).unwrap_or(true);
     let config = app
         .config()
         .app
@@ -167,11 +187,7 @@ pub fn get_window_decorated(app: tauri::AppHandle) -> bool {
 
 #[tauri::command]
 pub fn get_native_decorations(state: tauri::State<SettingsState>) -> Result<bool, String> {
-    Ok(state
-        .settings
-        .lock()
-        .map_err(|e| e.to_string())?
-        .native_decorations)
+    state.read(|s| s.native_decorations)
 }
 
 /// Applies at once to the main window where the platform allows (the popup is always frameless); on Wayland and
@@ -195,6 +211,36 @@ pub fn set_native_decorations(
     state.update(|s| s.native_decorations = on)
 }
 
+#[tauri::command]
+pub fn get_skip_recent_animations(state: tauri::State<SettingsState>) -> Result<bool, String> {
+    state.read(|s| s.skip_recent_animations)
+}
+
+#[tauri::command]
+pub fn set_skip_recent_animations(state: tauri::State<SettingsState>, on: bool) -> Result<(), String> {
+    state.update(|s| s.skip_recent_animations = on)
+}
+
+#[tauri::command]
+pub fn get_wheel_effect(state: tauri::State<SettingsState>) -> Result<bool, String> {
+    state.read(|s| s.wheel_effect)
+}
+
+#[tauri::command]
+pub fn set_wheel_effect(state: tauri::State<SettingsState>, on: bool) -> Result<(), String> {
+    state.update(|s| s.wheel_effect = on)
+}
+
+#[tauri::command]
+pub fn get_drag_as_text(state: tauri::State<SettingsState>) -> Result<bool, String> {
+    state.read(|s| s.drag_as_text)
+}
+
+#[tauri::command]
+pub fn set_drag_as_text(state: tauri::State<SettingsState>, on: bool) -> Result<(), String> {
+    state.update(|s| s.drag_as_text = on)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,6 +248,7 @@ mod tests {
     #[test]
     fn missing_fields_take_their_defaults() {
         let s: Settings = serde_json::from_str("{}").unwrap();
+        assert!(s.skip_recent_animations && s.wheel_effect && !s.drag_as_text);
         assert_eq!((s.popup_monitor, s.min_segment_secs), (None, 60));
         let s: Settings = serde_json::from_str(r#"{"popupMonitor":"DP-2"}"#).unwrap();
         assert_eq!(

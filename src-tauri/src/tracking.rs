@@ -2,7 +2,7 @@
 //! Every operation runs through `changes::apply` (timer lock, then store lock, one save, then the
 //! events from `changes::announce`), so the helpers here only change the `Ctx` and record into it.
 
-use crate::changes::{apply, Changes, Ctx};
+use crate::changes::{apply, apply_unrecorded, Changes, Ctx};
 use crate::commands::{err, lock, quoted_title, AppState};
 use crate::day::{short_break_secs, BreakEnd, DayTracker, Rollover};
 use crate::store::Task;
@@ -28,7 +28,7 @@ fn record_rollover(changes: &mut Changes, r: &Rollover) {
 /// Splits the running timer at midnight when the day tracker is from an earlier date (see
 /// `Store::roll_over`).
 pub(crate) fn roll_over_if_new_day<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    apply(app, |c| {
+    apply_unrecorded(app, |c| {
         let Some(running) = c.timer.clone() else {
             return Ok(());
         };
@@ -113,10 +113,8 @@ fn run_timer(c: &mut Ctx, task_id: &str, backdated_secs: u64, extra_secs: u64) -
     let start = c
         .store
         .begin_timing(task_id, backdated_secs, extra_secs, &today_key())?;
+    c.set_timer(Some(Timer::started(task_id.to_string(), &start)));
     c.changes.updated.extend(start.task);
-    let mut timer = Timer::new(task_id.to_string(), start.planned_secs, start.elapsed_secs);
-    timer.prior_duration = start.prior_duration;
-    c.set_timer(Some(timer));
     Ok(())
 }
 
@@ -230,6 +228,9 @@ fn begin_break_with(
     tracked: Option<&Timer>,
     carried_secs: u64,
 ) {
+    if tracked.is_some() {
+        crate::popup::reset_override();
+    }
     c.changes.day = true;
     c.changes.updated.extend(started.credited);
     let mut brk = Timer::new_break(started.brk.id.clone(), tracked.map(|t| t.task_id.clone()));
@@ -369,7 +370,7 @@ pub(crate) fn resolve_interrupted_with<R: Runtime>(app: &AppHandle<R>, extend: b
     else {
         return Ok(());
     };
-    apply(app, |c| {
+    apply_unrecorded(app, |c| {
         let res = crate::startup::resolve_interruption(
             c.store,
             c.timer.is_none(),
@@ -434,7 +435,7 @@ pub(crate) fn start_day_with<R: Runtime>(app: &AppHandle<R>) -> Result<(), Strin
         Ok(true)
     })?;
     if started {
-        let _ = crate::popup::show(app);
+        let _ = crate::popup::show_manual(app);
     }
     Ok(())
 }

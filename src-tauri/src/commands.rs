@@ -35,9 +35,17 @@ pub fn get_tasks(state: State<AppState>) -> Result<Vec<Task>, String> {
 #[tauri::command]
 pub fn create_task(app: AppHandle, task: NewTask) -> Result<Task, String> {
     apply(&app, |c| {
-        let created = c.store.create_task(task);
-        c.log(format!("task \"{}\" created", created.title));
-        c.changes.created.push(created.clone());
+        let (created, merged_away) = c.store.create_or_merge_task(task, c.timer);
+        if merged_away.is_some() {
+            c.log(format!(
+                "task \"{}\" already existed that day; merged",
+                created.title
+            ));
+            c.changes.updated.push(created.clone());
+        } else {
+            c.log(format!("task \"{}\" created", created.title));
+            c.changes.created.push(created.clone());
+        }
         Ok(created)
     })
 }
@@ -77,6 +85,30 @@ pub fn delete_task(app: AppHandle, id: String) -> Result<(), String> {
         c.changes.deleted.push(id);
         c.changes.created.extend(kept);
         Ok(())
+    })
+}
+
+/// The task of the same day that already has `title` (what renaming task `id` to it would collide
+/// with), if any: the UI asks before renaming and offers `merge_tasks`.
+#[tauri::command]
+pub fn find_day_twin(state: State<AppState>, id: String, title: String) -> Result<Option<Task>, String> {
+    Ok(lock(&state)?.find_day_twin(&id, &title).cloned())
+}
+
+/// Merges task `absorbed_id` into `keep_id` (same day, same name): see `Store::merge_tasks`.
+#[tauri::command]
+pub fn merge_tasks(app: AppHandle, keep_id: String, absorbed_id: String) -> Result<Task, String> {
+    apply(&app, |c| {
+        let absorbed = quoted_title(c.store, &absorbed_id);
+        let timer_before = c.timer.clone();
+        let merged = c.store.merge_tasks(&keep_id, &absorbed_id, c.timer)?;
+        if *c.timer != timer_before {
+            c.changes.timer = true;
+        }
+        c.log(format!("task {absorbed} merged into \"{}\"", merged.title));
+        c.changes.deleted.push(absorbed_id);
+        c.changes.updated.push(merged.clone());
+        Ok(merged)
     })
 }
 
@@ -166,7 +198,7 @@ pub(crate) fn import_text<R: Runtime>(app: &AppHandle<R>, text: &str) -> Result<
         c.store.replace_data(imported);
         // The frontend reloads all tasks and tags on `tags-changed`, which covers everything an
         // import replaced.
-        c.changes.reload_all = true;
+        c.changes.reload_everything();
         tracking::end_timer_without_task(c);
         Ok(())
     })

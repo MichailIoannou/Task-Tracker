@@ -694,6 +694,24 @@ fn deleting_a_task_that_is_not_tracked_leaves_the_timer_alone() {
 }
 
 #[test]
+fn placing_a_task_that_reaches_now_starts_the_day() {
+    let h = Harness::without_day();
+    let task = h.add_task("Write", 1.0);
+    h.take_events();
+    let from = (now() - chrono::Duration::minutes(7)).to_rfc3339();
+    crate::timeline::place_task_with(h.app.handle(), task.id.clone(), from).unwrap();
+    assert!(h
+        .app
+        .state::<AppState>()
+        .store
+        .lock()
+        .unwrap()
+        .day(&today_key())
+        .is_some());
+    assert!(count(&h.take_events(), "day-changed") >= 1);
+}
+
+#[test]
 fn starting_the_day_times_a_break_and_stopping_it_ends_everything_without_a_break() {
     let h = Harness::without_day();
     // stopping a day that does not exist does nothing
@@ -870,11 +888,6 @@ fn an_action_saves_the_timer_with_the_store_and_announces_once() {
 
 // ---- stretches (the clock is pinned: ends are exactly "now", lengths are exact) ----
 
-fn secs_of(s: &crate::store::Stretch) -> i64 {
-    let t = |x: &str| chrono::DateTime::parse_from_rfc3339(x).unwrap();
-    (t(&s.end) - t(&s.start)).num_seconds()
-}
-
 fn ends_now(s: &crate::store::Stretch) -> bool {
     at(&s.end) == now()
 }
@@ -898,7 +911,7 @@ fn pausing_records_the_tasks_stretch_and_a_break_gets_its_own_when_it_ends() {
     h.pause();
     let a_task = h.task(&a.id).unwrap();
     assert_eq!(a_task.stretches.len(), 1);
-    assert_eq!(secs_of(&a_task.stretches[0]), 600);
+    assert_eq!(a_task.stretches[0].secs(), 600);
     assert!(ends_now(&a_task.stretches[0]));
     // a long break, ended by starting B
     let brk = h.timer().unwrap().task_id;
@@ -906,19 +919,19 @@ fn pausing_records_the_tasks_stretch_and_a_break_gets_its_own_when_it_ends() {
     h.start(&b.id, None);
     let brk = h.task(&brk).unwrap();
     assert_eq!(brk.stretches.len(), 1);
-    assert_eq!(secs_of(&brk.stretches[0]), 1200);
+    assert_eq!(brk.stretches[0].secs(), 1200);
     assert!(ends_now(&brk.stretches[0]));
     // B, then switching back to A
     h.set_elapsed(5 * 60);
     h.start(&a.id, None);
     let b_task = h.task(&b.id).unwrap();
-    assert_eq!((b_task.stretches.len(), secs_of(&b_task.stretches[0])), (1, 300));
+    assert_eq!((b_task.stretches.len(), b_task.stretches[0].secs()), (1, 300));
     // stopping the day credits A's second stretch (it continued from 600 s)
     h.set_elapsed(600 + 120);
     h.stop_day();
     let a_task = h.task(&a.id).unwrap();
     assert_eq!(a_task.tracked_secs, 720);
-    assert!(a_task.stretches.iter().map(secs_of).sum::<i64>() <= 720);
+    assert!(a_task.stretch_secs() <= 720);
     assert!(ends_now(a_task.stretches.last().unwrap()));
 }
 
@@ -931,7 +944,7 @@ fn stopping_the_day_during_a_break_records_the_breaks_stretch() {
     h.stop_day();
     let brk = &h.breaks()[0];
     assert_eq!(brk.stretches.len(), 1);
-    assert_eq!(secs_of(&brk.stretches[0]), 900);
+    assert_eq!(brk.stretches[0].secs(), 900);
     assert!(ends_now(&brk.stretches[0]));
 }
 
@@ -953,7 +966,7 @@ fn resuming_after_a_short_break_gives_the_task_one_stretch_across_the_break() {
     assert_eq!(a_task.tracked_secs, 840);
     // the pause credited 840 - 600 = 240 s more, ending now, joining or following the first stretch
     assert!(ends_now(a_task.stretches.last().unwrap()));
-    assert!(a_task.stretches.iter().map(secs_of).sum::<i64>() <= 840);
+    assert!(a_task.stretch_secs() <= 840);
     assert_disjoint(&h);
 }
 
@@ -966,7 +979,7 @@ fn a_back_dated_start_ends_the_previous_stretch_where_the_new_one_begins() {
     h.set_elapsed(40 * 60);
     h.start(&b.id, Some(30 * 60));
     let a_task = h.task(&a.id).unwrap();
-    assert_eq!(secs_of(&a_task.stretches[0]), 600);
+    assert_eq!(a_task.stretches[0].secs(), 600);
     assert_eq!(
         at(&a_task.stretches[0].end),
         now() - chrono::Duration::minutes(30)
@@ -994,7 +1007,7 @@ fn a_back_dated_start_shortens_the_break_before_it_and_ends_the_break_where_the_
     let brk = h.task(&brk).unwrap();
     let b_task = h.task(&b.id).unwrap();
     assert_eq!(
-        (secs_of(&brk.stretches[0]), secs_of(&b_task.stretches[0])),
+        (brk.stretches[0].secs(), b_task.stretches[0].secs()),
         (15 * 60, 5 * 60)
     );
     assert_eq!(at(&brk.stretches[0].end), at(&b_task.stretches[0].start));
@@ -1017,7 +1030,7 @@ fn a_back_dated_start_over_a_nine_minute_break_makes_it_short_and_hands_it_over(
     h.pause();
     let b_task = h.task(&b.id).unwrap();
     assert_eq!(b_task.tracked_secs, 9 * 60);
-    assert_eq!(secs_of(&b_task.stretches[0]), 9 * 60);
+    assert_eq!(b_task.stretches[0].secs(), 9 * 60);
     assert_disjoint(&h);
 }
 
@@ -1054,7 +1067,7 @@ fn a_break_tagged_card_timed_again_gets_a_second_stretch() {
     h.stop_day();
     let brk = h.task(&brk.id).unwrap();
     assert_eq!(brk.tracked_secs, 720);
-    assert!(brk.stretches.iter().map(secs_of).sum::<i64>() <= 720);
+    assert!(brk.stretch_secs() <= 720);
     assert!(ends_now(brk.stretches.last().unwrap()));
 }
 
@@ -1076,7 +1089,7 @@ fn deleting_the_tracked_task_hands_its_stretches_to_the_break() {
         .find(|t| t.tracked_secs == 300)
         .expect("break with B's time");
     assert_eq!(brk.stretches.len(), 1);
-    assert_eq!(secs_of(&brk.stretches[0]), 300);
+    assert_eq!(brk.stretches[0].secs(), 300);
     assert!(ends_now(&brk.stretches[0]));
 }
 
@@ -1103,7 +1116,7 @@ fn an_interrupted_tracking_ends_at_the_crash_or_is_extended_to_now() {
     resolve_interrupted_with(h.app.handle(), false).unwrap();
     let t = h.task(&task.id).unwrap();
     assert_eq!(t.stretches.len(), 1);
-    assert_eq!(secs_of(&t.stretches[0]), 1800);
+    assert_eq!(t.stretches[0].secs(), 1800);
     let crash = now() - chrono::Duration::hours(2);
     let end = chrono::DateTime::parse_from_rfc3339(&t.stretches[0].end).unwrap();
     assert!((crash.fixed_offset() - end).num_seconds().abs() <= 5);
@@ -1115,7 +1128,7 @@ fn an_interrupted_tracking_ends_at_the_crash_or_is_extended_to_now() {
     h.pause();
     let t = h.task(&task.id).unwrap();
     assert_eq!(t.stretches.len(), 1);
-    assert_eq!(secs_of(&t.stretches[0]), 9000);
+    assert_eq!(t.stretches[0].secs(), 9000);
     assert!(ends_now(&t.stretches[0]));
 }
 
@@ -1132,8 +1145,10 @@ fn resizing_a_stretch_updates_the_task_and_announces_it() {
     let to = (now() - chrono::Duration::minutes(2)).to_rfc3339();
     crate::timeline::resize_stretch_with(
         h.app.handle(),
-        a.id.clone(),
-        start,
+        crate::timeline::StretchRef {
+            task_id: a.id.clone(),
+            stretch_start: start,
+        },
         crate::timeline::Edge::End,
         to,
         true,
@@ -1146,10 +1161,6 @@ fn resizing_a_stretch_updates_the_task_and_announces_it() {
 }
 
 // ---- the minimum segment ----
-
-fn secs(h: &Harness, id: &str) -> i64 {
-    h.task(id).unwrap().stretches.iter().map(secs_of).sum()
-}
 
 #[test]
 fn a_short_session_goes_to_the_task_switched_to() {
@@ -1218,7 +1229,7 @@ fn a_micro_session_keeps_the_earlier_long_one_and_goes_to_the_next_task() {
     h.stop_day();
     let b_now = h.task(&b.id).unwrap();
     assert_eq!(b_now.tracked_secs, 3615);
-    assert_eq!(secs(&h, &b.id), 3615);
+    assert_eq!(h.task(&b.id).unwrap().stretch_secs(), 3615);
     // B's hour ended where A's 10 seconds began, so B's new time joins it in one stretch that
     // includes them
     assert_eq!(b_now.stretches.len(), 1);
@@ -1414,8 +1425,7 @@ fn a_tracked_tasks_duration_is_put_back_when_its_short_session_is_discarded() {
 /// in a failure message (pass "" or a label ending in a space or colon).
 fn assert_tracked_is_stretch_sum(h: &Harness, ctx: &str) {
     for t in h.tasks() {
-        let sum: i64 = t.stretches.iter().map(secs_of).sum();
-        assert_eq!(t.tracked_secs as i64, sum, "{ctx}{}", t.title);
+        assert_eq!(t.tracked_secs as i64, t.stretch_secs(), "{ctx}{}", t.title);
     }
 }
 
@@ -1535,12 +1545,9 @@ fn give_stretches(h: &Harness, id: &str, spans: &[(&str, &str)]) {
     let t = store.tasks.iter_mut().find(|t| t.id == id).unwrap();
     t.stretches = spans
         .iter()
-        .map(|&(a, b)| crate::store::Stretch {
-            start: a.into(),
-            end: b.into(),
-        })
+        .map(|&(a, b)| crate::store::Stretch::tracked(a.into(), b.into()))
         .collect();
-    t.tracked_secs = t.stretches.iter().map(secs_of).sum::<i64>() as u64;
+    t.tracked_secs = t.stretch_secs() as u64;
     t.tracked = true;
 }
 
@@ -1585,4 +1592,28 @@ fn joining_stretches_of_the_timed_task_moves_its_elapsed_time_with_its_tracked_t
     // The timer's two minutes since the saved time are still two minutes.
     assert_eq!(h.timer().unwrap().elapsed_secs - t.tracked_secs, 120);
     assert_tracked_is_stretch_sum(&h, "");
+}
+
+#[test]
+fn roll_over_is_not_recorded_in_the_undo_history() {
+    let h = Harness::new();
+    h.app.manage(crate::history::HistoryState::default());
+    let task = h.add_task("Write", 1.0);
+    h.start(&task.id, None);
+    // 10:07 plus 14 hours is past midnight.
+    h.advance(chrono::Duration::hours(14));
+    let before = {
+        let hs = h.app.state::<crate::history::HistoryState>();
+        let g = hs.0.lock().unwrap();
+        g.sizes()
+    };
+    roll_over_if_new_day(h.app.handle()).unwrap();
+    assert_ne!(
+        h.timer().unwrap().task_id,
+        task.id,
+        "the roll-over must have happened"
+    );
+    let hs = h.app.state::<crate::history::HistoryState>();
+    let g = hs.0.lock().unwrap();
+    assert_eq!(g.sizes(), before);
 }

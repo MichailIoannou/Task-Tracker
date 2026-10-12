@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { listen } from '@tauri-apps/api/event';
-	import { showPopup } from '$lib/api';
+	import { autoShowPopup } from '$lib/api';
 	import '$lib/stores/settings';
 	import { beep } from '$lib/windows';
 	import TimerPopup from '$lib/components/popup/TimerPopup.svelte';
@@ -9,7 +9,7 @@
 	onMount(() => {
 		const unlisten = listen('timer-elapsed', () => {
 			beep();
-			showPopup();
+			autoShowPopup();
 		});
 		return () => {
 			unlisten.then((f) => f());

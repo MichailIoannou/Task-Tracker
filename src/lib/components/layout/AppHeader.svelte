@@ -3,6 +3,7 @@
 	import ThemeToggle from './ThemeToggle.svelte';
 	import ShortcutsHelp from './ShortcutsHelp.svelte';
 	import { tooltipProps } from '$lib/tooltip';
+	import { APP_VERSION } from '$lib/constants';
 	import { Button } from '$lib/components/ui/button';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import TimerIcon from '@lucide/svelte/icons/timer';
@@ -14,7 +15,12 @@
 <header
 	class="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-3 lg:gap-6 lg:px-4"
 >
-	<span class="hidden font-semibold text-foreground lg:inline">Task Tracker</span>
+	<span class="hidden items-baseline gap-1 lg:inline-flex">
+		<span class="font-semibold text-foreground">Task Tracker</span>
+		<span class="text-[0.625rem] text-muted-foreground" data-testid="app-version"
+			>v{APP_VERSION}</span
+		>
+	</span>
 	<TabNavigation />
 	<div class="ml-auto flex shrink-0 items-center gap-1">
 		{#if dayRunning($day)}

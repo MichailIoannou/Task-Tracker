@@ -7,7 +7,7 @@ const CSS: string = [
 	readFileSync(new URL('../themes/catppuccin.css', import.meta.url), 'utf8'),
 	readFileSync(new URL('../themes/islands.css', import.meta.url), 'utf8')
 ].join('\n');
-const CONSTANTS: string = readFileSync(new URL('./constants.ts', import.meta.url), 'utf8');
+const CONSTANTS: string = readFileSync(new URL('./tagColors.ts', import.meta.url), 'utf8');
 
 /** WCAG 2.x relative luminance and contrast ratio for #rrggbb values. */
 const luminance = (hex: string) => {
@@ -32,7 +32,7 @@ const block = (selector: string): Record<string, string> => {
 	);
 };
 
-/** Background swatch and ink pairs as constants.ts writes them (`bg-nordN text-<ink>`). */
+/** Background swatch and ink pairs as tagColors.ts writes them (`bg-nordN text-<ink>`). */
 const pairs = (re: RegExp) => [...CONSTANTS.matchAll(re)].map((m) => ({ bg: m[1], ink: m[2] }));
 const badgePairs = pairs(/bg-(nord\d+)\s+text-(swatch-on[\w-]*|nord\d+)/g);
 const darkPairs = pairs(/dark:bg-(nord\d+)\s+dark:text-(nord\d+)/g);

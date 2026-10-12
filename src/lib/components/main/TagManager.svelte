@@ -5,7 +5,8 @@
 	import TagBadge from '$lib/components/shared/TagBadge.svelte';
 	import Trash2Icon from '@lucide/svelte/icons/trash-2';
 	import { deleteTag, updateTag } from '$lib/api';
-	import { BREAK_TAG, TAG_COLOR_CLASS } from '$lib/constants';
+	import { isBreakTagName } from '$lib/constants';
+	import { TAG_COLOR_CLASS } from '$lib/tagColors';
 	import { tags, tasks } from '$lib/stores/tasks';
 	import { isPhone } from '$lib/platform';
 	import { tooltipProps } from '$lib/tooltip';
@@ -25,7 +26,7 @@
 		await updateTag({ ...tag, name });
 	}
 
-	const isBreak = (tag: Tag) => tag.name === BREAK_TAG;
+	const isBreak = (tag: Tag) => isBreakTagName(tag.name);
 
 	async function confirmDelete() {
 		if (!pending) return;

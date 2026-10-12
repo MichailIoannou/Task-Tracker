@@ -1,6 +1,16 @@
-import { BREAK_TAG, TAG_COLOR_CLASS } from '$lib/constants';
+import { isBreakTagName } from '$lib/constants';
+import { clock } from '$lib/dates';
+import { isTagColor, NEUTRAL_TAG_COLOR, tagColorClass } from '$lib/tagColors';
 import type { Tag, Task, Timer } from '$lib/types';
-import { dayEndOf, dayStartOf, MINUTE, TOUCH_GAP_MS } from './timelineRules';
+import {
+	dayEndOf,
+	dayStartOf,
+	MINUTE,
+	QUARTER,
+	TOUCH_GAP_MS,
+	type Edge,
+	type ResizeMode
+} from './timelineRules';
 
 /** One stretch of tracked time on a day's timeline; `start` / `end` are epoch milliseconds. */
 export interface TimelineBlock {
@@ -13,7 +23,19 @@ export interface TimelineBlock {
 	running: boolean;
 	/** Where the saved part of the block ends: `end`, except for a running block merged with a saved stretch. */
 	solidEnd: number;
+	/** End of the planned range `start..planEnd`, only when it reaches past `end`: `end..planEnd` is planned, not tracked (start == end: fully planned). */
+	planEnd?: number;
+	/**
+	 * The running block only: where the timer reaches its planned time (when after now). Drawn as a planned
+	 * part (up to the next block), but not occupied: the rules and the backend (`all_blocks` in blocks.rs)
+	 * only see the saved `planEnd`.
+	 */
+	duePlanEnd?: number;
+	/** The stretch began on an earlier day: `start` is this day's midnight. Shown, but edited on the day it began. */
+	continued?: boolean;
 	colorClass: string;
+	/** Every tag's colour key, in tag order (empty for a break or no tags): the block is a left-to-right gradient of them. */
+	tagColors?: string[];
 	/** Other tracked time (focus mode): several touching blocks of other tasks, drawn muted, with no task. */
 	other?: boolean;
 }
@@ -21,7 +43,12 @@ export interface TimelineBlock {
 export interface PlacedBlock extends TimelineBlock {
 	/** Pixels from the left edge of the strip */
 	left: number;
+	/** Width of the tracked part `start..end` (0 for a fully planned block) */
 	width: number;
+	/** Width of the planned part `end..planEnd` (0 without one), drawn right of the tracked part */
+	planWidth: number;
+	/** The leading part of the planned part that lies before now (drawn filled; the rest is outlined only) */
+	planFill: number;
 }
 
 interface TimelineTick {
@@ -32,7 +59,7 @@ interface TimelineTick {
 	major: boolean;
 }
 
-interface TimelineLayout {
+export interface TimelineLayout {
 	/** The strip's start: the first block's start floored to the quarter hour; null when empty */
 	origin: number | null;
 	/** The scale in use: `fitPxPerMin * zoom` */
@@ -56,21 +83,33 @@ export const MIN_SPAN_MINUTES = 150;
 export const MAX_PX_PER_MIN = 20;
 /** Tick spacings in minutes, finest first; the first with room for a label wins. */
 const TICK_STEPS = [5, 15, 30, 60, 120, 180, 360, 720, 1440];
-export const QUARTER = 15 * MINUTE;
 /** The spacing of the candidate ticks (the finest one); the drawn ticks are a subset of them. */
 const TICK_GRID = 5 * MINUTE;
 /** A label needs about this much room. */
 const LABEL_PX = 48;
 const MIN_BLOCK_PX = 3;
 
-export const NEUTRAL_COLOR = 'bg-primary text-primary-foreground';
+/** The inline gradient of a block with two or more tag colours (none for fewer): fill and outline share it. */
+export function blockGradient(colors?: string[]): string | undefined {
+	if (!colors || colors.length < 2) return undefined;
+	const stops = colors.map((c) =>
+		isTagColor(c) ? `var(--color-${c})` : `var(--color-${NEUTRAL_TAG_COLOR})`
+	);
+	return `linear-gradient(to right, ${stops.join(', ')})`;
+}
+
 export const OTHER_COLOR = 'bg-muted-foreground/30';
 export const BREAK_COLOR = 'bg-muted text-muted-foreground ring-1 ring-inset ring-border';
 
 function blockColor(task: Task, tags: Tag[], isBreak: boolean): string {
 	if (isBreak) return BREAK_COLOR;
 	const first = tags.find((t) => t.id === task.tagIds[0]);
-	return (first && TAG_COLOR_CLASS[first.color]) || NEUTRAL_COLOR;
+	return tagColorClass(first?.color);
+}
+
+function blockTagColors(task: Task, tags: Tag[], isBreak: boolean): string[] {
+	if (isBreak) return [];
+	return task.tagIds.flatMap((id) => tags.find((t) => t.id === id)?.color ?? []);
 }
 
 /**
@@ -102,34 +141,46 @@ export function readingClock(): (timer: Timer | null, now: number) => number {
 }
 
 /** One stretch of a task in epoch milliseconds; `running` for the open one (its end is `now`). */
-interface Span {
-	start: number;
-	end: number;
-	running: boolean;
-	solidEnd: number;
-}
+export type Span = Pick<
+	TimelineBlock,
+	'start' | 'end' | 'running' | 'solidEnd' | 'planEnd' | 'duePlanEnd'
+>;
 
 /**
  * Every stretch of `task`, oldest first: the saved ones plus, when it is being timed, the open one
- * derived from the timer (within a second of the last saved stretch it continues that stretch).
+ * derived from the timer (within a second of the last saved stretch it continues that stretch). The
+ * open one keeps only its saved plan (as blocks.rs); where the timer reaches its planned time (when that
+ * is after now) is its `duePlanEnd`.
  */
 export function taskSpans(task: Task, timer: Timer | null, now: number, readAt = now): Span[] {
 	const spans: Span[] = task.stretches.map((s) => ({
 		start: Date.parse(s.start),
 		end: Date.parse(s.end),
 		running: false,
-		solidEnd: Date.parse(s.end)
+		solidEnd: Date.parse(s.end),
+		...(s.planEnd ? { planEnd: Date.parse(s.planEnd) } : {})
 	}));
 	if (timer?.taskId === task.id) {
 		const start = openStart(task, timer, readAt);
 		const last = spans.at(-1);
-		// As `blocks()` in timeline.rs: the open stretch continues the last saved one when it starts
+		// The timer's time still to go is drawn as planned after now (a break has none); it is not saved, so
+		// it is not occupied either (the rules see the saved planEnd only, as blocks.rs).
+		const due = readAt + (timer.plannedSecs - timer.elapsedSecs) * 1000;
+		const duePlanEnd = !timer.isBreak && due > now ? due : undefined;
+		// As `blocks()` in blocks.rs (the single owner of the rule): the open stretch continues the last saved one when it starts
 		// inside it or within a second after it.
 		if (last && start >= last.start && start <= last.end + TOUCH_GAP_MS) {
 			last.end = now;
 			last.running = true;
+			if (duePlanEnd !== undefined) last.duePlanEnd = duePlanEnd;
 		} else {
-			spans.push({ start, end: now, running: true, solidEnd: now });
+			spans.push({
+				start,
+				end: now,
+				running: true,
+				solidEnd: now,
+				...(duePlanEnd !== undefined ? { duePlanEnd } : {})
+			});
 		}
 	}
 	return spans;
@@ -158,14 +209,19 @@ export function buildBlocks(
 		const isTimed = timer?.taskId === task.id;
 		const isBreak =
 			(isTimed && timer.isBreak) ||
-			tags.some((t) => t.name === BREAK_TAG && task.tagIds.includes(t.id));
+			tags.some((t) => isBreakTagName(t.name) && task.tagIds.includes(t.id));
 		const color = blockColor(task, tags, isBreak);
+		const tagColors = blockTagColors(task, tags, isBreak);
 		const spans = taskSpans(task, timer, now, readAt);
 		for (const s of spans) {
 			if (!Number.isFinite(s.start) || !Number.isFinite(s.end)) continue;
 			const start = Math.max(s.start, dayStart);
-			const end = Math.min(s.end, dayEnd);
-			if (end <= start) continue;
+			if (start >= dayEnd) continue;
+			const end = Math.max(Math.min(s.end, dayEnd), start);
+			const planEnd = s.planEnd !== undefined ? Math.min(s.planEnd, dayEnd) : undefined;
+			const planned = planEnd !== undefined && planEnd > end;
+			const due = s.running && isToday && s.duePlanEnd !== undefined ? s.duePlanEnd : undefined;
+			if (end <= start && !planned) continue;
 			out.push({
 				taskId: task.id,
 				title: task.title,
@@ -175,21 +231,28 @@ export function buildBlocks(
 				// The running block only exists on today.
 				running: s.running && isToday,
 				solidEnd: Math.min(s.solidEnd, dayEnd),
-				colorClass: color
+				...(planned ? { planEnd } : {}),
+				...(due !== undefined ? { duePlanEnd: Math.min(due, dayEnd) } : {}),
+				...(s.start < dayStart ? { continued: true } : {}),
+				colorClass: color,
+				...(tagColors.length > 1 ? { tagColors } : {})
 			});
 		}
 	}
 	return out.sort((a, b) => a.start - b.start || a.end - b.end);
 }
 
-function hhmm(ms: number): string {
-	const d = new Date(ms);
-	return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-/** `Title · HH:MM–HH:MM · 1h 15m` */
+/**
+ * `Title · HH:MM–HH:MM · 1h 15m`. A running block's `planned until` is the timer's due time
+ * (`duePlanEnd`), on purpose not the drawn end `layoutTimeline` cuts at the next block's start.
+ */
 export function blockLabel(b: TimelineBlock): string {
-	return `${b.title} · ${hhmm(b.start)}–${hhmm(b.end)} · ${durationLabel(b.end - b.start)}`;
+	if (b.planEnd !== undefined && b.end <= b.start) {
+		return `${b.title} · ${clock(b.start)}–${clock(b.planEnd)} · ${durationLabel(b.planEnd - b.start)} · planned`;
+	}
+	const until = Math.max(b.planEnd ?? 0, b.duePlanEnd ?? 0);
+	const planned = until > b.end ? ` · planned until ${clock(until)}` : '';
+	return `${b.title} · ${clock(b.start)}–${clock(b.end)} · ${durationLabel(b.end - b.start)}${planned}`;
 }
 
 function durationLabel(ms: number): string {
@@ -203,7 +266,7 @@ function durationLabel(ms: number): string {
 
 /**
  * The blocks of the focus mode: those of `focusTaskId` as they are, the rest as muted `other` blocks
- * with no task, touching ones (within a second) merged into one. `blocks` are sorted by start.
+ * with no task, touching ones (within a second) merged into one (a block with a planned part is never merged, its plan is kept). `blocks` are sorted by start.
  */
 export function mergeOthers(blocks: TimelineBlock[], focusTaskId: string): TimelineBlock[] {
 	const out: TimelineBlock[] = [];
@@ -213,7 +276,14 @@ export function mergeOthers(blocks: TimelineBlock[], focusTaskId: string): Timel
 			continue;
 		}
 		const last = out.at(-1);
-		if (last?.other && b.start <= last.end + TOUCH_GAP_MS) {
+		// A planned part stays a block of its own: it is drawn outlined, never merged into tracked time.
+		if (
+			last?.other &&
+			last.planEnd === undefined &&
+			b.planEnd === undefined &&
+			b.duePlanEnd === undefined &&
+			b.start <= last.end + TOUCH_GAP_MS
+		) {
 			last.end = Math.max(last.end, b.end);
 			last.solidEnd = last.end;
 			continue;
@@ -226,6 +296,8 @@ export function mergeOthers(blocks: TimelineBlock[], focusTaskId: string): Timel
 			isBreak: false,
 			running: false,
 			solidEnd: b.end,
+			...(b.planEnd !== undefined ? { planEnd: b.planEnd } : {}),
+			...(b.duePlanEnd !== undefined ? { duePlanEnd: b.duePlanEnd } : {}),
 			colorClass: OTHER_COLOR,
 			other: true
 		});
@@ -235,7 +307,19 @@ export function mergeOthers(blocks: TimelineBlock[], focusTaskId: string): Timel
 
 /** `Other tracked time HH:MM–HH:MM` */
 export function otherLabel(b: TimelineBlock): string {
-	return `Other tracked time ${hhmm(b.start)}–${hhmm(b.end)}`;
+	return `Other tracked time ${clock(b.start)}–${clock(b.end)}`;
+}
+
+function floorQuarter(ms: number): number {
+	return Math.floor(ms / QUARTER) * QUARTER;
+}
+
+/**
+ * The strip's origin for `ms`: its quarter hour, not before the local midnight of `dayMs`.
+ * Shared by the empty and the non-empty layouts.
+ */
+function originAt(ms: number, dayMs: number): number {
+	return Math.max(floorQuarter(ms), dayStartOf(dayMs));
 }
 
 /**
@@ -258,8 +342,11 @@ export function layoutTimeline(
 ): TimelineLayout {
 	const w = Math.max(width, 0);
 	if (blocks.length === 0 || w <= 0) {
+		// An empty day shown as today still has an origin, so a card can be dropped on it: the strip spans
+		// the minimum width up to now (not before the day's midnight). Other empty days have none.
+		const origin = showNow ? originAt(now - MIN_SPAN_MINUTES * MINUTE, now) : null;
 		return {
-			origin: null,
+			origin,
 			pxPerMin: w / MIN_SPAN_MINUTES,
 			fitPxPerMin: w / MIN_SPAN_MINUTES,
 			zoom: 1,
@@ -270,26 +357,35 @@ export function layoutTimeline(
 			nowLeft: null
 		};
 	}
-	const firstQ = Math.floor(blocks[0].start / QUARTER) * QUARTER;
-	const d0 = new Date(blocks[0].start);
-	const midnight = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()).getTime();
-	const earlier =
-		startAt === undefined ? firstQ : Math.max(Math.floor(startAt / QUARTER) * QUARTER, midnight);
+	const firstQ = floorQuarter(blocks[0].start);
+	const earlier = startAt === undefined ? firstQ : originAt(startAt, blocks[0].start);
 	const origin = Math.min(firstQ, earlier);
-	const endMs = Math.max(showNow ? now : 0, ...blocks.map((b) => b.end));
+	// Where each block's drawn planned part ends: its saved plan, or the running block's due plan cut at
+	// the next block's start (it is not occupied, so it never overlaps one).
+	const drawnPlanEnd = blocks.map((b, i) => {
+		if (b.duePlanEnd === undefined) return b.planEnd;
+		const next = blocks.slice(i + 1).find((n) => n.start >= b.end)?.start ?? Infinity;
+		const due = Math.min(b.duePlanEnd, next);
+		return due > (b.planEnd ?? b.end) ? due : b.planEnd;
+	});
+	const endMs = Math.max(showNow ? now : 0, ...blocks.map((b, i) => drawnPlanEnd[i] ?? b.end));
 	const spanMin = Math.max((endMs - origin) / MINUTE, 1);
 	const fitPxPerMin = w / Math.max(spanMin, MIN_SPAN_MINUTES);
 	const maxZoom = Math.max(1, MAX_PX_PER_MIN / fitPxPerMin);
 	const z = Math.min(Math.max(Number.isFinite(zoom) ? zoom : 1, 1), maxZoom);
 	const pxPerMin = fitPxPerMin * z;
 	const contentWidth = Math.max(w, spanMin * pxPerMin);
-	const px = (ms: number) => ((ms - origin) / MINUTE) * pxPerMin;
+	const px = (ms: number) => pxOf({ origin, pxPerMin }, ms);
 
 	// A block's right edge is always exactly where it ends (the running one sits on the now line): a tiny
 	// block grows leftwards to its minimum width instead of past its end.
-	const placed = blocks.map((b) => {
-		const left = Math.min(px(b.start), px(b.end) - MIN_BLOCK_PX);
-		return { ...b, left, width: px(b.end) - left };
+	const placed = blocks.map((b, i) => {
+		const tracked = b.end > b.start;
+		const left = tracked ? Math.min(px(b.start), px(b.end) - MIN_BLOCK_PX) : px(b.start);
+		const planEnd = drawnPlanEnd[i];
+		const planWidth = planEnd === undefined ? 0 : Math.max(0, px(planEnd) - px(b.end));
+		const planFill = Math.min(planWidth, Math.max(0, px(Math.min(planEnd ?? 0, now)) - px(b.end)));
+		return { ...b, left, width: tracked ? px(b.end) - left : 0, planWidth, planFill };
 	});
 
 	// The finest spacing with room for a label; whole hours every 2nd / 3rd / ... hour when crowded.
@@ -308,7 +404,7 @@ export function layoutTimeline(
 		const left = px(t);
 		ticks.push({
 			left,
-			label: left + LABEL_PX <= contentWidth + 12 ? hhmm(t) : null,
+			label: left + LABEL_PX <= contentWidth + 12 ? clock(t) : null,
 			major: m === 0
 		});
 	}
@@ -323,11 +419,6 @@ export function layoutTimeline(
 		ticks,
 		nowLeft: showNow ? px(now) : null
 	};
-}
-
-/** Local `HH:MM` of a time. */
-export function clock(ms: number): string {
-	return hhmm(ms);
 }
 
 /** The strip position (px) of a time (the layout's scale and origin). */
@@ -345,6 +436,20 @@ export function boxOf(
 	return { left, width: Math.max(pxOf(layout, end) - left, MIN_BLOCK_PX) };
 }
 
+/** The block `b` is the block starting at `start` of task `taskId` (a block's identity). */
+export function isBlock(b: { taskId: string; start: number }, taskId: string, start: number) {
+	return b.taskId === taskId && b.start === start;
+}
+
+/** The time a resize handle of `b` sits at: the planned end (mode `plan`), or the start / end. */
+export function handleTime(
+	b: { start: number; end: number; planEnd?: number },
+	edge: Edge,
+	mode: ResizeMode
+): number {
+	return mode === 'plan' ? (b.planEnd ?? b.end) : edge === 'start' ? b.start : b.end;
+}
+
 /** How wide the resize handles on each side of a block are, by the block's width. */
 export function handleWidth(blockWidth: number): number {
 	if (blockWidth >= 14) return 6;
@@ -355,5 +460,5 @@ export function handleWidth(blockWidth: number): number {
 /** The index of the block (other than `except`) under strip position `x` that can take a swap. */
 export function swapTarget(blocks: PlacedBlock[], x: number, except: number): number | null {
 	const i = blocks.findIndex((b, k) => k !== except && x >= b.left && x < b.left + b.width);
-	return i >= 0 && !blocks[i].running ? i : null;
+	return i >= 0 && !blocks[i].running && !blocks[i].continued ? i : null;
 }

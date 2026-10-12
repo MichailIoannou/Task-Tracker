@@ -3,7 +3,9 @@ import {
 	blockLabel,
 	boxOf,
 	buildBlocks,
+	handleTime,
 	handleWidth,
+	isBlock,
 	layoutTimeline,
 	mergeOthers,
 	otherLabel,
@@ -13,8 +15,7 @@ import {
 	swapTarget,
 	taskSpans
 } from './timeline';
-import { keyStop, movePreview, resizePreview } from './timelinePreview';
-import { MINUTE, nextStop } from './timelineRules';
+import { MINUTE } from './timelineRules';
 import type { Tag, Task, Timer } from './types';
 
 const at = (h: number, m = 0, s = 0, day = 9) => new Date(2026, 9, day, h, m, s).getTime();
@@ -75,7 +76,7 @@ describe('buildBlocks', () => {
 
 	it('uses a neutral colour for a task without tags', () => {
 		const t = task('a', { tagIds: [], stretches: [str(at(8), at(9))] });
-		expect(buildBlocks([t], tags, null, at(10))[0].colorClass).toContain('bg-primary');
+		expect(buildBlocks([t], tags, null, at(10))[0].colorClass).toContain('bg-nord3');
 	});
 
 	it('derives the running stretch from the timer', () => {
@@ -135,34 +136,17 @@ describe('buildBlocks', () => {
 	});
 });
 
-describe('the running block and the now line', () => {
-	const edgeAndLine = (tasks: Task[], t: Timer, now: number, readAt: number) => {
-		const b = buildBlocks(tasks, tags, t, now, readAt);
-		const l = layoutTimeline(b, 1000, now);
-		const run = l.blocks.find((x) => x.running)!;
-		return { right: run.left + run.width, line: l.nowLeft, width: run.width };
-	};
-
-	it('end on the same pixel right after a start on an empty day and after a break', () => {
-		const start = at(10, 7, 23);
-		// Empty day: a late first start back-dates by the odd minutes; just started: no time at all
-		for (const elapsed of [0, 5, 443]) {
-			const r = edgeAndLine([task('a')], timer('a', elapsed), start + 4000, start);
-			expect(r.right).toBeCloseTo(r.line!, 6);
-		}
-		// After a break: the break's stretch ends at the start, the new task has not run yet
-		const brk = task('b', { stretches: [str(at(9, 50), start)] });
-		const r = edgeAndLine([brk, task('a')], timer('a', 0), start + 4000, start);
-		expect(r.right).toBeCloseTo(r.line!, 6);
-	});
-});
-
 describe('layoutTimeline', () => {
 	const blocks = (...spans: [number, number][]) =>
 		buildBlocks([task('a', { stretches: spans.map(([s, e]) => str(s, e)) })], tags, null, at(23));
 
-	it('is empty without blocks', () => {
-		expect(layoutTimeline([], 800, at(10))).toMatchObject({ origin: null, blocks: [], ticks: [] });
+	it('is empty without blocks, with an origin for a drop when shown as today', () => {
+		expect(layoutTimeline([], 800, at(10))).toMatchObject({
+			origin: at(7, 30),
+			blocks: [],
+			ticks: []
+		});
+		expect(layoutTimeline([], 800, at(10), 1, false)).toMatchObject({ origin: null, blocks: [] });
 	});
 
 	it('floors the start to the quarter hour and shows at least 2.5 hours at fit', () => {
@@ -263,6 +247,26 @@ describe('layoutTimeline', () => {
 });
 
 describe('the open block and the now line', () => {
+	const edgeAndLine = (tasks: Task[], t: Timer, now: number, readAt: number) => {
+		const b = buildBlocks(tasks, tags, t, now, readAt);
+		const l = layoutTimeline(b, 1000, now);
+		const run = l.blocks.find((x) => x.running)!;
+		return { right: run.left + run.width, line: l.nowLeft, width: run.width };
+	};
+
+	it('end on the same pixel right after a start on an empty day and after a break', () => {
+		const start = at(10, 7, 23);
+		// Empty day: a late first start back-dates by the odd minutes; just started: no time at all
+		for (const elapsed of [0, 5, 443]) {
+			const r = edgeAndLine([task('a')], timer('a', elapsed), start + 4000, start);
+			expect(r.right).toBeCloseTo(r.line!, 6);
+		}
+		// After a break: the break's stretch ends at the start, the new task has not run yet
+		const brk = task('b', { stretches: [str(at(9, 50), start)] });
+		const r = edgeAndLine([brk, task('a')], timer('a', 0), start + 4000, start);
+		expect(r.right).toBeCloseTo(r.line!, 6);
+	});
+
 	const saved = task('a', { trackedSecs: 3600, stretches: [str(at(8), at(9))] });
 
 	it('ends the running block exactly on the now line, however small the block', () => {
@@ -308,148 +312,23 @@ describe('the open block and the now line', () => {
 	});
 });
 
-describe('resizePreview', () => {
-	const two = () =>
-		buildBlocks(
-			[
-				task('a', { trackedSecs: 1800, stretches: [str(at(9), at(9, 30))] }),
-				task('b', { trackedSecs: 1800, stretches: [str(at(9, 30), at(10))] })
-			],
-			tags,
-			null,
-			at(12)
-		);
-
-	it('snaps to the 5 minutes and moves only the dragged edge into free time', () => {
-		const blocks = buildBlocks(
-			[task('a', { trackedSecs: 1800, stretches: [str(at(9), at(9, 30))] })],
-			tags,
-			null,
-			at(12)
-		);
-		expect(resizePreview(blocks, 0, 'end', at(9, 40, 20), at(12))).toEqual({
-			to: at(9, 40),
-			pushed: null,
-			removed: []
-		});
-		expect(resizePreview(blocks, 0, 'start', at(8, 52, 40), at(12))?.to).toBe(at(8, 55));
-	});
-
-	it('pushes the neighbour when growing into it, consuming it when passed', () => {
-		const blocks = two();
-		expect(resizePreview(blocks, 0, 'end', at(9, 40), at(12))).toEqual({
-			to: at(9, 40),
-			pushed: { index: 1, edge: 'start', at: at(9, 40) },
-			removed: []
-		});
-		// Past the whole neighbour: it is consumed (and comes back when the drag goes back).
-		expect(resizePreview(blocks, 0, 'end', at(11), at(12))).toEqual({
-			to: at(11),
-			pushed: null,
-			removed: [1]
-		});
-		expect(resizePreview(blocks, 1, 'start', at(8), at(12))).toEqual({
-			to: at(8),
-			pushed: null,
-			removed: [0]
-		});
-		// Inside its last minute it keeps a minute or is consumed, whichever is nearer.
-		expect(resizePreview(blocks, 0, 'end', at(9, 59, 20), at(12))?.to).toBe(at(9, 59));
-		expect(resizePreview(blocks, 0, 'end', at(9, 59, 40), at(12))?.removed).toEqual([1]);
-	});
-
-	it('keeps a minute, and stays out of the future', () => {
-		const blocks = two();
-		expect(resizePreview(blocks, 0, 'end', at(8), at(12))?.to).toBe(at(9, 1));
-		expect(resizePreview(blocks, 1, 'start', at(11), at(12))?.to).toBe(at(9, 59));
-		expect(resizePreview(blocks, 1, 'end', at(13), at(10, 20))?.to).toBe(at(10, 20));
-	});
-
-	it('cannot move the end of the running block, but its start', () => {
-		const a = task('a', { trackedSecs: 1800, stretches: [str(at(9), at(9, 30))] });
-		const r = task('r');
-		const blocks = buildBlocks([a, r], tags, timer('r', 1800), at(10));
-		expect(blocks[1].running).toBe(true);
-		expect(resizePreview(blocks, 1, 'end', at(9, 50), at(10))).toBeNull();
-		expect(resizePreview(blocks, 1, 'start', at(9, 20), at(10))).toEqual({
-			to: at(9, 20),
-			pushed: { index: 0, edge: 'end', at: at(9, 20) },
-			removed: []
-		});
-		expect(resizePreview(blocks, 1, 'start', at(10), at(10))?.to).toBe(at(10) - MINUTE);
-	});
-
-	it('keeps the saved part of a merged running block', () => {
-		const r = task('r', { trackedSecs: 900, stretches: [str(at(9, 30), at(9, 45))] });
-		const blocks = buildBlocks([r], tags, timer('r', 1800), at(10));
-		expect(blocks[0]).toMatchObject({ running: true, start: at(9, 30), solidEnd: at(9, 45) });
-		expect(resizePreview(blocks, 0, 'start', at(9, 55), at(10))?.to).toBe(at(9, 44));
-	});
-});
-
 describe('timeline helpers', () => {
-	it('steps an edge to the next and previous stop, Shift jumping 15 minutes', () => {
-		const blocks = buildBlocks(
-			[
-				task('a', { trackedSecs: 660, stretches: [str(at(8, 13), at(8, 24))] }),
-				task('b', { trackedSecs: 2280, stretches: [str(at(8, 52), at(9, 30))] })
-			],
-			tags,
-			null,
-			at(12)
-		);
-		const end = (dir: 1 | -1, shift = false) => keyStop(blocks, 0, 'end', dir, shift, at(12));
-		expect(end(1)).toBe(at(8, 25));
-		expect(end(-1)).toBe(at(8, 20));
-		expect(end(1, true)).toBe(at(8, 40));
-		// 8:50, then the neighbour's start, then 5-minute stops beyond it, ending a minute short of its end.
-		expect(nextStop(blocks, blocks[0], 'end', 1, at(12))).toBe(at(8, 25));
-		let t = at(8, 50);
-		const walk = [];
-		for (let k = 0; k < 3; k++) {
-			t = nextStop([{ ...blocks[0], end: t }, blocks[1]], blocks[0], 'end', 1, at(12)) ?? -1;
-			walk.push(t);
-		}
-		expect(walk).toEqual([at(8, 52), at(8, 55), at(9)]);
-		expect(
-			nextStop([{ ...blocks[0], end: at(9, 25) }, blocks[1]], blocks[0], 'end', 1, at(12))
-		).toBe(at(9, 29));
-		// The last minute of the neighbour holds no stop, but its far edge does: the edge may pass it.
-		const next = (from: number) =>
-			nextStop([{ ...blocks[0], end: from }, blocks[1]], blocks[0], 'end', 1, at(12));
-		expect(next(at(9, 29))).toBe(at(9, 30));
-		expect(next(at(9, 30))).toBe(at(9, 35));
-		// the inner floor is the last stop on that side
-		expect(
-			nextStop([{ ...blocks[0], end: at(8, 14) }, blocks[1]], blocks[0], 'end', -1, at(12))
-		).toBeNull();
-		expect(
-			nextStop([{ ...blocks[0], end: at(8, 15) }, blocks[1]], blocks[0], 'end', -1, at(12))
-		).toBe(at(8, 14));
-		expect(keyStop(blocks, 1, 'start', -1, false, at(12))).toBe(at(8, 50));
-	});
-
-	it('previews a move inside the free space', () => {
-		const blocks = buildBlocks(
-			[
-				task('a', { trackedSecs: 1200, stretches: [str(at(9), at(9, 20))] }),
-				task('b', { trackedSecs: 1500, stretches: [str(at(9, 35), at(10))] })
-			],
-			tags,
-			null,
-			at(12)
-		);
-		expect(movePreview(blocks, 0, at(9, 13), at(12))).toEqual({ start: at(9, 15), end: at(9, 35) });
-		expect(movePreview(blocks, 1, at(10), at(12))).toEqual({ start: at(10), end: at(10, 25) });
-		const r = buildBlocks([task('r')], tags, timer('r', 900), at(10));
-		expect(movePreview(r, 0, at(9), at(10))).toBeNull();
-	});
-
 	it('places an interval on the strip', () => {
 		expect(boxOf({ origin: at(9), pxPerMin: 4 }, at(9, 10), at(9, 20))).toEqual({
 			left: 40,
 			width: 40
 		});
+	});
+
+	it('identifies a block and finds where its handles sit', () => {
+		const b = { taskId: 'a', start: 10, end: 20, planEnd: 30 };
+		expect(isBlock(b, 'a', 10)).toBe(true);
+		expect(isBlock(b, 'a', 11)).toBe(false);
+		expect(isBlock(b, 'b', 10)).toBe(false);
+		expect(handleTime(b, 'start', 'edge')).toBe(10);
+		expect(handleTime(b, 'end', 'edge')).toBe(20);
+		expect(handleTime(b, 'end', 'plan')).toBe(30);
+		expect(handleTime({ start: 10, end: 20 }, 'end', 'plan')).toBe(20);
 	});
 
 	it('shrinks the handles on narrow blocks and drops them on tiny ones', () => {
@@ -556,15 +435,35 @@ describe('mergeOthers', () => {
 		expect(t(2)).toHaveLength(2);
 	});
 
-	it('stops a focused edge at the neighbour with the no-steal rule', () => {
-		const i = blocks.findIndex((b) => b.taskId === 'f');
-		// 09:00–09:20 with x 09:20–09:40 after it: growing to 09:30 stops at 09:20 without stealing.
-		expect(resizePreview(blocks, i, 'end', at(9, 30), at(12), false)).toEqual({
-			to: at(9, 20),
-			pushed: null,
-			removed: []
+	it("keeps another task's planned part as its own muted block", () => {
+		const base = buildBlocks(
+			[task('z', { stretches: [str(at(8), at(8, 10))] })],
+			tags,
+			null,
+			at(12)
+		)[0];
+		const planned = (id: string, start: number, end: number, planEnd?: number) => ({
+			...base,
+			taskId: id,
+			title: id,
+			start,
+			end,
+			solidEnd: end,
+			...(planEnd ? { planEnd } : {})
 		});
-		expect(resizePreview(blocks, i, 'end', at(9, 30), at(12))?.pushed).not.toBeNull();
+		const out = mergeOthers(
+			[
+				planned('x', at(9), at(9, 30)),
+				planned('y', at(10), at(10), at(11)),
+				planned('f', at(12), at(12, 30))
+			],
+			'f'
+		);
+		expect(out.map((b) => [b.other, b.start, b.end, b.planEnd])).toEqual([
+			[true, at(9), at(9, 30), undefined],
+			[true, at(10), at(10), at(11)],
+			[undefined, at(12), at(12, 30), undefined]
+		]);
 	});
 });
 
@@ -599,5 +498,102 @@ describe('segments after a carried-over short stretch', () => {
 	it('after B is paused the saved stretch equals its tracked time', () => {
 		const b = task('b', { trackedSecs: 150, stretches: [str(at(10, 0), at(10, 2, 30))] });
 		expect(sum(taskSpans(b, null, at(10, 6)))).toBe(b.trackedSecs);
+	});
+});
+
+describe('planned time', () => {
+	const planned = (s: number, e: number, p: number) => ({ ...str(s, e), planEnd: iso(p) });
+
+	it('carries the planned end; a fully planned stretch is a block with no tracked part', () => {
+		const a = task('a', {
+			stretches: [planned(at(8), at(9), at(10)), planned(at(14), at(14), at(15))]
+		});
+		const blocks = buildBlocks([a], tags, null, at(12));
+		expect(blocks.map((b) => [b.start, b.end, b.planEnd])).toEqual([
+			[at(8), at(9), at(10)],
+			[at(14), at(14), at(15)]
+		]);
+	});
+
+	it('drops a planned end that does not reach past the end, and clips it to the day', () => {
+		const a = task('a', { stretches: [planned(at(8), at(9), at(9))] });
+		expect(buildBlocks([a], tags, null, at(12))[0].planEnd).toBeUndefined();
+		const b = task('b', { stretches: [planned(at(23), at(23, 30), at(1, 0, 0, 10))] });
+		expect(buildBlocks([b], tags, null, at(12))[0].planEnd).toBe(new Date(2026, 9, 10).getTime());
+	});
+
+	it('labels the planned part', () => {
+		const a = task('a', {
+			stretches: [planned(at(8), at(9), at(10)), planned(at(14), at(14), at(15))]
+		});
+		const [x, y] = buildBlocks([a], tags, null, at(12));
+		expect(blockLabel(x)).toBe('Task a · 08:00–09:00 · 1h · planned until 10:00');
+		expect(blockLabel(y)).toBe('Task a · 14:00–15:00 · 1h · planned');
+	});
+
+	it('lays out the planned part after the tracked one, filled only up to now, and extends the strip', () => {
+		const a = task('a', {
+			stretches: [planned(at(8), at(9), at(10)), planned(at(14), at(14), at(15))]
+		});
+		const lay = layoutTimeline(buildBlocks([a], tags, null, at(9, 30)), 1000, at(9, 30));
+		const [x, y] = lay.blocks;
+		const px = lay.pxPerMin;
+		expect(x.width).toBeCloseTo(60 * px);
+		expect(x.planWidth).toBeCloseTo(60 * px);
+		expect(x.planFill).toBeCloseTo(30 * px);
+		expect(y.width).toBe(0);
+		expect(y.planWidth).toBeCloseTo(60 * px);
+		expect(y.planFill).toBe(0);
+		// 08:00 to 15:00 fills the strip (the day is not cut at now)
+		expect(lay.contentWidth).toBeCloseTo(7 * 60 * px);
+		expect(y.left + y.planWidth).toBeCloseTo(lay.contentWidth);
+	});
+
+	it('a running block has its planned part after now', () => {
+		const a = task('a', { trackedSecs: 3600, stretches: [planned(at(8), at(9), at(10))] });
+		const blocks = buildBlocks([a], tags, timer('a', 3600 + 1800), at(9, 30));
+		expect(blocks[0]).toMatchObject({ running: true, end: at(9, 30), planEnd: at(10) });
+		const [b] = layoutTimeline(blocks, 1000, at(9, 30)).blocks;
+		expect(b.planFill).toBe(0);
+		expect(b.planWidth).toBeGreaterThan(0);
+	});
+
+	it("plans the running block up to the timer's planned time and extends the strip past now to it", () => {
+		const a = task('a');
+		// 30 of 60 planned minutes run at 09:30: planned until 10:00 (drawn only, as blocks.rs saves no plan).
+		const blocks = buildBlocks([a], tags, timer('a', 1800), at(9, 30));
+		expect(blocks[0]).toMatchObject({
+			running: true,
+			start: at(9),
+			end: at(9, 30),
+			duePlanEnd: at(10)
+		});
+		expect(blocks[0].planEnd).toBeUndefined();
+		const lay = layoutTimeline(blocks, 1000, at(9, 30));
+		const [b] = lay.blocks;
+		expect(b.planWidth).toBeCloseTo(30 * lay.pxPerMin);
+		expect(b.planFill).toBe(0);
+		expect(lay.nowLeft!).toBeLessThan(b.left + b.width + b.planWidth);
+		// A long plan reaches past the minimum span: the strip ends exactly at the planned end.
+		const long = layoutTimeline(
+			buildBlocks([a], tags, { ...timer('a', 1800), plannedSecs: 4 * 3600 }, at(9, 30)),
+			1000,
+			at(9, 30)
+		);
+		const [c] = long.blocks;
+		expect(c.left + c.width + c.planWidth).toBeCloseTo(long.contentWidth);
+		// Past its planned time, and on a break, nothing is planned.
+		expect(buildBlocks([a], tags, timer('a', 4000), at(9, 30))[0].duePlanEnd).toBeUndefined();
+		expect(buildBlocks([a], tags, timer('a', 1800, true), at(9, 30))[0].duePlanEnd).toBeUndefined();
+		// The plan is drawn only up to the next block: b is planned from 09:45.
+		const nextTask = task('b', {
+			stretches: [{ start: iso(at(9, 45)), end: iso(at(9, 45)), planEnd: iso(at(11)) }]
+		});
+		const next = layoutTimeline(
+			buildBlocks([a, nextTask], tags, timer('a', 1800), at(9, 30)),
+			1000,
+			at(9, 30)
+		);
+		expect(next.blocks[0].planWidth).toBeCloseTo(15 * next.pxPerMin);
 	});
 });

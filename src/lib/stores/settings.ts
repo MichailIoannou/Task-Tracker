@@ -1,5 +1,16 @@
-import { writable } from 'svelte/store';
-import { getNativeDecorations, getWindowDecorated, setNativeDecorations } from '$lib/api';
+import { writable, type Writable } from 'svelte/store';
+import { clamp } from '$lib/utils';
+import {
+	getNativeDecorations,
+	getSkipRecentAnimations,
+	getWindowDecorated,
+	setNativeDecorations,
+	setSkipRecentAnimations,
+	getWheelEffect,
+	setWheelEffect,
+	getDragAsText,
+	setDragAsText
+} from '$lib/api';
 
 export type Theme = 'dark' | 'light';
 export type Scheme = 'nord' | 'catppuccin' | 'islands';
@@ -56,68 +67,124 @@ export function toggleTheme() {
 
 export const developerMode = persisted<boolean>('developerMode', (raw) => raw === 'true');
 
+/**
+ * A 0..100 setting shown as a CSS custom property on the document root. Values outside 0..100 are clamped and
+ * unreadable ones fall back to `initial`. Within 2 of `initial` a value snaps to it (see `snap`).
+ */
+function percentSetting(key: string, initial: number, cssVar: string) {
+	const store = persisted<number>(
+		key,
+		(raw) => {
+			const n = raw === null ? initial : Number(raw);
+			return Number.isFinite(n) ? clamp(n, 0, 100) : initial;
+		},
+		(value) => {
+			document.documentElement.style.setProperty(cssVar, String(value));
+		}
+	);
+	const snap = (n: number) => (Math.abs(n - initial) <= 2 ? initial : n);
+	return { store, snap };
+}
+
 export const CONTRAST_DEFAULT = 0;
 
-// 0..100, default 0 = the theme's own colours (see "Contrast" in app.css). Stored under `contrast2`; the old -50..50 `contrast` key is dropped so nobody keeps an odd look.
-// Within 2 of the default it snaps to it.
-export function snapContrast(n: number): number {
-	return Math.abs(n - CONTRAST_DEFAULT) <= 2 ? CONTRAST_DEFAULT : n;
-}
-function parseContrast(raw: string | null): number {
-	const n = raw === null ? CONTRAST_DEFAULT : Number(raw);
-	return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : CONTRAST_DEFAULT;
-}
+// Default 0 = the theme's own colours (see "Contrast" in app.css). Stored under `contrast2`; the old -50..50 `contrast` key is dropped so nobody keeps an odd look.
+const contrastSetting = percentSetting('contrast2', CONTRAST_DEFAULT, '--contrast');
+export const contrast = contrastSetting.store;
+export const snapContrast = contrastSetting.snap;
 
 try {
 	localStorage.removeItem('contrast');
 } catch {}
 
-export const contrast = persisted('contrast2', parseContrast, (value) => {
-	document.documentElement.style.setProperty('--contrast', String(value));
-});
-
 export const VIBRANCY_DEFAULT = 50;
 
-// 0..100, default 50 = the theme's own colours (see "Vibrancy" in app.css). Within 2 of the default it snaps to it.
-export function snapVibrancy(n: number): number {
-	return Math.abs(n - VIBRANCY_DEFAULT) <= 2 ? VIBRANCY_DEFAULT : n;
+// Default 50 = the theme's own colours (see "Vibrancy" in app.css).
+const vibrancySetting = percentSetting('vibrancy', VIBRANCY_DEFAULT, '--vibrancy');
+export const vibrancy = vibrancySetting.store;
+export const snapVibrancy = vibrancySetting.snap;
+
+/** The load/choose pair of a boolean setting kept by the backend; a failed save reloads the stored value. */
+function backendSetting(
+	store: Writable<boolean>,
+	get: () => Promise<boolean>,
+	set: (on: boolean) => Promise<unknown>,
+	readError: string,
+	afterSet?: () => void
+) {
+	function load() {
+		// Keeps the default on failure; logged so a failing command is not silent.
+		get()
+			.then((on) => store.set(on))
+			.catch((e) => console.error(readError, e));
+	}
+	async function choose(on: boolean) {
+		store.set(on);
+		try {
+			await set(on);
+		} catch {
+			load();
+			return;
+		}
+		afterSet?.();
+	}
+	return { load, choose };
 }
 
-function parseVibrancy(raw: string | null): number {
-	const n = raw === null ? VIBRANCY_DEFAULT : Number(raw);
-	return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : VIBRANCY_DEFAULT;
+/** A boolean setting kept by the backend: its store (starting at `initial`) plus the load/choose pair. */
+function boolSetting(
+	name: string,
+	initial: boolean,
+	get: () => Promise<boolean>,
+	set: (on: boolean) => Promise<unknown>
+) {
+	const store = writable(initial);
+	return { store, ...backendSetting(store, get, set, `Could not read the ${name} setting:`) };
 }
 
-export const vibrancy = persisted('vibrancy', parseVibrancy, (value) => {
-	document.documentElement.style.setProperty('--vibrancy', String(value));
-});
+/** Skip a tab's opening animation if it ran in the last 30 minutes (kept by the backend; default on). */
+export const {
+	store: skipRecentAnimations,
+	load: loadSkipRecentAnimations,
+	choose: chooseSkipRecentAnimations
+} = boolSetting('skip-animations', true, getSkipRecentAnimations, setSkipRecentAnimations);
+
+/** Wheel effect on long status lists (kept by the backend; default on). */
+export const {
+	store: wheelEffect,
+	load: loadWheelEffect,
+	choose: chooseWheelEffect
+} = boolSetting('wheel-effect', true, getWheelEffect, setWheelEffect);
+
+/** Whether a dragged task card also carries its text line for other programs (kept by the backend; default off). */
+export const {
+	store: dragAsText,
+	load: loadDragAsText,
+	choose: chooseDragAsText
+} = boolSetting('drag-as-text', false, getDragAsText, setDragAsText);
 
 /** Native window decorations setting (desktop; kept by the backend in settings.json, not here). */
 export const nativeDecorations = writable(true);
 /** Whether the window really has its native frame; on Wayland it follows the setting only after a restart. The own title bar shows while false. */
 export const windowDecorated = writable(true);
 
-export function loadNativeDecorations() {
+function loadWindowDecorated() {
 	getWindowDecorated()
 		.then((on) => windowDecorated.set(on))
 		.catch((e) => console.error('Could not read the window frame:', e));
-	getNativeDecorations()
-		.then((on) => nativeDecorations.set(on))
-		// Keeps the default; logged so a failing command is not silent.
-		.catch((e) => console.error('Could not read the window decorations setting:', e));
 }
 
-export async function chooseNativeDecorations(on: boolean) {
-	nativeDecorations.set(on);
-	try {
-		await setNativeDecorations(on);
-	} catch {
-		loadNativeDecorations();
-		return;
-	}
+const nativeDecor = backendSetting(
+	nativeDecorations,
+	getNativeDecorations,
+	setNativeDecorations,
+	'Could not read the window decorations setting:',
 	// Where the window changed at once the own bar follows; on Wayland this stays as it was.
-	getWindowDecorated().then(
-		(v) => windowDecorated.set(v),
-		() => {}
-	);
+	loadWindowDecorated
+);
+
+export function loadNativeDecorations() {
+	loadWindowDecorated();
+	nativeDecor.load();
 }
+export const chooseNativeDecorations = nativeDecor.choose;

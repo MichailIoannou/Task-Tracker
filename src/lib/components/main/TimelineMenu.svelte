@@ -1,47 +1,48 @@
 <script lang="ts">
+	import { openTask } from '$lib/taskPanel';
 	import { ContextMenu } from 'bits-ui';
 	import type { Snippet } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { updateTask } from '$lib/api';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
+	import { deleteStretch } from '$lib/api';
+	import RenameTaskDialog from '$lib/components/shared/RenameTaskDialog.svelte';
 	import DeleteTaskDialog from '$lib/components/shared/DeleteTaskDialog.svelte';
 	import type { Task } from '$lib/types';
 
 	/**
-	 * The right-click menu (Open / Rename / Delete) of the Today timeline's blocks, one for the whole strip around
-	 * its list `children` (which spreads the given props on its element). The menu opens for the block under the
-	 * pointer (its link has `data-task-id`); a right-click elsewhere in the strip opens nothing. With `enabled`
-	 * false (the phone, the task page's strips) the list is shown as it is.
+	 * The right-click menu (Open / Rename / Delete) of the timeline's blocks and
+	 * the status columns' tasks, around the list `children` (which spreads the given props on its element).
+	 * It opens for the element under the pointer (`data-task-id`); elsewhere nothing opens. Delete on a block
+	 * (`data-block-start`) removes only that stretch; on a column task it deletes the task. `enabled` false
+	 * (the phone, the task page's strips) shows the list as is.
 	 */
 	let {
 		tasks,
 		enabled = true,
 		children
-	}: { tasks: Task[]; enabled?: boolean; children: Snippet<[Record<string, unknown>]> } = $props();
+	}: {
+		tasks: Task[];
+		enabled?: boolean;
+		children: Snippet<[Record<string, unknown>]>;
+	} = $props();
 
 	// The task the menu is for, by id, so it always reads the current task.
 	let menuId: string | null = $state(null);
 	// The block's link that was right-clicked: focus goes back to it when the menu closes.
 	let menuLink: HTMLElement | null = null;
+	// The start (RFC 3339) of the right-clicked block's stretch; null for a task of a column.
+	let menuBlock: string | null = $state(null);
 	const task = $derived(menuId === null ? undefined : tasks.find((t) => t.id === menuId));
 	let menuOpen = $state(false);
 	let renameOpen = $state(false);
 	let deleteOpen = $state(false);
-	let title = $state('');
-	let titleInput: HTMLInputElement | null = $state(null);
 
-	// A task deleted elsewhere takes its dialogs with it (they unmount), so they must not stay open for the next one.
+	// Without a task (deleted elsewhere, which unmounts its dialogs; or a menu opened by a long press on the strip,
+	// which skips the capture handler) nothing stays open for the next one.
 	$effect(() => {
 		if (!task) {
 			renameOpen = false;
 			deleteOpen = false;
+			menuOpen = false;
 		}
-	});
-	// A menu opened with no block (a long press on the strip skips the capture handler) closes at once.
-	$effect(() => {
-		if (menuOpen && !task) menuOpen = false;
 	});
 
 	const item =
@@ -52,38 +53,29 @@
 	function onContextCapture(e: MouseEvent) {
 		const link = (e.target as Element).closest<HTMLElement>('[data-task-id]');
 		const id = link?.dataset.taskId;
-		if (link && id !== undefined && tasks.some((t) => t.id === id)) {
+		if (link && id !== undefined) {
 			menuId = id;
 			menuLink = link;
+			menuBlock = link.dataset.blockStart ?? null;
 			return;
 		}
 		e.stopPropagation();
 	}
 
-	function startRename() {
+	function removeSelected() {
 		if (!task) return;
-		title = task.title;
-		renameOpen = true;
+		if (menuBlock === null) deleteOpen = true;
+		else void deleteStretch({ taskId: task.id, start: Date.parse(menuBlock) });
 	}
 
-	function saveRename(e: SubmitEvent) {
-		e.preventDefault();
-		const next = title.trim();
-		if (next === '' || !task) return;
-		renameOpen = false;
-		if (next !== task.title) void updateTask({ ...task, title: next });
+	function startRename() {
+		if (task) renameOpen = true;
 	}
 
 	// Focus goes back to the block's link, unless a dialog is taking it.
 	function closeFocus(e: Event) {
 		e.preventDefault();
 		if (!renameOpen && !deleteOpen) menuLink?.focus();
-	}
-
-	function selectTitle(e: Event) {
-		e.preventDefault();
-		titleInput?.focus();
-		titleInput?.select();
 	}
 </script>
 
@@ -100,11 +92,9 @@
 					onCloseAutoFocus={closeFocus}
 					class="z-50 min-w-36 rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden"
 				>
-					<ContextMenu.Item class={item} onSelect={() => goto(`/task/${task.id}`)}
-						>Open</ContextMenu.Item
-					>
+					<ContextMenu.Item class={item} onSelect={() => openTask(task.id)}>Open</ContextMenu.Item>
 					<ContextMenu.Item class={item} onSelect={startRename}>Rename</ContextMenu.Item>
-					<ContextMenu.Item class="{item} text-destructive" onSelect={() => (deleteOpen = true)}>
+					<ContextMenu.Item class="{item} text-destructive" onSelect={removeSelected}>
 						Delete
 					</ContextMenu.Item>
 				</ContextMenu.Content>
@@ -116,22 +106,6 @@
 {/if}
 
 {#if task}
-	<Dialog.Root bind:open={renameOpen}>
-		<Dialog.Content onOpenAutoFocus={selectTitle}>
-			<form onsubmit={saveRename} class="flex flex-col gap-3">
-				<Dialog.Header>
-					<Dialog.Title>Rename task</Dialog.Title>
-					<Dialog.Description class="sr-only">Change the title of this task.</Dialog.Description>
-				</Dialog.Header>
-				<Input bind:ref={titleInput} bind:value={title} aria-label="Title" placeholder="Untitled" />
-				<Dialog.Footer>
-					<Button type="button" variant="outline" onclick={() => (renameOpen = false)}
-						>Cancel</Button
-					>
-					<Button type="submit" disabled={title.trim() === ''}>Save</Button>
-				</Dialog.Footer>
-			</form>
-		</Dialog.Content>
-	</Dialog.Root>
+	<RenameTaskDialog {task} bind:open={renameOpen} />
 	<DeleteTaskDialog {task} bind:open={deleteOpen} />
 {/if}

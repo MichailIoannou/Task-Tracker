@@ -1,11 +1,10 @@
 <script lang="ts">
 	import Timeline from '$lib/components/main/Timeline.svelte';
 	import { isPhone } from '$lib/platform';
-	import { formatDate, toDateKey } from '$lib/dates';
+	import { clock, formatDate, toDateKey } from '$lib/dates';
 	import { tasks } from '$lib/stores/tasks';
 	import { taskSpans } from '$lib/timeline';
 	import { timer } from '$lib/stores/timer';
-	import { clock } from '$lib/tracking';
 	import { formatHM } from '$lib/utils';
 	import type { Task } from '$lib/types';
 

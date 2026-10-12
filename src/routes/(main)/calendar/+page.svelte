@@ -1,63 +1,95 @@
 <script lang="ts">
+	import { addMonths, formatDate, todayKey } from '$lib/dates';
+	import { today } from '$lib/stores/today';
 	import Calendar from '$lib/components/shared/Calendar.svelte';
+	import PagedTab from '$lib/components/main/PagedTab.svelte';
+	import PeriodNav from '$lib/components/main/PeriodNav.svelte';
+	import PeriodStats from '$lib/components/main/PeriodStats.svelte';
 	import StatusColumn from '$lib/components/main/StatusColumn.svelte';
+	import PhoneCalendar from '$lib/components/phone/PhoneCalendar.svelte';
 	import { STATUSES } from '$lib/constants';
-	import { formatDate, todayKey } from '$lib/dates';
 	import { updateTask } from '$lib/api';
+	import { isPhone } from '$lib/platform';
 	import { tags, tasks } from '$lib/stores/tasks';
-	import { runningTaskId } from '$lib/stores/timer';
-	import { sumHours } from '$lib/totals';
-	import type { Task } from '$lib/types';
+	import { timer } from '$lib/stores/timer';
+	import { dayHours, tasksByDate } from '$lib/totals';
 
+	/** The first day of the month that `key` (a YYYY-MM-DD day) falls in. */
+	const monthStart = (key: string) => key.slice(0, 8) + '01';
+
+	let page = $state(0);
 	let selected = $state(todayKey());
+	let month = $state(monthStart(todayKey()));
 
 	const marked = $derived(
 		new Set($tasks.map((t) => t.date).filter((d): d is string => d !== null))
 	);
 
-	// Same sum as the Weekly view's day column.
-	const totals = $derived.by(() => {
-		const byDate = new Map<string, Task[]>();
-		for (const t of $tasks) {
-			if (t.date) byDate.set(t.date, [...(byDate.get(t.date) ?? []), t]);
-		}
-		return new Map(
-			[...byDate].map(([date, list]) => [date, sumHours(list, $tags, $runningTaskId)])
-		);
-	});
+	// Grouping depends only on the tasks; only the sums read the timer. Same sum as the Weekly day column.
+	const byDate = $derived(tasksByDate($tasks));
+	const totals = $derived(dayHours(byDate, $tags, $timer));
+	const monthTasks = $derived($tasks.filter((t) => t.date?.startsWith(month.slice(0, 7))));
 	const dayTasks = $derived($tasks.filter((t) => t.date === selected));
 
 	function reschedule(id: string, date: string) {
 		const task = $tasks.find((t) => t.id === id);
 		if (task && task.date !== date) updateTask({ ...task, date });
 	}
-	import PhoneCalendar from '$lib/components/phone/PhoneCalendar.svelte';
-	import { isPhone } from '$lib/platform';
 </script>
 
 {#if isPhone}
 	<PhoneCalendar />
 {:else}
-	<div class="-m-4 flex min-h-0 flex-col md:-m-6 md:h-[calc(100%+3rem)] md:flex-row">
-		<div class="h-[32rem] shrink-0 p-4 md:h-auto md:min-w-0 md:flex-1 md:shrink md:p-6">
-			<Calendar bind:selected {marked} {totals} ondropday={reschedule} />
+	<div class="flex h-full min-h-0 flex-col gap-4">
+		<PeriodNav
+			unit="month"
+			title={formatDate(month, { month: 'long', year: 'numeric' })}
+			currentDisabled={month.slice(0, 7) === $today.slice(0, 7)}
+			onprev={() => (month = addMonths(month, -1))}
+			onnext={() => (month = addMonths(month, 1))}
+			oncurrent={() => {
+				selected = $today;
+				month = monthStart($today);
+			}}
+			bind:page
+			backLabel="Show calendar"
+		/>
+
+		<!-- Two stacked full-height pages: the selected day beside a small calendar, then the month statistics. -->
+		<div class="min-h-0 flex-1">
+			<PagedTab bind:page firstLabel="Show month summary">
+				{#snippet first()}
+					<div
+						class="flex h-full min-h-0 flex-col gap-4 overflow-y-auto md:flex-row md:overflow-hidden"
+					>
+						<div class="flex w-full shrink-0 flex-col justify-start p-4 md:w-72">
+							<div class="h-56">
+								<Calendar bind:selected bind:month {marked} {totals} ondropday={reschedule} mini />
+							</div>
+						</div>
+						<div
+							class="order-first flex min-h-0 flex-1 flex-col gap-3 md:order-none md:overflow-y-auto"
+						>
+							<h2 class="px-2 text-lg font-semibold">
+								{formatDate(selected, { weekday: 'long', month: 'long', day: 'numeric' })}
+							</h2>
+							{#each STATUSES as { value } (value)}
+								<div>
+									<StatusColumn
+										status={value}
+										tasks={dayTasks.filter((t) => t.status === value)}
+										date={selected}
+										compact
+									/>
+								</div>
+							{/each}
+						</div>
+					</div>
+				{/snippet}
+				{#snippet second()}
+					<PeriodStats tasks={monthTasks} intro="month:{month.slice(0, 7)}" />
+				{/snippet}
+			</PagedTab>
 		</div>
-		<aside
-			class="flex w-full shrink-0 flex-col gap-3 overflow-y-auto border-t p-4 md:w-80 md:border-t-0 md:border-l"
-		>
-			<h2 class="px-2 text-lg font-semibold">
-				{formatDate(selected, { weekday: 'long', month: 'long', day: 'numeric' })}
-			</h2>
-			{#each STATUSES as { value } (value)}
-				<div>
-					<StatusColumn
-						status={value}
-						tasks={dayTasks.filter((t) => t.status === value)}
-						date={selected}
-						compact
-					/>
-				</div>
-			{/each}
-		</aside>
 	</div>
 {/if}

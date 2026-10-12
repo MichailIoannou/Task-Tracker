@@ -37,11 +37,12 @@
         android:ellipsize="end"
         android:singleLine="true" />
 
-    <ImageView
+    <!-- Flips through pre-drawn wave frames (OngoingNotifier.kt draws ongoing_bar_frames of them); the system drives it (stops when the view is not shown / screen off). -->
+    <ViewFlipper
         android:id="@+id/ongoing_bar"
         android:layout_width="match_parent"
         android:layout_height="14dp"
         android:layout_marginTop="2dp"
-        android:contentDescription="@null"
-        android:scaleType="fitXY" />
+        android:autoStart="true"
+        android:flipInterval="@integer/ongoing_bar_flip_ms" />
 </LinearLayout>

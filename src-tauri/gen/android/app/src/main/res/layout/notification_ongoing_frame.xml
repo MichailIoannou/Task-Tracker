@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One frame of the squiggly bar: a ViewFlipper child, filled with a bitmap by OngoingNotifier. -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ongoing_frame"
+    android:layout_width="match_parent"
+    android:layout_height="14dp"
+    android:contentDescription="@null"
+    android:scaleType="fitXY" />

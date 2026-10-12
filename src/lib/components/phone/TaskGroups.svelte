@@ -2,7 +2,7 @@
 	import StatusBadge from '$lib/components/shared/StatusBadge.svelte';
 	import { STATUSES } from '$lib/constants';
 	import { tags } from '$lib/stores/tasks';
-	import { runningTaskId, timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer';
 	import { chronological } from '$lib/order';
 	import { sumHours } from '$lib/totals';
 	import { formatDecimalHours } from '$lib/utils';
@@ -33,7 +33,7 @@
 			<div class="flex items-center gap-2 px-1 text-xs">
 				<StatusBadge status={group.status} />
 				<span class="text-muted-foreground">
-					{formatDecimalHours(sumHours(group.tasks, $tags, $runningTaskId))}
+					{formatDecimalHours(sumHours(group.tasks, $tags, $timer))}
 				</span>
 			</div>
 			{#each group.tasks as task (task.id)}

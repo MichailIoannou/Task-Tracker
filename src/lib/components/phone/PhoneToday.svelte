@@ -2,7 +2,9 @@
 	import { STATUSES } from '$lib/constants';
 	import { tags, tasks } from '$lib/stores/tasks';
 	import { today } from '$lib/stores/today';
-	import { runningTaskId, timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer';
+	import { boardTasks } from '$lib/boardTasks';
+	import { addDays } from '$lib/dates';
 	import { chronological } from '$lib/order';
 	import { sumHours } from '$lib/totals';
 	import { formatDecimalHours } from '$lib/utils';
@@ -11,10 +13,12 @@
 	import PhoneTaskCard from './PhoneTaskCard.svelte';
 	import StatusTabs from './StatusTabs.svelte';
 	import TimerCard from './TimerCard.svelte';
-	import { todayStatus } from './viewState';
+	import { todayDay, todayStatus } from './viewState';
 
-	// Same set as the desktop board: today's tasks plus the undated ones.
-	const todays = $derived($tasks.filter((t) => t.date === $today || t.date === null));
+	// Same set as the desktop board: the day's tasks plus the unfinished undated ones.
+	const date = $derived($todayDay && $todayDay !== $today ? $todayDay : $today);
+	const isToday = $derived(date === $today);
+	const todays = $derived(boardTasks($tasks, date));
 	const shown = $derived(
 		chronological(
 			todays.filter((t) => t.status === $todayStatus),
@@ -25,22 +29,22 @@
 </script>
 
 <div class="flex flex-col gap-4">
-	<TimerCard />
+	<TimerCard {date} onshift={(n) => ($todayDay = addDays(date, n))} />
 	<!-- Read-only strip of today's tracked time; empty (nothing drawn) until something is tracked. -->
-	<Timeline tasks={todays} readonly />
+	<Timeline tasks={isToday ? todays : $tasks} day={isToday ? undefined : date} readonly />
 	<StatusTabs bind:value={$todayStatus} tasks={todays} />
 	<section aria-label={label} class="flex flex-col gap-2">
 		<div class="flex items-baseline justify-between px-1">
 			<h2 class="text-sm font-semibold">{label}</h2>
 			<span class="text-sm text-muted-foreground">
-				{formatDecimalHours(sumHours(shown, $tags, $runningTaskId))}
+				{formatDecimalHours(sumHours(shown, $tags, $timer))}
 			</span>
 		</div>
 		{#each shown as task (task.id)}
-			<PhoneTaskCard {task} />
+			<PhoneTaskCard {task} tracking={isToday} />
 		{:else}
 			<p class="px-1 text-sm text-muted-foreground">Nothing here.</p>
 		{/each}
-		<PhoneQuickAdd date={$todayStatus === 'todo' ? null : $today} status={$todayStatus} />
+		<PhoneQuickAdd date={$todayStatus === 'todo' && isToday ? null : date} status={$todayStatus} />
 	</section>
 </div>

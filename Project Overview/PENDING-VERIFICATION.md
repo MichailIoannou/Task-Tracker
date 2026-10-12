@@ -3,21 +3,81 @@
 Fixes and features that Claude could **not check** and is not sure really work — usually because they need the running app, a real drag, or the phone. Not a list of everything that was done: that is `COMPLETED-TASKS.md`.
 
 **How to use this file (keep this section unchanged):**
-- **You (Mike):** try what a note describes. If it works, **delete the note**. If it does not, write what you saw on a line under it (rough wording is fine) and leave it — during a loop the Bookkeeper turns it into a bug goal in `GOALS.md` and removes the note.
-- **Adding a note (Orchestrator):** append `- **(YYYY-MM-DD HH:MM) Title.** what was changed in one sentence, why it could not be checked, and exactly what to try`, newest at the bottom. Only for doubted fixes; name the APK file when one is needed.
-- **Reading (Bookkeeper):** this file and `LIVE-NOTES.md` are the two it reads. A note with a reply under it → a goal of kind bug, quoting the note's title and Mike's reply; then the note is deleted. A note without a reply is left alone.
+- **You (Mike):** try what a note describes. If it works, **delete the note** (or say so in `LIVE-NOTES.md`; the Bookkeeper then deletes it). If it does not, write what you saw on a line under its details (rough wording is fine) and leave it — during a loop the Bookkeeper turns it into a bug goal in `GOALS.md` and removes the note.
+- **Adding a note (Orchestrator):** `python3 scripts/loop.py verify "<title>" "<what changed>" "<what to try>"`, only for doubted fixes, one note per thing to check (two fixes → two calls; a title over 8 words or with a comma is refused). The title is what Mike should check, in a few words he can take in at a glance ("Check the circle overlapping other elements again"); the details go on the two indented lines under it (name the APK file when one is needed):
+  ```
+  - **Title** (YYYY-MM-DD HH:MM)
+    Changed: what was changed and why it could not be checked, one sentence
+    Try: exactly what to try
+  ```
+- **Reading (Bookkeeper):** this file and `LIVE-NOTES.md` are the two it reads. A note with a reply under it → a goal of kind bug, quoting the note's title and Mike's reply; then the note is deleted. A reply that only says it works, or a note in `LIVE-NOTES.md` saying so, confirms the note: it is deleted without a goal. A note without a reply is left alone.
 
 ---
 
 ## Pending
-- **(2026-10-10 13:12) The dev app was found not running again at 13:05 (last log line: restart at 12:52:56, after four restarts within two minutes while Rust files were being saved; nothing in errors.log).** The first time was 12:22-12:29. If you closed it both times, delete this note. If not: the app exits shortly after a rebuild-restart — please say what the `tauri dev` terminal showed; until then it is unknown whether today's changes (the main window created in setup, the merge on load) or the rapid rebuilds are the cause. On the next start, check the log has no "joined … on load" line and the data looks as before (the data file was checked at 13:07: 7 tasks, valid, totals equal to the stretch sums).
-a: This was ok, I believe it was me that closed the app, should I close the app by the app itself in order for the shutdown to not look like a crash?
 
-- **(2026-10-10 13:12) Vite "new version of the pre-bundle" error — dependencies are now listed up front in vite.config.js; unverified over a long session.** After the next start of `tauri dev`, the terminal should not print "new dependencies optimized" / "optimized dependencies changed. reloading" again while you work; if it does, note which module it names.
-- **(2026-10-10 13:08) Back-to-back segments of one task now merge — but only when they really touch (within 1 second).** Try: A, B, A on the timeline; drag A's end over B (or resize / move the second A onto the first) → one A block. Not joined: two A blocks with free time between them — that is what is left after deleting B and then the break put in its place — and a stop followed by a restart a few seconds later (today's "Loop 1" has two stretches 3.25 s apart at 11:43, which look back-to-back when zoomed out). If one of those is what you saw, say which: closing a gap after a delete, or a larger tolerance (how many seconds), are separate changes.
+- **Settings sliders/switches, untagged timeline block colour, timer button tint** (2026-10-11 22:26)
+  Changed: settings store refactor, tag colour move (untagged blocks now bg-nord3 text-nord6)
+  Try: Check contrast/vibrancy sliders and switch rows; untagged blocks in both themes; hover tint on task cards
 
-- **(2026-10-10 12:42) Android: notification progress line "stopped being animated" — changed by reading only; needs a new APK (not built yet).** Nothing was found that stops the line from advancing; the wave's shape, which was identical on every redraw, now shifts each time the notification refreshes (every 15-60 s, rarer with the screen off / in Doze). Try: start a 30-minute task, watch the notification with the screen on for two minutes (the line advances, the squiggle changes shape at each step); lock the phone, look after 1, 2 and 5 minutes. **And please say what "animated" looked like before** — a wave that moved continuously, or the line advancing? If it once moved continuously, say roughly when (which APK), because the code has no trace of that.
-a: The notification shows a progress bar with a squiggly line, the look is correct, the problem is in the notification the squiggly line doesn't move/animate like it does within the android app or in the desktop app's window and pop-up
 
-- **(2026-10-10 12:31) Decorations off, second fix: the main window is now created by the app at start-up (frameless when the setting is off) — never seen running. IMPORTANT: at 12:29 the dev app and `tauri dev` were no longer running; the last log line is the restart with this change at 12:22:27 ("resumed tracking Loop 2 after restart"), nothing after it, no error logged. If you did not close it yourself, it exited on its own: start `tauri dev` again and, if the window does not appear or closes at once, paste the terminal output here.** Then try: Settings → Appearance → "Native window decorations" off → the line "Applies after restarting the app." appears and nothing else changes; quit and start the app → no KDE frame, the slim own bar on top (drag it, double-click, minimise / maximise / close, resize from edges and corners); switch back on and restart → KDE frame back, own bar gone. Is the own bar now about the size of KDE's?
-a: Now works, make the please restart label that appears a highlighted color
+- **Phone Today pause then resume** (2026-10-12 02:13)
+  Changed: TimerButton merged with TimerPauseButton
+  Try: Pause the timer on the phone Today card, then resume
+
+- **Header and progress bar layout** (2026-10-12 02:38)
+  Changed: toggles moved, title/bar widths
+  Try: Check calendar/weekly header, long and short titles
+
+- **Locked timeline block handles and unlocked planned start** (2026-10-12 03:25)
+  Changed: Locked blocks keep edge handles that set tracked time exactly; unlocked fully planned segments resize only the planned end
+  Try: Lock a block and drag its edges; say if a locked block should have no handles, and if a planned segment's start should be resizable
+
+- **Existing test task shows phantom hour** (2026-10-12 03:36)
+  Changed: Fix prevents new phantom tracked time only
+  Try: Set task test duration to 0 then back to 1:00; expect 0:00/1:00
+
+
+- **Running outline stops at next planned task** (2026-10-12 03:40)
+  Changed: Timer due-time outline is draw-only now
+  Try: Run a task due 12:20 with another planned 12:00-13:00; drag a card into the gap, preview must match result
+
+- **Timeline overlap fix and faint fill** (2026-10-12 03:59)
+  Changed: carve end_first, flat join, faint fill
+  Try: Drag the running block's start earlier across the previous block; it should be cut or removed, not lie under. Look at faint fill in a dark theme. Repair today's Loop 11 Analysis/Loop 13 overlap by hand.
+
+- **Tracked-time edit overlap error** (2026-10-12 04:59)
+  Changed: Backend overlap check relaxed and made ms-precise; fake backend cannot show it
+  Try: Lock a block right after another, drag its start/end edge, release: no overlap error
+
+- **Popup +15m in overtime** (2026-10-12 05:02)
+  Changed: Buttons now shown in overtime
+  Try: Let a task run past its plan, open the popup, press +15m; planned time should grow and the bar go back to normal
+
+- **Android build after popup.rs stub change** (2026-10-12 05:46)
+  Changed: popup.rs mobile stubs collapsed into mod stubs
+  Try: cargo check --target aarch64-linux-android or build the Android app
+
+- **Planned time after resize and stop** (2026-10-12 05:59)
+  Changed: Resize gives exact planned time
+  Try: Resize a block to 40 and 35 min (0:40/0:40, 0:35/0:35); stop a timer at ~35 min and see if 0:35/0:30 is what test 5 showed
+
+- **Planned time kept after timeline edits** (2026-10-12 06:23)
+  Changed: Plan is only raised, never lowered, by timeline edits
+  Try: Track 30m of a 1h task, drag card into the future, delete the segment: counter stays 1:00
+
+- **Edit past blocks without lock** (2026-10-12 06:36)
+  Changed: Lock removed; handles edit tracked time directly
+  Try: Drag both edges of a past block; grab a planned block's handle right after a tracked block
+
+- **Dragging running task leaves no ball** (2026-10-12 06:41)
+  Changed: dnd.ts ends the drag on pointer events, unproven on WebKitGTK
+  Try: Drag the running task several times; the ball must follow to the drop and vanish; if it vanishes mid-drag, the pointermove rule is too eager
+
+- **Planned segment fill and outline strength** (2026-10-12 06:49)
+  Changed: fill 40%, outline 60% of filler colour
+  Try: Look at planned parts (dark and light theme, multi-tag); tune opacities at Timeline.svelte lines ~408/417
+
+- **Timer bar width beside title** (2026-10-12 07:39)
+  Changed: CurrentTimer title input size=1
+  Try: Run a task, resize window, try a long title: bar should fill free space

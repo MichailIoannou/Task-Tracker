@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { Trash2 } from '@lucide/svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { taskHref } from '$lib/taskPanel';
 	import TagBadge from './TagBadge.svelte';
 	import TimerButton from './TimerButton.svelte';
 	import DeleteTaskDialog from './DeleteTaskDialog.svelte';
@@ -15,28 +14,32 @@
 	let confirmOpen = $state(false);
 
 	const running = $derived($runningTaskId === task.id);
-	const hoverOnly = 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100';
 
 	const taskTags = $derived(tagsOf(task, $tags));
 </script>
 
+<!-- Delete on the focused card (its link) asks first; the right-click menu offers Delete too. -->
 <div
+	role="presentation"
+	onkeydown={(e) => {
+		if (e.key !== 'Delete' || e.ctrlKey || e.metaKey || e.altKey) return;
+		e.preventDefault();
+		confirmOpen = true;
+	}}
 	class="group relative flex flex-col gap-1.5 rounded-lg border {running
 		? 'border-primary'
 		: 'border-border'} bg-card p-3 text-card-foreground transition-colors hover:bg-muted has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50"
 >
 	<!-- Stretched link: the ::after covers the whole card, so the timer button can live outside the anchor. -->
-	<a
-		href="/task/{task.id}"
-		class="pr-7 text-sm font-medium break-words outline-none after:absolute after:inset-0 after:rounded-lg after:content-['']"
-		>{task.title}</a
-	>
+	<div class="flex items-center gap-1">
+		<TimerButton {task} size="icon-sm" tinted class="relative z-10 -my-1.5 -ml-1.5" />
+		<a
+			href={taskHref(task.id)}
+			class="min-w-0 flex-1 text-sm font-medium break-words outline-none after:absolute after:inset-0 after:rounded-lg after:content-['']"
+			>{task.title}</a
+		>
+	</div>
 	<div class="flex items-center gap-1 text-xs text-muted-foreground">
-		<TimerButton
-			{task}
-			size="icon-sm"
-			class="relative z-10 -my-1.5 -ml-1.5 {running ? 'text-primary' : 'text-muted-foreground'}"
-		/>
 		<span><SpentTime {task} /></span>
 	</div>
 	{#if taskTags.length > 0}
@@ -46,17 +49,6 @@
 			{/each}
 		</div>
 	{/if}
-	<div class="absolute top-1.5 right-1.5 z-10">
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			aria-label="Delete task"
-			class={hoverOnly}
-			onclick={() => (confirmOpen = true)}
-		>
-			<Trash2 />
-		</Button>
-	</div>
 </div>
 
 <DeleteTaskDialog {task} bind:open={confirmOpen} />

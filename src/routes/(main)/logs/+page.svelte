@@ -3,7 +3,7 @@
 	import { listen } from '@tauri-apps/api/event';
 	import { Button } from '$lib/components/ui/button';
 	import { clearLogs, getLogs } from '$lib/api';
-	import { TAG_COLOR_CLASS } from '$lib/constants';
+	import { tagColorClass } from '$lib/tagColors';
 	import { todayKey } from '$lib/dates';
 	import type { LogEntry } from '$lib/types';
 
@@ -11,9 +11,9 @@
 
 	const levelClass = (level: string) =>
 		level === 'warn'
-			? TAG_COLOR_CLASS.nord13
+			? tagColorClass('nord13')
 			: level === 'error'
-				? TAG_COLOR_CLASS.nord11
+				? tagColorClass('nord11')
 				: 'bg-muted text-muted-foreground';
 
 	const clock = (time: string) => new Date(time).toTimeString().slice(0, 8);

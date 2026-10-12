@@ -2,7 +2,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { deleteTask } from '$lib/api';
-	import { BREAK_TAG } from '$lib/constants';
+	import { isBreakTagName } from '$lib/constants';
 	import { tags } from '$lib/stores/tasks';
 	import { timer } from '$lib/stores/timer';
 	import type { Task } from '$lib/types';
@@ -10,11 +10,7 @@
 	let { task, open = $bindable(false) }: { task: Task; open: boolean } = $props();
 
 	// Tracked time stays behind as a break (a task carrying the Break tag is a break and leaves nothing).
-	const isBreak = $derived(
-		$tags.some(
-			(t) => t.name.toLowerCase() === BREAK_TAG.toLowerCase() && task.tagIds.includes(t.id)
-		)
-	);
+	const isBreak = $derived($tags.some((t) => isBreakTagName(t.name) && task.tagIds.includes(t.id)));
 	const keepsTime = $derived(
 		!isBreak && (task.trackedSecs > 0 || ($timer?.taskId === task.id && !$timer.isBreak))
 	);
@@ -31,9 +27,9 @@
 			<Dialog.Title>Delete “{task.title}”?</Dialog.Title>
 			<Dialog.Description>
 				{#if keepsTime}
-					The time tracked on it will be kept as a break. This cannot be undone.
+					The time tracked on it will be kept as a break. You can undo this afterwards.
 				{:else}
-					This cannot be undone.
+					You can undo this afterwards.
 				{/if}
 			</Dialog.Description>
 		</Dialog.Header>

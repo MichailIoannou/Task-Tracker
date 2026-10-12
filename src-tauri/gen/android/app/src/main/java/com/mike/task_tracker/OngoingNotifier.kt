@@ -12,7 +12,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import kotlin.math.PI
@@ -81,8 +83,22 @@ object OngoingNotifier {
     else if (s.countDown) (s.max - (s.whenMs - now) / 1000).toInt().coerceIn(0, s.max)
     else s.done.coerceIn(0, s.max)
 
+  /**
+   * Wave phases per cycle (`R.integer.ongoing_bar_frames`): with a flip every `R.integer.ongoing_bar_flip_ms`
+   * (the ViewFlipper's `flipInterval` in notification_ongoing*.xml, both read from res/values/integers.xml),
+   * 20 frames x 50 ms = one wavelength a second, as the app's bar.
+   */
+  private fun framesPerCycle(ctx: Context): Int = ctx.resources.getInteger(R.integer.ongoing_bar_frames)
+
+  /** One still frame (no animation) in battery saver or with system animations off. */
+  private fun frameCount(ctx: Context): Int {
+    val saver = (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode
+    val scale = Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    return if (saver || scale == 0f) 1 else framesPerCycle(ctx)
+  }
+
   /** The app's squiggly bar (SquigglyProgress.svelte): a wave for the done part, a straight faint track for the rest. */
-  private fun barBitmap(ctx: Context, fraction: Float, color: Int, now: Long): Bitmap {
+  private fun barBitmap(ctx: Context, fraction: Float, color: Int, phase: Double): Bitmap {
     val dm = ctx.resources.displayMetrics
     val d = dm.density
     val w = (dm.widthPixels - 48 * d).toInt().coerceAtLeast(100)
@@ -104,9 +120,6 @@ object OngoingNotifier {
     p.color = Color.argb(90, 128, 128, 128)
     c.drawLine(x, mid, w - thumb, mid, p)
     p.color = color
-    // The wave's phase follows the clock, so it shifts at every refresh (7 does not divide the
-    // usual 15 / 30 / 60 s steps): the best a still bitmap can do to look alive.
-    val phase = 2.0 * PI * (now / 1000 % 7) / 7
     val path = Path()
     var px = thumb
     path.moveTo(px, mid - amp * sin(-phase).toFloat())
@@ -120,7 +133,7 @@ object OngoingNotifier {
     return bmp
   }
 
-  private fun views(ctx: Context, layout: Int, text: String, s: OngoingState, now: Long, bar: Bitmap): RemoteViews {
+  private fun views(ctx: Context, layout: Int, text: String, s: OngoingState, now: Long, frames: List<Bitmap>): RemoteViews {
     val v = RemoteViews(ctx.packageName, layout)
     v.setTextViewText(R.id.ongoing_title, s.title)
     v.setTextViewText(R.id.ongoing_text, text)
@@ -128,7 +141,14 @@ object OngoingNotifier {
     val base = SystemClock.elapsedRealtime() + (s.whenMs - now)
     v.setChronometer(R.id.ongoing_clock, base, null, true)
     v.setChronometerCountDown(R.id.ongoing_clock, s.countDown)
-    v.setImageViewBitmap(R.id.ongoing_bar, bar)
+    // The bar is a ViewFlipper (autoStart, 50 ms) the system runs by itself: it flips through the
+    // wave's phases, so the line moves between our own updates.
+    v.removeAllViews(R.id.ongoing_bar)
+    for (f in frames) {
+      val frame = RemoteViews(ctx.packageName, R.layout.notification_ongoing_frame)
+      frame.setImageViewBitmap(R.id.ongoing_frame, f)
+      v.addView(R.id.ongoing_bar, frame)
+    }
     v.setViewVisibility(R.id.ongoing_bar, if (s.max > 0) android.view.View.VISIBLE else android.view.View.GONE)
     return v
   }
@@ -143,12 +163,15 @@ object OngoingNotifier {
     }
     val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     val now = System.currentTimeMillis()
-    val bar = barBitmap(ctx, if (s.max > 0) progressDone(s, now).toFloat() / s.max else 0f, s.color, now)
+    val fraction = if (s.max > 0) progressDone(s, now).toFloat() / s.max else 0f
+    val frames = if (s.max <= 0) emptyList() else (0 until frameCount(ctx)).map {
+      barBitmap(ctx, fraction, s.color, 2.0 * PI * it / framesPerCycle(ctx))
+    }
     val b = NotificationCompat.Builder(ctx, CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_timer)
       .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-      .setCustomContentView(views(ctx, R.layout.notification_ongoing, s.body, s, now, bar))
-      .setCustomBigContentView(views(ctx, R.layout.notification_ongoing_big, s.detail ?: s.body, s, now, bar))
+      .setCustomContentView(views(ctx, R.layout.notification_ongoing, s.body, s, now, frames))
+      .setCustomBigContentView(views(ctx, R.layout.notification_ongoing_big, s.detail ?: s.body, s, now, frames))
       .setContentTitle(s.title)
       .setContentText(s.body)
       .setColor(s.color)

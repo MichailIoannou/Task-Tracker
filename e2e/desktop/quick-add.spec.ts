@@ -1,8 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { calls, openApp } from '../helpers';
-
-const column = (page: import('@playwright/test').Page, name: string) =>
-	page.getByRole('region', { name, exact: true });
+import { calls, column, openApp } from '../helpers';
 
 test('quick add: Enter creates the card in that column', async ({ page }) => {
 	await openApp(page, '/today');

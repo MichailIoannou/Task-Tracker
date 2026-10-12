@@ -46,6 +46,8 @@ export interface Task {
 export interface Stretch {
 	start: string;
 	end: string;
+	/** End of the planned range `start..planEnd`, only when it reaches past `end` (equal start and end = fully planned); missing in older files */
+	planEnd?: string;
 }
 
 export interface NewTask {

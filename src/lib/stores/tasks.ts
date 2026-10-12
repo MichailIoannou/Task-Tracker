@@ -1,6 +1,6 @@
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 import { listen } from '@tauri-apps/api/event';
-import { getTags, getTasks } from '$lib/api';
+import { getTags, getTasks, updateTask } from '$lib/api';
 import type { Tag, Task } from '$lib/types';
 
 export const tasks = writable<Task[]>([]);
@@ -12,6 +12,17 @@ async function reload() {
 	tasks.set(t);
 	tags.set(g);
 	loaded.set(true);
+}
+
+/** Saves a task's description. Takes the id, not the task: an editor saves once more as it closes, when its `task` prop is already the next one. */
+export function saveDescription(id: string, description: string) {
+	const t = get(tasks).find((t) => t.id === id);
+	if (t) updateTask({ ...t, description });
+}
+
+/** Saves a task with `changes` applied. */
+export function patchTask(task: Task, changes: Partial<Task>) {
+	return updateTask({ ...task, ...changes });
 }
 
 let started: Promise<void> | null = null;

@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { calls, expectNoHorizontalOverflow, openApp, shot } from '../helpers';
+import { calls, expectNoHorizontalOverflow, openApp, shot, taskStrip } from '../helpers';
 
 const TODAY = '2026-10-07';
-const strip = (page: import('@playwright/test').Page) =>
-	page.getByRole('list', { name: /^Timeline of/ });
+const strip = taskStrip;
 
 test('Today has a read-only timeline strip: no handles, no zoom, blocks open their task', async ({
 	page

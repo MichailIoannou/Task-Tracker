@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { taskHref } from '$lib/taskPanel';
 	import { Ellipsis } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { updateTask } from '$lib/api';
@@ -13,12 +14,14 @@
 	import { tagsOf } from '$lib/totals';
 	import type { Task } from '$lib/types';
 	import { holdDrag } from './holdDrag';
+	import TaskContextMenu from './TaskContextMenu.svelte';
 	import TaskMenu from './TaskMenu.svelte';
 
-	/** A full-width task card: timer, title (opens the task), and an always visible "Move to…" button. */
-	let { task }: { task: Task } = $props();
+	/** A full-width task card: timer (`tracking` false hides it, for days other than today), title (opens the task), and an always visible "Move to…" button. */
+	let { task, tracking = true }: { task: Task; tracking?: boolean } = $props();
 
 	let menuOpen = $state(false);
+	let contextOpen = $state(false);
 	let confirmOpen = $state(false);
 
 	// Hold and drag onto a status (the tabs on Today, the drop bar everywhere) moves the task, like
@@ -36,18 +39,16 @@
 
 <div
 	data-task-id={task.id}
-	use:holdDrag={{ ondrop: drop }}
-	class="flex items-center rounded-lg border select-none [-webkit-touch-callout:none] {running
+	use:holdDrag={{ ondrop: drop, onmenu: () => (contextOpen = true) }}
+	class="group flex items-center rounded-lg border select-none [-webkit-touch-callout:none] {running
 		? 'border-primary'
 		: 'border-border'} bg-card text-card-foreground"
 >
-	<TimerButton
-		{task}
-		size="icon-lg"
-		class="ml-1 size-11 shrink-0 {running ? 'text-primary' : 'text-muted-foreground'}"
-	/>
+	{#if tracking}
+		<TimerButton {task} size="icon-lg" tinted class="ml-1 size-11 shrink-0" />
+	{/if}
 	<a
-		href="/task/{task.id}"
+		href={taskHref(task.id)}
 		draggable="false"
 		class="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 px-2 py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
 	>
@@ -70,5 +71,11 @@
 	</Button>
 </div>
 
+<TaskContextMenu
+	{task}
+	bind:open={contextOpen}
+	onmove={() => (menuOpen = true)}
+	ondelete={() => (confirmOpen = true)}
+/>
 <TaskMenu {task} bind:open={menuOpen} ondelete={() => (confirmOpen = true)} />
 <DeleteTaskDialog {task} bind:open={confirmOpen} />

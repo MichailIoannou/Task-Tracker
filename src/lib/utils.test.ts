@@ -3,7 +3,7 @@ import {
 	clamp,
 	formatDecimalHours,
 	formatHM,
-	formatMS,
+	formatMinSec,
 	formatSecsHM,
 	formatSpent,
 	parseDuration,
@@ -54,13 +54,16 @@ describe('formatSpent', () => {
 	});
 });
 
-describe('formatMS', () => {
+describe('formatMinSec', () => {
 	it.each([
 		[0, '0:00'],
 		[75, '1:15'],
-		[3600, '60:00']
+		[3599, '59:59'],
+		[3600, '1h 00:00'],
+		[10620, '2h 57:00'],
+		[10560, '2h 56:00']
 	])('%d s -> %s', (secs, s) => {
-		expect(formatMS(secs)).toBe(s);
+		expect(formatMinSec(secs)).toBe(s);
 	});
 });
 

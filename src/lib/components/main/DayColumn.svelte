@@ -10,7 +10,7 @@
 	import { formatTasks } from '$lib/taskText';
 	import { createTasksFromText } from '$lib/textDrop';
 	import { STATUSES } from '$lib/constants';
-	import { runningTaskId, timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer';
 	import { chronological } from '$lib/order';
 	import { sumHours } from '$lib/totals';
 	import { formatDecimalHours } from '$lib/utils';
@@ -18,7 +18,7 @@
 
 	let { date, tasks }: { date: string; tasks: Task[] } = $props();
 
-	const total = $derived(sumHours(tasks, $tags, $runningTaskId));
+	const total = $derived(sumHours(tasks, $tags, $timer));
 	const isToday = $derived(date === $today);
 
 	// The dragged card usually comes from another column, so look it up in the full list.
@@ -45,7 +45,7 @@
 <section
 	aria-label={formatDate(date, { weekday: 'long', month: 'long', day: 'numeric' })}
 	use:taskDropZone={{ ondrop: (id) => drop(id) }}
-	class="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-muted/30 p-2 transition-colors data-[drag-over]:bg-muted/50 data-[drag-over]:ring-2 data-[drag-over]:ring-ring"
+	class="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-muted/30 p-2 transition-colors data-[drag-over]:bg-muted/50 data-[drag-over]:ring-2 data-[drag-over]:ring-ring xl:h-full xl:min-h-0"
 >
 	<header class="flex items-baseline justify-between gap-2 px-1">
 		<h2 class="text-sm font-semibold {isToday ? 'text-primary' : ''}">
@@ -57,31 +57,33 @@
 		<span class="text-xs text-muted-foreground">{formatDecimalHours(total)}</span>
 	</header>
 
-	{#each groups as group (group.status)}
-		<div
-			role="group"
-			aria-label={STATUSES.find((s) => s.value === group.status)?.label}
-			use:taskDropZone={{
-				ondrop: (id) => drop(id, group.status),
-				ontext: (text) => createTasksFromText(text, group.status, date)
-			}}
-			class="flex flex-col gap-2 rounded-md p-1 transition-colors data-[drag-over]:bg-muted data-[drag-over]:ring-2 data-[drag-over]:ring-ring"
-		>
-			<div class="flex items-center gap-2 text-xs">
-				<StatusBadge status={group.status} />
-				<span class="text-muted-foreground">
-					{formatDecimalHours(sumHours(group.tasks, $tags, $runningTaskId))}
-				</span>
+	<div class="flex flex-col gap-2 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+		{#each groups as group (group.status)}
+			<div
+				role="group"
+				aria-label={STATUSES.find((s) => s.value === group.status)?.label}
+				use:taskDropZone={{
+					ondrop: (id) => drop(id, group.status),
+					ontext: (text) => createTasksFromText(text, group.status, date)
+				}}
+				class="flex flex-col gap-2 rounded-md p-1 transition-colors data-[drag-over]:bg-muted data-[drag-over]:ring-2 data-[drag-over]:ring-ring"
+			>
+				<div class="flex items-center gap-2 text-xs">
+					<StatusBadge status={group.status} />
+					<span class="text-muted-foreground">
+						{formatDecimalHours(sumHours(group.tasks, $tags, $timer))}
+					</span>
+				</div>
+				<ul class="flex flex-col gap-2">
+					{#each group.tasks as task (task.id)}
+						<li use:draggableTask={{ id: task.id, text: formatTasks([task], $tags) }}>
+							<CompactTask {task} />
+						</li>
+					{/each}
+				</ul>
 			</div>
-			<ul class="flex flex-col gap-2">
-				{#each group.tasks as task (task.id)}
-					<li use:draggableTask={{ id: task.id, text: formatTasks([task], $tags) }}>
-						<CompactTask {task} />
-					</li>
-				{/each}
-			</ul>
-		</div>
-	{/each}
+		{/each}
 
-	<TaskQuickAdd {date} status="todo" compact />
+		<TaskQuickAdd {date} status="todo" compact />
+	</div>
 </section>

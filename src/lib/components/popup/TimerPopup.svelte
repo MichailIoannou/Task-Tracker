@@ -3,17 +3,26 @@
 	import { listen } from '@tauri-apps/api/event';
 	import { crossfade } from 'svelte/transition';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
-	import { createTask, showPopup, startTimer, updateTask } from '$lib/api';
-	import { todayKey } from '$lib/dates';
-	import { tasks } from '$lib/stores/tasks';
+	import { autoShowPopup, dismissPopup, updateTask } from '$lib/api';
+	import { submitNewTask } from '$lib/newTask';
+	import { tags, tasks } from '$lib/stores/tasks';
+	import type { Tag } from '$lib/types';
 	import { runningTaskId, timer } from '$lib/stores/timer';
 	import { openTaskInMain } from '$lib/windows';
+	import DurationStep from '$lib/components/shared/DurationStep.svelte';
 	import TimerBar from '$lib/components/shared/TimerBar.svelte';
-	import TimerPauseButton from '$lib/components/shared/TimerPauseButton.svelte';
 	import TimerTime from '$lib/components/shared/TimerTime.svelte';
 	import TrackingDot from '$lib/components/shared/TrackingDot.svelte';
-	import { newTaskTiming, popupIdleHides, popupShouldShow, timerView } from '$lib/tracking';
+	import {
+		canAdjustDuration,
+		DURATION_STEP,
+		popupIdleHides,
+		popupShouldShow,
+		recentTags,
+		timerView
+	} from '$lib/tracking';
 	import XIcon from '@lucide/svelte/icons/x';
+	import { tagColorClass } from '$lib/tagColors';
 	import { Button } from '$lib/components/ui/button';
 
 	const IDLE_MS = 3000;
@@ -23,19 +32,41 @@
 	const taskId = $derived($runningTaskId ?? undefined);
 	const task = $derived($tasks.find((t) => t.id === taskId));
 	const view = $derived(timerView($timer));
-	const onBreak = $derived(view.onBreak);
+	// A boolean, so it changes only when tracking starts or stops. `view` is a new object every
+	// tick, and effects that read `view.tracking` would re-run each second and restart the idle hide.
 	const tracking = $derived(view.tracking);
 
 	let text = $state('');
 	// The submitted title, shown over the input until the new timer arrives.
 	let pending = $state('');
 	let activity = $state(0);
+	// Create first, then tag: right after a task is created here its tags are offered (recent tags,
+	// toggled onto that new task); the input is never shown with them. The step ends on its own
+	// (auto-hide saves the task). The options are fixed when tagging starts so they don't shuffle.
+	let taggingId = $state('');
+	let options = $state<Tag[]>([]);
+	const tagging = $derived(!view.onBreak && taggingId !== '' && taggingId === taskId);
+	const taggedIds = $derived(task?.tagIds ?? []);
+	function toggleTag(id: string) {
+		if (!task) return;
+		const tagIds = task.tagIds.includes(id)
+			? task.tagIds.filter((t) => t !== id)
+			: [...task.tagIds, id];
+		updateTask({ ...task, tagIds });
+	}
+	function resetInput() {
+		taggingId = '';
+		text = '';
+	}
 
 	// Being shown again from outside (header button, --show-popup) changes nothing the auto-hide
 	// effect depends on, so count it as activity to restart its countdown. The popup is shown
 	// without focus (only a click gives it focus), so there is no focus event to use.
 	onMount(() => {
-		const unlisten = listen('popup-shown', () => activity++);
+		const unlisten = listen('popup-shown', () => {
+			activity++;
+			resetInput();
+		});
 		return () => {
 			unlisten.then((f) => f());
 		};
@@ -46,16 +77,21 @@
 
 	// The new timer arrives as an event after the create/start round trip; swapping the overlay
 	// for the title in the same update is what lets the crossfade pair them.
+	// `void` reads only register the dependency; the values are not used.
 	$effect(() => {
-		taskId;
+		void taskId;
 		pending = '';
 	});
 
+	// Automatic shows come from two places: this effect (a new running task or break, see
+	// `popupShouldShow`) and the route page's `timer-elapsed` listener (`routes/popup/+page.svelte`,
+	// at the planned time). Both call `autoShowPopup`, which the backend's `popup::show` refuses
+	// while the manual override is set. Re-running on `activity` restarts the idle countdown.
 	$effect(() => {
-		activity;
+		void activity;
 		if (popupShouldShow(tracking, taskId, shownFor)) {
 			shownFor = taskId;
-			showPopup();
+			autoShowPopup();
 		}
 		if (!popupIdleHides(tracking, text)) return;
 		const handle = setTimeout(() => getCurrentWindow().hide(), IDLE_MS);
@@ -63,30 +99,29 @@
 	});
 
 	async function submit() {
-		const title = text.trim();
-		if (!title) return;
-		const { overrunSecs, duration } = newTaskTiming($timer);
-		pending = title;
-		text = '';
+		const offered = recentTags($tasks, $tags);
 		try {
-			await startTimer(
-				await createTask({ title, date: todayKey(), duration, status: 'in-progress', tagIds: [] }),
-				overrunSecs
-			);
+			const created = await submitNewTask(text, (title) => {
+				pending = title;
+				text = '';
+			});
+			if (created && offered.length > 0) {
+				options = offered;
+				taggingId = created.id;
+			}
 		} catch {
 			pending = '';
 		}
 	}
 
-	// The timer follows the task's duration, so changing the task is enough.
-	function changeDuration(delta: number) {
-		if (task) updateTask({ ...task, duration: task.duration + delta });
+	// Stop propagation so the root's handlers don't bump `activity` and re-show the window.
+	function stopActivity(e: Event) {
+		e.stopPropagation();
 	}
 
-	// Stop propagation so the root's handlers don't bump `activity` and re-show the window.
 	function dismiss(e: Event) {
-		e.stopPropagation();
-		getCurrentWindow().hide();
+		stopActivity(e);
+		dismissPopup();
 	}
 
 	function onkeydown(e: KeyboardEvent) {
@@ -98,96 +133,102 @@
 <div
 	role="presentation"
 	data-tauri-drag-region
-	class="relative flex h-full w-full flex-col justify-center gap-2 px-4"
+	class="relative flex h-full w-full flex-col justify-center gap-2 px-3"
 	onpointermove={() => activity++}
 	onpointerdown={() => activity++}
 	onkeydown={() => activity++}
 	onfocusin={() => activity++}
 >
-	<Button
-		variant="ghost"
-		size="icon"
-		class="absolute top-1 right-1 size-6"
-		aria-label="Dismiss"
-		onpointerdown={(e) => e.stopPropagation()}
-		onpointermove={(e) => e.stopPropagation()}
-		onfocusin={(e) => e.stopPropagation()}
-		onclick={dismiss}
-	>
-		<XIcon class="size-4" />
-	</Button>
 	<div
 		data-tauri-drag-region
-		class="flex flex-col gap-2 transition-opacity duration-150 {dimmed ? 'opacity-0' : ''}"
+		class="flex h-6 items-center gap-2 transition-opacity duration-150 {dimmed ? 'opacity-0' : ''}"
 	>
-		<div data-tauri-drag-region class="flex h-6 items-center gap-2 pr-6">
-			<TrackingDot {tracking} />
-			{#if $timer}
-				{#key taskId}
-					<button
-						type="button"
-						aria-label="Open task"
-						disabled={!task}
-						class="min-w-0 truncate text-left text-sm font-medium"
-						in:receive={{ key: 'title' }}
-						onclick={() => task && openTaskInMain(task.id)}
-					>
-						{task?.title ?? 'Deleted task'}
-					</button>
-				{/key}
-			{:else}
-				<span data-tauri-drag-region class="truncate text-sm text-muted-foreground"
-					>Not tracking</span
+		<TrackingDot tracking={view.tracking} />
+		{#if $timer}
+			{#key taskId}
+				<button
+					type="button"
+					aria-label="Open task"
+					disabled={!task}
+					class="max-w-32 min-w-0 truncate text-left text-sm font-medium"
+					in:receive={{ key: 'title' }}
+					onclick={() => task && openTaskInMain(task.id)}
 				>
-			{/if}
-		</div>
-		<div data-tauri-drag-region class="flex h-6 items-center gap-1 {$timer ? '' : 'invisible'}">
-			<TimerPauseButton class="size-6 shrink-0" iconClass="size-4" />
-			<div class="min-w-0 flex-1">
-				<TimerBar size="sm" {view} />
-			</div>
+					{task?.title ?? 'Deleted task'}
+				</button>
+			{/key}
+			<div data-tauri-drag-region class="min-w-8 flex-1"><TimerBar size="sm" {view} /></div>
 			<TimerTime
 				data-tauri-drag-region
 				class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
 			/>
-			{#if !onBreak}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="h-6 px-1.5 text-xs"
-					aria-label="Subtract 15 minutes"
-					disabled={!task || task.duration <= 0.25}
-					onclick={() => changeDuration(-0.25)}
-				>
-					−15
-				</Button>
-				<Button
-					variant="ghost"
-					size="sm"
-					class="h-6 px-1.5 text-xs"
-					aria-label="Add 15 minutes"
-					onclick={() => changeDuration(0.25)}
-				>
-					+15
-				</Button>
-			{/if}
-		</div>
-	</div>
-	<div class="relative">
-		<input
-			bind:value={text}
-			{onkeydown}
-			placeholder="Start new task"
-			aria-label="Start new task"
-			class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-		/>
-		{#if pending}
-			<span
-				class="pointer-events-none absolute inset-y-0 left-0 flex items-center px-2 text-sm font-medium"
-				out:send={{ key: 'title' }}
+		{:else}
+			<span data-tauri-drag-region class="min-w-0 flex-1 truncate text-sm text-muted-foreground"
+				>Not tracking</span
 			>
-				{pending}
-			</span>
 		{/if}
+		<!-- Twice the gap before the close button. -->
+		<Button
+			variant="ghost"
+			size="icon"
+			class="ml-2 size-6 shrink-0"
+			aria-label="Dismiss"
+			onpointerdown={stopActivity}
+			onpointermove={stopActivity}
+			onfocusin={stopActivity}
+			onclick={dismiss}
+		>
+			<XIcon class="size-4" />
+		</Button>
 	</div>
+	{#if tagging}
+		<div class="flex min-w-0 flex-wrap items-center gap-1">
+			{#each options as tag (tag.id)}
+				<button
+					type="button"
+					aria-pressed={taggedIds.includes(tag.id)}
+					class="h-6 rounded-full border px-2 text-xs whitespace-nowrap {taggedIds.includes(tag.id)
+						? `border-transparent ${tagColorClass(tag.color)}`
+						: 'border-input bg-muted text-muted-foreground hover:text-foreground'}"
+					onclick={() => toggleTag(tag.id)}
+				>
+					{tag.name}
+				</button>
+			{/each}
+		</div>
+	{:else}
+		<div class="flex min-w-0 items-center gap-1">
+			{#if canAdjustDuration(view) && task}
+				{#each [-1, 1] as const as direction}
+					<DurationStep
+						{direction}
+						value={task.duration}
+						min={DURATION_STEP}
+						onchange={(duration) => updateTask({ ...task, duration })}
+						size="sm"
+						class="h-8 shrink-0 px-2 text-xs"
+						suffix="m"
+						minus="-"
+					/>
+				{/each}
+			{/if}
+			<div class="relative min-w-0 flex-1">
+				<input
+					bind:value={text}
+					{onkeydown}
+					placeholder="Start new task"
+					aria-label="Start new task"
+					class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none placeholder:text-hint focus-visible:ring-2 focus-visible:ring-ring"
+				/>
+				{#if pending}
+					<span
+						class="pointer-events-none absolute inset-y-0 left-0 flex items-center px-2 text-sm font-medium"
+						out:send={{ key: 'title' }}
+					>
+						{pending}
+					</span>
+				{/if}
+			</div>
+		</div>
+	{/if}
 </div>
