@@ -55,7 +55,7 @@
 		</button>
 		<button
 			type="button"
-			class="{button} hover:bg-destructive hover:text-white"
+			class="{button} hover:bg-destructive hover:text-swatch-on-nord11"
 			aria-label="Close"
 			onclick={() => win.close()}
 		>

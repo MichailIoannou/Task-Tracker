@@ -462,3 +462,26 @@ export function swapTarget(blocks: PlacedBlock[], x: number, except: number): nu
 	const i = blocks.findIndex((b, k) => k !== except && x >= b.left && x < b.left + b.width);
 	return i >= 0 && !blocks[i].running && !blocks[i].continued ? i : null;
 }
+
+/** Classes of a block's tracked part: its colour, the corners (flat where the planned part or the running end joins), the padding and the state rings. */
+export function blockClass(
+	b: Pick<PlacedBlock, 'colorClass' | 'running' | 'planWidth' | 'width'>,
+	titleMinPx: number,
+	isTarget: boolean,
+	isMoving: boolean
+): string {
+	return [
+		b.colorClass,
+		'flex h-full items-center overflow-hidden',
+		b.running || b.planWidth > 0
+			? 'rounded-l-sm rounded-r-none border-l border-background'
+			: 'rounded-sm border-x border-background',
+		b.width >= titleMinPx ? 'px-1.5' : '',
+		'text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+		b.running ? 'brightness-110' : '',
+		isTarget ? 'ring-2 ring-ring ring-inset' : '',
+		isMoving ? 'opacity-70 shadow-md' : ''
+	]
+		.filter(Boolean)
+		.join(' ');
+}

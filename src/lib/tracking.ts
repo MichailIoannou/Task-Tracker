@@ -1,7 +1,8 @@
-import { BREAK_TAG } from '$lib/constants';
+import { updateTask } from '$lib/api';
+import { isBreakTagName } from '$lib/constants';
 import { clock } from '$lib/dates';
 import type { DayTracker, Tag, Task, Timer } from '$lib/types';
-import { overrunHours } from '$lib/utils';
+import { overrunHours, QUARTER_SECS } from '$lib/utils';
 
 /** The step of the quick duration buttons (also the shortest duration), in hours. */
 export const DURATION_STEP = 0.25;
@@ -9,6 +10,11 @@ export const DURATION_STEP = 0.25;
 /** The duration steppers show for a running task, including one past its planned time (overtime); not on a break or without a timer. */
 export function canAdjustDuration(view: TimerView): boolean {
 	return view.tracking || view.overTime;
+}
+
+/** Saves a new duration (hours) for the running task; the running timer follows the task's duration. */
+export function setRunningDuration(task: Task, duration: number): void {
+	updateTask({ ...task, duration });
 }
 
 export type TimerAction = 'start' | 'pause' | 'resume';
@@ -33,7 +39,7 @@ export function timerAction(
 /** Which button the current timer's control shows (pause it, or resume from a break); null when there is nothing to resume. */
 export function currentTimerAction(timer: Timer | null): TimerAction | null {
 	if (!timer) return null;
-	if (!timerView(timer).onBreak) return 'pause';
+	if (!timer.isBreak) return 'pause';
 	return canResume(timer) ? 'resume' : null;
 }
 
@@ -60,7 +66,7 @@ export function timerView(timer: Timer | null): TimerView {
 	const value = !timer
 		? 0
 		: onBreak
-			? (timer.elapsedSecs % 900) / 900
+			? (timer.elapsedSecs % QUARTER_SECS) / QUARTER_SECS
 			: timer.elapsedSecs / (timer.plannedSecs || 1);
 	return { onBreak, tracking, value, overTime: !!timer && !onBreak && !tracking };
 }
@@ -107,7 +113,7 @@ export function recentTags(tasks: Task[], tags: Tag[], limit = 4): Tag[] {
 	for (const task of [...tasks].sort((a, b) => stamp(b) - stamp(a))) {
 		for (const id of task.tagIds) {
 			const tag = tags.find((t) => t.id === id);
-			if (tag && tag.name !== BREAK_TAG && !out.includes(tag)) out.push(tag);
+			if (tag && !isBreakTagName(tag.name) && !out.includes(tag)) out.push(tag);
 			if (out.length >= limit) return out;
 		}
 	}

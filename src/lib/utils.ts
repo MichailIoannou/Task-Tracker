@@ -37,9 +37,12 @@ export function formatMinSec(secs: number): string {
 	return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 }
 
+/** Seconds in a quarter hour: the grain of durations and of a break's bar. */
+export const QUARTER_SECS = 900;
+
 /** Hours for the overrun rounded to the nearest quarter hour, at least one quarter. */
 export function overrunHours(overrunSecs: number): number {
-	return Math.max(1, Math.round(overrunSecs / 900)) * 0.25;
+	return Math.max(1, Math.round(overrunSecs / QUARTER_SECS)) * 0.25;
 }
 
 /** Parses "1:30", "1.5", "1,5" or "90m" into decimal hours; null when unparseable or negative. */

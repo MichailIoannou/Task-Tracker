@@ -1,4 +1,5 @@
 import type { Tag, Task, Timer } from '$lib/types';
+import { QUARTER_SECS } from '$lib/utils';
 
 /** Seconds a task counts for: its tracked time, the timer's live count while it is being timed (see
  * `spentSecs`). The plan (duration) is never counted: a task never tracked counts 0. */
@@ -13,7 +14,7 @@ export function spentSecs(task: Task, timer: Timer | null): number {
 
 /** Hours rounded to the nearest 15 minutes. */
 export function roundQuarterHours(secs: number): number {
-	return Math.round(secs / 900) / 4;
+	return Math.round(secs / QUARTER_SECS) / 4;
 }
 
 /** The tasks that count: those without a tag whose Track is off (like Break). */

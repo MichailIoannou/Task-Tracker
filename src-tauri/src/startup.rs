@@ -326,9 +326,7 @@ mod tests {
         }
     }
 
-    fn span(from: DateTime<Local>, to: DateTime<Local>) -> crate::store::Stretch {
-        crate::store::Stretch::tracked(from.to_rfc3339(), to.to_rfc3339())
-    }
+    use crate::test_util::span;
 
     #[test]
     fn ending_an_interruption_ends_the_stretch_at_the_time_of_the_crash() {

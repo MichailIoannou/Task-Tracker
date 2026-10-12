@@ -19,13 +19,3 @@ What Mike wants and is **not yet a task**, one entry per thing: a bug he reporte
 ---
 
 ## Goals
-
-### [2026-10-12 03:07] G-1012-0307 UI design consistency sweep
-Kind: observation
-Status: open
-> Only if out of tasks, make an overview search of the entire ui design, try to find inconsistencies to fix (colors, placements, animations). Use playwright to confirm things are correct
-
-### [2026-10-12 03:07] G-1012-0307a Complexity review of largest components
-Kind: observation
-Status: blocked - Mike said "only if out of tasks"; low-priority tasks count as tasks (Mike, 2026-10-12): the run that files the last task sets this back to open.
-> Only if out of tasks and the ui design evaluation is completed, make an overview of the largest and most complex components, evaluate if the complexity can be simplified without causing issues or better if issues can be fixed by a rework (make sure functionality is not lost)

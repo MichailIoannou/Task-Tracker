@@ -258,14 +258,16 @@ impl Task {
             if let Some(last_end) = parse_time(&last.end) {
                 if touches(last_end, start.fixed_offset()) {
                     if at.fixed_offset() > last_end {
-                        last.end = at.to_rfc3339();
+                        last.end = fmt_time(at.fixed_offset());
                     }
                     return;
                 }
             }
         }
-        self.stretches
-            .push(Stretch::tracked(start.to_rfc3339(), at.to_rfc3339()));
+        self.stretches.push(Stretch::tracked(
+            fmt_time(start.fixed_offset()),
+            fmt_time(at.fixed_offset()),
+        ));
     }
 
     /// Saves a stretch `[start, end]` among the others, oldest first; nothing else is
@@ -328,14 +330,7 @@ impl Task {
         let before = self.stretch_secs();
         self.stretches = out
             .into_iter()
-            .map(|(a, b, p)| {
-                let mut s = Stretch::tracked(
-                    a.with_timezone(&Local).to_rfc3339(),
-                    b.with_timezone(&Local).to_rfc3339(),
-                );
-                s.set_plan(p);
-                s
-            })
+            .map(|(a, b, p)| Stretch::spanning(a, b, p))
             .collect();
         Some(self.stretch_secs() - before)
     }

@@ -26,11 +26,12 @@
 		e.preventDefault();
 		confirmOpen = true;
 	}}
-	class="group relative flex flex-col gap-1.5 rounded-lg border {running
+	class="group relative isolate flex flex-col gap-1.5 rounded-lg border {running
 		? 'border-primary'
 		: 'border-border'} bg-card p-3 text-card-foreground transition-colors hover:bg-muted has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50"
 >
-	<!-- Stretched link: the ::after covers the whole card, so the timer button can live outside the anchor. -->
+	<!-- Stretched link: the ::after covers the whole card, so the timer button can live outside the anchor.
+	     The card is its own stacking context (`isolate`), so the button's z-index stays inside it and the drag ball covers the whole card. -->
 	<div class="flex items-center gap-1">
 		<TimerButton {task} size="icon-sm" tinted class="relative z-10 -my-1.5 -ml-1.5" />
 		<a
@@ -39,9 +40,7 @@
 			>{task.title}</a
 		>
 	</div>
-	<div class="flex items-center gap-1 text-xs text-muted-foreground">
-		<span><SpentTime {task} /></span>
-	</div>
+	<div class="text-xs text-muted-foreground"><SpentTime {task} /></div>
 	{#if taskTags.length > 0}
 		<div class="flex flex-wrap gap-1">
 			{#each taskTags as tag (tag.id)}

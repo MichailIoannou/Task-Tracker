@@ -323,7 +323,13 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 			say(refusal ?? 'That time cannot take the task');
 			return;
 		}
-		void attempt(() => placeTaskAt(taskId, at)).catch(say);
+		void commit(() => placeTaskAt(taskId, at));
+	}
+
+	/** Sends a backend call, reporting a failure; with a drag `d`, its preview is released once the call settles. */
+	function commit(call: () => Promise<void>, d?: Drag) {
+		const sent = attempt(call).catch(say);
+		return d ? sent.finally(() => release(d)) : sent;
 	}
 
 	function startResize(e: PointerEvent, b: PlacedBlock, edge: Edge, mode: ResizeMode = 'edge') {
@@ -372,18 +378,20 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		}
 		d.done = true;
 		const b = blocks()[realIndex(d.taskId, d.start)];
-		send(d.mode, b, d.edge, at).finally(() => release(d));
+		void send(d.mode, b, d.edge, at, d);
 	}
 
 	/** Sends a resize to the backend by its mode: a tracked edge, the planned end, or (`range`) the tracked range `start..to` of a fully planned block. */
-	function send(mode: ResizeMode, b: TimelineBlock, edge: Edge, to: number) {
-		return attempt(() =>
-			mode === 'range'
-				? setStretchRange(b, b.start, to)
-				: mode === 'plan'
-					? resizePlannedEnd(b, to)
-					: resizeStretch(b, edge, to, !focus())
-		).catch(say);
+	function send(mode: ResizeMode, b: TimelineBlock, edge: Edge, to: number, d?: Drag) {
+		return commit(
+			() =>
+				mode === 'range'
+					? setStretchRange(b, b.start, to)
+					: mode === 'plan'
+						? resizePlannedEnd(b, to)
+						: resizeStretch(b, edge, to, !focus()),
+			d
+		);
 	}
 
 	function keyResize(e: KeyboardEvent, b: PlacedBlock, edge: Edge, mode: ResizeMode = 'edge') {
@@ -485,7 +493,6 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 			return;
 		}
 		// The preview stays until the backend's call settles (as a resize's does).
-		const settle = () => release(d);
 		if (!d.target) {
 			const moved = movePreview(blocks(), realIndex(d.taskId, d.start), d.want, now());
 			if (!moved || moved.start === d.start) {
@@ -493,16 +500,12 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 				return;
 			}
 			d.done = true;
-			attempt(() => moveStretch({ taskId: d.taskId, start: d.start }, moved.start))
-				.catch(say)
-				.finally(settle);
+			void commit(() => moveStretch({ taskId: d.taskId, start: d.start }, moved.start), d);
 			return;
 		}
 		d.done = true;
 		const target = d.target;
-		attempt(() => swapStretches({ taskId: d.taskId, start: d.start }, target))
-			.catch(say)
-			.finally(settle);
+		void commit(() => swapStretches({ taskId: d.taskId, start: d.start }, target), d);
 	}
 
 	/** Cancels the drag until release; once it is sent to the backend there is nothing left to cancel. */

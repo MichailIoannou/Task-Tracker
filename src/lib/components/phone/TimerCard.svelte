@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { taskHref } from '$lib/taskPanel';
 	import { ChevronLeft, ChevronRight, Circle, Plus, Square } from '@lucide/svelte';
-	import { startDay, stopDay, updateTask } from '$lib/api';
+	import { startDay, stopDay } from '$lib/api';
 	import { submitNewTask } from '$lib/newTask';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -15,7 +15,13 @@
 	import { tasks } from '$lib/stores/tasks';
 	import { today } from '$lib/stores/today';
 	import { runningTaskId, timer } from '$lib/stores/timer';
-	import { canAdjustDuration, DURATION_STEP, dayRunning, timerView } from '$lib/tracking';
+	import {
+		canAdjustDuration,
+		DURATION_STEP,
+		dayRunning,
+		setRunningDuration,
+		timerView
+	} from '$lib/tracking';
 
 	/** `date`: the day shown; any day but today hides every tracking control. `onshift` steps it. */
 	let { date, onshift }: { date: string; onshift: (days: number) => void } = $props();
@@ -118,7 +124,7 @@
 							{direction}
 							value={current.duration}
 							min={DURATION_STEP}
-							onchange={(duration) => updateTask({ ...current, duration })}
+							onchange={(duration) => setRunningDuration(current, duration)}
 							class="h-11 min-w-12"
 						/>
 					{/each}

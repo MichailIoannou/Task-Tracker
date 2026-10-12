@@ -29,6 +29,7 @@
 	import { tags } from '$lib/stores/tasks';
 	import { timer } from '$lib/stores/timer';
 	import {
+		blockClass,
 		blockGradient,
 		blockLabel,
 		mergeOthers,
@@ -381,17 +382,12 @@
 														}}
 														ondragstart={(e: DragEvent) => e.preventDefault()}
 														style:background-image={gradient}
-														class="{block.colorClass} flex h-full items-center overflow-hidden {block.running ||
-														block.planWidth > 0
-															? 'rounded-l-sm rounded-r-none border-l border-background'
-															: 'rounded-sm border-x border-background'} {block.width >=
-														TITLE_MIN_PX
-															? 'px-1.5'
-															: ''} text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset {block.running
-															? 'brightness-110'
-															: ''} {drag.isTarget(block)
-															? 'ring-2 ring-ring ring-inset'
-															: ''} {drag.isMoving(block) ? 'opacity-70 shadow-md' : ''}"
+														class={blockClass(
+															block,
+															TITLE_MIN_PX,
+															drag.isTarget(block),
+															drag.isMoving(block)
+														)}
 													>
 														{#if block.width >= TITLE_MIN_PX}
 															<span class="min-w-0 truncate">{block.title}</span>

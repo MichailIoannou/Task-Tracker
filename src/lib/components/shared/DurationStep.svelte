@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { DURATION_STEP } from '$lib/tracking';
+	import { QUARTER_SECS } from '$lib/utils';
+
+	const QUARTER_MINUTES = QUARTER_SECS / 60;
 
 	let {
 		value,
@@ -31,9 +34,11 @@
 	variant="outline"
 	{size}
 	class={className}
-	aria-label={direction < 0 ? 'Subtract 15 minutes' : 'Add 15 minutes'}
+	aria-label={direction < 0
+		? `Subtract ${QUARTER_MINUTES} minutes`
+		: `Add ${QUARTER_MINUTES} minutes`}
 	disabled={direction < 0 && value <= min}
 	onclick={() => onchange(Math.max(min, value + direction * DURATION_STEP))}
 >
-	{direction < 0 ? minus : '+'}15{suffix}
+	{direction < 0 ? minus : '+'}{QUARTER_MINUTES}{suffix}
 </Button>

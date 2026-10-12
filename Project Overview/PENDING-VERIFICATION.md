@@ -81,3 +81,7 @@ Fixes and features that Claude could **not check** and is not sure really work â
 - **Timer bar width beside title** (2026-10-12 07:39)
   Changed: CurrentTimer title input size=1
   Try: Run a task, resize window, try a long title: bar should fill free space
+
+- **Title bar close hover color** (2026-10-12 12:00)
+  Changed: hover text now swatch-on-nord11 instead of white
+  Try: Hover the close button in Nord, Catppuccin, Islands, light and dark

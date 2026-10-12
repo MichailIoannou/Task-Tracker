@@ -16,6 +16,7 @@
 	import {
 		canAdjustDuration,
 		DURATION_STEP,
+		setRunningDuration,
 		popupIdleHides,
 		popupShouldShow,
 		recentTags,
@@ -204,7 +205,7 @@
 						{direction}
 						value={task.duration}
 						min={DURATION_STEP}
-						onchange={(duration) => updateTask({ ...task, duration })}
+						onchange={(duration) => setRunningDuration(task, duration)}
 						size="sm"
 						class="h-8 shrink-0 px-2 text-xs"
 						suffix="m"

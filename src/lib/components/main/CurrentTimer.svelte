@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { updateTask } from '$lib/api';
 	import DurationStepper from '$lib/components/shared/DurationStepper.svelte';
 	import TimerBar from '$lib/components/shared/TimerBar.svelte';
 	import TimerTime from '$lib/components/shared/TimerTime.svelte';
@@ -9,7 +8,7 @@
 	import { day } from '$lib/stores/day';
 	import { tasks } from '$lib/stores/tasks';
 	import { runningTaskId, timer } from '$lib/stores/timer';
-	import { DURATION_STEP, timerView } from '$lib/tracking';
+	import { canAdjustDuration, DURATION_STEP, setRunningDuration, timerView } from '$lib/tracking';
 
 	const current = $derived($tasks.find((t) => t.id === $runningTaskId));
 	const view = $derived(timerView($timer));
@@ -43,13 +42,13 @@
 		<div class="min-w-8 flex-1"><TimerBar {view} /></div>
 		<TimerTime class="text-sm whitespace-nowrap text-muted-foreground tabular-nums" />
 		<!-- The running timer follows the task's duration, so updating the task is enough. -->
-		{#if !view.onBreak}
+		{#if canAdjustDuration(view)}
 			<DurationStepper
 				size="sm"
 				min={DURATION_STEP}
 				buttons={false}
 				value={current.duration}
-				onchange={(duration) => updateTask({ ...current, duration })}
+				onchange={(duration) => setRunningDuration(current, duration)}
 			/>
 		{/if}
 	{/if}
