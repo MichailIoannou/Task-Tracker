@@ -5,7 +5,6 @@ import {
 	nextStop,
 	resizePlannedEnd,
 	MINUTE,
-	QUARTER,
 	resizeStretches,
 	setTrackedRange,
 	occ,
@@ -80,24 +79,21 @@ export function movePreview(
 }
 
 /**
- * Where an edge goes on ← / → (`dir` -1 / 1): the previous / next stop; with Shift, 15 minutes
- * on, then the nearest stop. Null when it would not move.
+ * Where an edge goes on ← / → (`dir` -1 / 1): the previous / next stop (a whole minute or a
+ * neighbour's edge). Null when it would not move.
  */
 export function keyStop(
 	blocks: TimelineBlock[],
 	i: number,
 	edge: Edge,
 	dir: 1 | -1,
-	shift: boolean,
 	now: number,
 	steal = true
 ): number | null {
 	const b = blocks[i];
 	if (!b) return null;
 	const at = edge === 'start' ? b.start : b.end;
-	const to = shift
-		? (resizePreview(blocks, i, edge, at + dir * QUARTER, now, steal)?.to ?? null)
-		: nextStop(blocks, b, edge, dir, now, steal);
+	const to = nextStop(blocks, b, edge, dir, now, steal);
 	return to === null || to === at ? null : to;
 }
 

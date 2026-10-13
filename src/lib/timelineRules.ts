@@ -6,9 +6,9 @@
 // injects this file's compiled text into the page — so it must stay free of imports.
 
 export const MINUTE = 60_000;
-/** The clock grid an edge snaps to. */
-export const STEP = 5 * MINUTE;
-/** The quarter hour: the strip's origin floors to it, and a keyboard nudge moves an edge by it. */
+/** The clock grid an edge snaps to: the whole minute. */
+export const STEP = MINUTE;
+/** The quarter hour: the strip's origin floors to it. */
 export const QUARTER = 15 * MINUTE;
 /** Every block keeps at least this long: `MIN_MS` in timeline.rs (the shared `constants` in cases.json check it). */
 export const MIN_BLOCK = MINUTE;
@@ -75,11 +75,11 @@ const change = (b: RuleBlock, start: number, end: number): StretchChange => ({
 /** A consumed block: its stretch goes. */
 const removal = (b: RuleBlock): StretchChange => ({ ...change(b, b.start, b.end), removed: true });
 
-/** A stop with its tie rank: 0 touches a neighbour, 1 is a whole 5 minutes, 2 is a limit. */
+/** A stop with its tie rank: 0 touches a neighbour, 1 is a whole minute, 2 is a limit. */
 type Stop = [at: number, rank: number];
 
 /**
- * Where something dragged to `to` lands among the allowed `lo..hi`: the nearest of the whole 5
+ * Where something dragged to `to` lands among the allowed `lo..hi`: the nearest of the whole
  * minutes of the clock and the `special` stops (none strictly inside a zone); on a tie the lower
  * rank, then the later one.
  */
@@ -279,9 +279,9 @@ function find(blocks: RuleBlock[], r: BlockRef): number {
 
 /**
  * Moves one `edge` of `target` (one of `blocks`, the blocks of its day sorted by start) toward
- * `to`, to the nearest stop: the whole 5 minutes of the clock, the near and far edge of every block
+ * `to`, to the nearest stop: the whole minutes of the clock, the near and far edge of every block
  * it passes, the block's own minute, and now (or the end of its day, the next midnight, if that is
- * earlier) for an end. A tie prefers a block's edge, then the 5-minute stop. Nothing in the
+ * earlier) for an end. A tie prefers a block's edge, then the whole minute. Nothing in the
  * future. A growing edge takes the time of the blocks it grows into: a block it passes completely
  * is consumed (a change with `removed: true`), the one it stops inside is shortened and keeps at
  * least a minute (the edge then lands on the nearer of "a minute before its far edge" and "it is
@@ -364,7 +364,7 @@ export function carveBefore(blocks: RuleBlock[], lo: number): StretchChange[] {
  * Moves `target` in time toward the start `to`, keeping its length, inside the free space between
  * its neighbours (not before midnight). Its planned part moves with it: the whole planned range must
  * fit before the next block (or the end of its day), the tracked part must stay before now. It lands
- * on the nearest of: a whole 5 minutes for its start, its start touching the previous block's end,
+ * on the nearest of: a whole minute for its start, its start touching the previous block's end,
  * the latest start allowed; touching wins a tie. Never steals or jumps; refused for the running
  * block. Mirrors `move_block` in timeline.rs.
  */
@@ -509,7 +509,7 @@ export function placeTask(
 /**
  * Moves the planned end of `target` (the right edge of a planned part: only planned time changes, never
  * tracked time) toward `to`: mirrors `resize_planned` in timeline.rs (cases in `cases.json`). It snaps to
- * the whole 5 minutes and the next block's start, may lie in the future, stays inside the block's day
+ * the whole minute and the next block's start, may lie in the future, stays inside the block's day
  * and never reaches the next block; at or before the tracked end it clears the plan (`planEnd: null`);
  * a fully planned block keeps a minute. Refused for the running block.
  */

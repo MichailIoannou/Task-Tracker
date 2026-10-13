@@ -55,7 +55,7 @@ describe('resizePreview', () => {
 			at(12)
 		);
 
-	it('snaps to the 5 minutes and moves only the dragged edge into free time', () => {
+	it('snaps to the minute and moves only the dragged edge into free time', () => {
 		const blocks = buildBlocks(
 			[task('a', { trackedSecs: 1800, stretches: [str(at(9), at(9, 30))] })],
 			tags,
@@ -67,7 +67,7 @@ describe('resizePreview', () => {
 			pushed: null,
 			removed: []
 		});
-		expect(resizePreview(blocks, 0, 'start', at(8, 52, 40), at(12))?.to).toBe(at(8, 55));
+		expect(resizePreview(blocks, 0, 'start', at(8, 52, 40), at(12))?.to).toBe(at(8, 53));
 	});
 
 	it('pushes the neighbour when growing into it, consuming it when passed', () => {
@@ -143,7 +143,7 @@ describe('resizePreview', () => {
 });
 
 describe('keyStop', () => {
-	it('steps an edge to the next stop, Shift jumping 15 minutes', () => {
+	it('steps an edge a minute, or to a nearer neighbour edge', () => {
 		const blocks = buildBlocks(
 			[
 				task('a', { trackedSecs: 660, stretches: [str(at(8, 13), at(8, 24))] }),
@@ -153,11 +153,24 @@ describe('keyStop', () => {
 			null,
 			at(12)
 		);
-		const end = (dir: 1 | -1, shift = false) => keyStop(blocks, 0, 'end', dir, shift, at(12));
+		const end = (dir: 1 | -1) => keyStop(blocks, 0, 'end', dir, at(12));
 		expect(end(1)).toBe(at(8, 25));
-		expect(end(-1)).toBe(at(8, 20));
-		expect(end(1, true)).toBe(at(8, 40));
-		expect(keyStop(blocks, 1, 'start', -1, false, at(12))).toBe(at(8, 50));
+		expect(end(-1)).toBe(at(8, 23));
+		expect(keyStop(blocks, 1, 'start', -1, at(12))).toBe(at(8, 51));
+		// An edge between two minutes goes to the whole minute first, and a neighbour's edge is a stop.
+		const off = buildBlocks(
+			[
+				task('a', { trackedSecs: 630, stretches: [str(at(8, 13), at(8, 23, 30))] }),
+				task('b', { trackedSecs: 2190, stretches: [str(at(8, 24, 30), at(9))] })
+			],
+			tags,
+			null,
+			at(12)
+		);
+		expect(keyStop(off, 0, 'end', 1, at(12))).toBe(at(8, 24));
+		expect(keyStop(off, 0, 'end', -1, at(12))).toBe(at(8, 23));
+		expect(keyStop(off, 1, 'start', -1, at(12))).toBe(at(8, 24));
+		expect(keyStop(off, 1, 'start', 1, at(12))).toBe(at(8, 25));
 	});
 });
 
@@ -172,7 +185,11 @@ describe('movePreview', () => {
 			null,
 			at(12)
 		);
-		expect(movePreview(blocks, 0, at(9, 13), at(12))).toEqual({ start: at(9, 15), end: at(9, 35) });
+		expect(movePreview(blocks, 0, at(9, 13, 20), at(12))).toEqual({
+			start: at(9, 13),
+			end: at(9, 33)
+		});
+		expect(movePreview(blocks, 0, at(9, 40), at(12))).toEqual({ start: at(9, 15), end: at(9, 35) });
 		expect(movePreview(blocks, 1, at(10), at(12))).toEqual({ start: at(10), end: at(10, 25) });
 		const r = buildBlocks([task('r')], tags, timer('r', 900), at(10));
 		expect(movePreview(r, 0, at(9), at(10))).toBeNull();

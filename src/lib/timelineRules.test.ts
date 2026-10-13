@@ -89,18 +89,21 @@ describe('nextStop', () => {
 
 	it('steps to the next stop, through the neighbour, ending a minute short of its end', () => {
 		expect(nextStop(blocks, blocks[0], 'end', 1, at(12))).toBe(at(8, 25));
-		// 8:50, then the neighbour's start, then 5-minute stops beyond it.
+		// Whole minutes: up to the neighbour's start and on through it.
 		let t = at(8, 50);
 		const walk = [];
 		for (let k = 0; k < 3; k++) {
 			t = next(t) ?? -1;
 			walk.push(t);
 		}
-		expect(walk).toEqual([at(8, 52), at(8, 55), at(9)]);
-		expect(next(at(9, 25))).toBe(at(9, 29));
+		expect(walk).toEqual([at(8, 51), at(8, 52), at(8, 53)]);
+		// An edge between two minutes goes to the whole minute.
+		expect(next(at(8, 50, 20))).toBe(at(8, 51));
+		expect(next(at(8, 50, 20), -1)).toBe(at(8, 50));
+		expect(next(at(9, 28))).toBe(at(9, 29));
 		// The last minute of the neighbour holds no stop, but its far edge does: the edge may pass it.
 		expect(next(at(9, 29))).toBe(at(9, 30));
-		expect(next(at(9, 30))).toBe(at(9, 35));
+		expect(next(at(9, 30))).toBe(at(9, 31));
 	});
 
 	it('the inner floor is the last stop on that side', () => {

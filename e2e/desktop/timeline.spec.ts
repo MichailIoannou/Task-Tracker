@@ -53,10 +53,10 @@ test('dragging a right handle left shortens the block and the task', async ({ pa
 	await page.mouse.up();
 	await expect(strip.getByRole('link', { name: 'Design notes · 08:15–08:55 · 40m' })).toBeVisible();
 	expect((await fakeTask(page, 'task-notes')).trackedSecs).toBe(4500 - 300);
-	// The keyboard goes to the previous / next stop (5 minutes here).
+	// The keyboard goes to the previous / next stop (a minute here).
 	await strip.getByRole('separator', { name: 'End of Design notes, 08:55' }).focus();
 	await page.keyboard.press('ArrowLeft');
-	await expect(strip.getByRole('link', { name: /^Design notes · 08:15–08:50/ })).toBeVisible();
+	await expect(strip.getByRole('link', { name: /^Design notes · 08:15–08:54/ })).toBeVisible();
 });
 
 test("a resized block's task keeps its plan, raised to its tracked time when that grows past it", async ({
@@ -71,14 +71,22 @@ test("a resized block's task keeps its plan, raised to its tracked time when tha
 		.getByRole('link', { name: 'Buy groceries', exact: true })
 		.locator('../..');
 	await expect(card).toContainText('0:30 / 0:30');
-	await strip.getByRole('separator', { name: 'End of Buy groceries, 11:00' }).focus();
-	await page.keyboard.press('ArrowRight');
-	await expect(strip.getByRole('link', { name: /^Buy groceries · 10:30–11:05/ })).toBeVisible();
-	await page.keyboard.press('ArrowRight');
+	// A minute a press: each one is awaited, the handle being named by its time.
+	const step = async (key: 'ArrowLeft' | 'ArrowRight', from: number, to: number) => {
+		const dir = to > from ? 1 : -1;
+		for (let m = from; m !== to; m += dir) {
+			const at = `11:${String(m).padStart(2, '0')}`;
+			await strip.getByRole('separator', { name: `End of Buy groceries, ${at}` }).focus();
+			await page.keyboard.press(key);
+		}
+	};
+	await step('ArrowRight', 0, 1);
+	await expect(strip.getByRole('link', { name: /^Buy groceries · 10:30–11:01/ })).toBeVisible();
+	await step('ArrowRight', 1, 10);
 	await expect(strip.getByRole('link', { name: /^Buy groceries · 10:30–11:10/ })).toBeVisible();
 	// 40 minutes, past the plan: raised to exactly 0:40 / 0:40, not 0:40 / 0:45.
 	await expect(card).toContainText('0:40 / 0:40');
-	await page.keyboard.press('ArrowLeft');
+	await step('ArrowLeft', 10, 5);
 	await expect(strip.getByRole('link', { name: /^Buy groceries · 10:30–11:05/ })).toBeVisible();
 	// 35 minutes: the plan stays (the rest is planned time off the timeline).
 	await expect(card).toContainText('0:35 / 0:40');
@@ -91,10 +99,10 @@ test("the first block's start can go earlier, and the block follows", async ({ p
 	// Design notes 08:15–09:00 is the first block of the day: nothing stops its start on the left.
 	await strip.getByRole('separator', { name: 'Start of Design notes, 08:15' }).focus();
 	await page.keyboard.press('ArrowLeft');
-	await expect(strip.getByRole('link', { name: /^Design notes · 08:10–09:00/ })).toBeVisible();
+	await expect(strip.getByRole('link', { name: /^Design notes · 08:14–09:00/ })).toBeVisible();
 });
 
-test("dragging the first block's start left past the strip's edge moves the day's start", async ({
+test("a dragged start stays inside the strip, and holding it at the left edge expands the day", async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
@@ -104,57 +112,60 @@ test("dragging the first block's start left past the strip's edge moves the day'
 	const ppm = await pxPerMin(block, 45);
 	await block.hover();
 	const handle = strip.getByRole('separator', { name: 'Start of Design notes, 08:15' });
-	// 60 minutes left is far more than the room there is to the left of the strip: 07:15.
+	// The strip starts at 08:15: 60 minutes left of it there is nothing to drag to yet.
 	await dragHandleBy(page, handle, -60, ppm, { release: false });
-	await expect(page.getByTestId('timeline-drag-label')).toHaveText('07:15');
-	await page.mouse.up();
-	await expect(strip.getByRole('link', { name: /^Design notes · 07:15–09:00/ })).toBeVisible();
-});
-
-test("holding a dragged start at the strip's left edge expands the day", async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	await openApp(page, '/today');
-	const strip = timelineStrip(page);
-	const block = strip.getByRole('link', { name: /^Design notes · 08:15–09:00/ });
-	await block.hover();
-	const box = (await strip
-		.getByRole('separator', { name: 'Start of Design notes, 08:15' })
-		.boundingBox())!;
-	const left = (await strip.boundingBox())!.x;
-	await dragBy(
-		page,
-		strip.getByRole('separator', { name: 'Start of Design notes, 08:15' }),
-		left + 2 - (box.x + box.width / 2),
-		{ steps: 5, release: false }
-	);
 	const label = page.getByTestId('timeline-drag-label');
-	const before = (await label.textContent())!;
-	// After the 0.5 s delay the day grows 9 s every 0.25 s: each second is 4 steps, 36 s.
+	// Every 0.5 s held there the strip shows a quarter hour more, and the edge follows to its start.
 	// Poll for the change instead of sleeping a fixed time, so a slow (loaded) run still passes.
-	let held = before;
+	let held = '08:15';
 	await expect
 		.poll(async () => (held = (await label.textContent())!), { timeout: 15_000 })
-		.not.toBe(before);
-	expect(held < before).toBe(true);
+		.not.toBe('08:15');
+	expect(held).toMatch(/^0[0-8]:(00|15|30|45)$/);
+	await expect.poll(async () => (await label.textContent())! < held, { timeout: 15_000 }).toBe(true);
 	await page.mouse.up();
-	await expect(
-		strip.getByRole('link', { name: new RegExp(`^Design notes · ${held}–09:00`) })
-	).toBeVisible();
+	const start = await strip
+		.getByRole('link', { name: /^Design notes · / })
+		.first()
+		.getAttribute('aria-label');
+	expect(start).toMatch(/^Design notes · 0[0-7]:(00|15|30|45)–09:00/);
 });
 
-test('a dragged edge snaps to the 5 minutes', async ({ page }) => {
+test("holding a dragged planned end at the strip's right edge expands the day past its end", async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await openApp(page, '/today', { fixture: plannedFixture() });
+	const strip = timelineStrip(page);
+	const planned = strip.getByTestId('timeline-planned');
+	// Planned 12:00–13:00, the last thing on the strip: its end is the strip's.
+	const ppm = await pxPerMin(planned, 60);
+	await planned.hover();
+	const handle = strip.getByRole('separator', { name: 'Planned end of Design notes, 13:00' });
+	await dragHandleBy(page, handle, 60, ppm, { release: false });
+	const label = page.getByTestId('timeline-drag-label');
+	let held = '13:00';
+	await expect
+		.poll(async () => (held = (await label.textContent())!), { timeout: 15_000 })
+		.not.toBe('13:00');
+	expect(held).toMatch(/^1[3-9]:(00|15|30|45)$/);
+	await page.mouse.up();
+	await expect(planned).toHaveAccessibleName(/^Design notes · 12:00–1[3-9]:(00|15|30|45)/);
+});
+
+test('a dragged edge snaps to the minute', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	const block = strip.getByRole('link', { name: 'Design notes · 08:15–09:00 · 45m' });
 	const ppm = await pxPerMin(block, 45);
 	await block.hover();
-	// 7 minutes left is 08:53, which snaps to 08:55.
+	// 7.4 minutes left is 08:52:36, which snaps to 08:53.
 	await dragHandleBy(page, strip
-		.getByRole('separator', { name: 'End of Design notes, 09:00' }), -7, ppm, { release: false });
-	await expect(page.getByTestId('timeline-drag-label')).toHaveText('08:55');
+		.getByRole('separator', { name: 'End of Design notes, 09:00' }), -7.4, ppm, { release: false });
+	await expect(page.getByTestId('timeline-drag-label')).toHaveText('08:53');
 	await page.mouse.up();
-	await expect(strip.getByRole('link', { name: 'Design notes · 08:15–08:55 · 40m' })).toBeVisible();
+	await expect(strip.getByRole('link', { name: 'Design notes · 08:15–08:53 · 38m' })).toBeVisible();
 });
 
 test('dragging a block into free time moves it, keeping its length and tracked time', async ({
@@ -397,6 +408,35 @@ test("the running task's time still to go is outlined after now and the strip re
 	await shot(page, 'timeline-running-planned');
 });
 
+test("the running block's start keeps following a slow drag while the timer ticks", async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	const fixture = seedFixture(localDateKey());
+	const tracked = fixture.tasks.find((t) => t.id === 'task-1')!.trackedSecs;
+	await openApp(page, '/today', { fixture });
+	// Running since 11:20, the clock being at 11:30.
+	await emitTick(page, { taskId: 'task-1', plannedSecs: 3600, elapsedSecs: tracked + 600 });
+	const strip = timelineStrip(page);
+	const ppm = await pxPerMin(
+		strip.getByRole('link', { name: 'Design notes · 08:15–09:00 · 45m' }),
+		45
+	);
+	const handle = strip.getByRole('separator', { name: /^Start of .*, 11:20$/ });
+	await handle.hover();
+	const { x, y } = await dragHandleBy(page, handle, -5, ppm, { release: false });
+	const label = page.getByTestId('timeline-drag-label');
+	await expect(label).toHaveText('11:15');
+	// The next ticks arrive a few milliseconds off the second, the button still down: the edge stays.
+	for (const [n, late] of [7, -4, 11].entries()) {
+		await page.clock.fastForward(1000 + late);
+		await emitTick(page, { taskId: 'task-1', plannedSecs: 3600, elapsedSecs: tracked + 601 + n });
+		await expect(label).toHaveText('11:15');
+	}
+	await page.mouse.move(x - 7 * ppm, y, { steps: 3 });
+	await expect(label).toHaveText('11:13');
+	await page.mouse.up();
+	expect(await calls(page, 'resize_stretch')).toHaveLength(1);
+});
+
 test("the running task's time still to go stops at a planned segment after it", async ({
 	page
 }) => {
@@ -450,10 +490,10 @@ test('the right edge of a planned segment moves only the planned end, by drag an
 	await page.mouse.up();
 	await expect(planned).toHaveAccessibleName(/^Design notes · 12:00–12:30/);
 	expect(await calls(page, 'resize_planned_end')).toHaveLength(1);
-	// The keyboard moves it by 5 minutes.
+	// The keyboard moves it by a minute.
 	await strip.getByRole('separator', { name: 'Planned end of Design notes, 12:30' }).focus();
 	await page.keyboard.press('ArrowRight');
-	await expect(planned).toHaveAccessibleName(/^Design notes · 12:00–12:35/);
+	await expect(planned).toHaveAccessibleName(/^Design notes · 12:00–12:31/);
 	// Tracked time is untouched.
 	const notes = (await fakeTask(page, 'task-notes')).trackedSecs;
 	expect(notes).toBe(4500);
@@ -471,7 +511,7 @@ test('the left edge of a block with a planned part moves the tracked start and k
 	const strip = timelineStrip(page);
 	await strip.getByRole('separator', { name: 'Start of Design notes, 11:00' }).focus();
 	await page.keyboard.press('ArrowLeft');
-	await expect(strip.getByRole('link', { name: /^Design notes · 10:55–11:15/ })).toBeVisible();
+	await expect(strip.getByRole('link', { name: /^Design notes · 10:59–11:15/ })).toBeVisible();
 	await expect(strip.getByTestId('timeline-planned')).toHaveAccessibleName(/planned until 12:00/);
 });
 
@@ -505,7 +545,7 @@ test('the end of a fully planned segment started in the past adds tracked time, 
 	const strip = timelineStrip(page);
 	await strip.getByRole('separator', { name: 'End of Design notes, 11:05' }).focus();
 	await page.keyboard.press('ArrowRight');
-	await expect(strip.getByRole('link', { name: /^Design notes · 11:05–11:10/ })).toBeVisible();
+	await expect(strip.getByRole('link', { name: /^Design notes · 11:05–11:06/ })).toBeVisible();
 	expect(await calls(page, 'set_stretch_range')).toHaveLength(1);
 });
 

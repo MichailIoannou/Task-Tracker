@@ -163,16 +163,33 @@ describe('layoutTimeline', () => {
 		expect(l.ticks.at(-1)!.left).toBeGreaterThan(1300);
 	});
 
-	it('starts at the first block, or at its previewed earlier start (not before midnight)', () => {
+	it('starts at the first block, or earlier at the start of its range (not before midnight)', () => {
 		const bl = blocks([at(8, 7), at(8, 37)]);
 		expect(layoutTimeline(bl, 1500, at(9, 0)).origin).toBe(at(8, 0));
-		// a later preview changes nothing
-		expect(layoutTimeline(bl, 1500, at(9, 0), 1, true, at(8, 20)).origin).toBe(at(8, 0));
-		const l = layoutTimeline(bl, 1500, at(9, 0), 1, true, at(7, 12));
+		// a later start changes nothing
+		expect(layoutTimeline(bl, 1500, at(9, 0), 1, true, { start: at(8, 20) }).origin).toBe(at(8, 0));
+		const l = layoutTimeline(bl, 1500, at(9, 0), 1, true, { start: at(7, 12) });
 		expect(l.origin).toBe(at(7, 0));
 		expect(l.blocks[0].left).toBeCloseTo(67 * l.pxPerMin);
-		const early = layoutTimeline(blocks([at(0, 10), at(0, 40)]), 1500, at(9, 0), 1, true, at(-1));
+		const early = layoutTimeline(blocks([at(0, 10), at(0, 40)]), 1500, at(9, 0), 1, true, {
+			start: at(-1)
+		});
 		expect(early.origin).toBe(at(0));
+	});
+
+	it('reaches the end of its range (not past the day), never less than the blocks and now', () => {
+		const bl = blocks([at(8), at(9)]);
+		// 08:00 to 12:00 fills the width; a range ending earlier changes nothing
+		expect(layoutTimeline(bl, 600, at(12), 1, true, { end: at(11) }).pxPerMin).toBe(2.5);
+		const l = layoutTimeline(bl, 600, at(12), 1, true, { end: at(13) });
+		expect(l.pxPerMin).toBe(2);
+		expect(l.contentWidth).toBe(600);
+		// a past day: the strip ends at the last block, or at the range's end, cut at the next midnight
+		const past = layoutTimeline(bl, 600, at(12), 1, false, { end: at(30) });
+		expect(past.pxPerMin).toBe(600 / (16 * 60));
+		// zoomed in, the content grows with the range
+		const zoomed = layoutTimeline(bl, 600, at(12), 2, true, { end: at(13) });
+		expect(zoomed.contentWidth).toBe(1200);
 	});
 
 	it('fills the width exactly from 2.5 hours on, and shrinks after that', () => {
@@ -309,6 +326,22 @@ describe('the open block and the now line', () => {
 		// a new elapsed time is a new reading
 		expect(clock(timer('a', 101), at(10, 0, 1))).toBe(at(10, 0, 1));
 		expect(clock(null, at(11))).toBe(at(11));
+	});
+
+	it('keeps the open block start put when a tick arrives a little early or late', () => {
+		const clock = readingClock();
+		const a = task('a', { trackedSecs: 600 });
+		const start = (elapsed: number, now: number) =>
+			buildBlocks([a], tags, timer('a', elapsed), now, clock(timer('a', elapsed), now))[0].start;
+		const first = start(1500, at(10));
+		expect(first).toBe(at(9, 45));
+		// the next ticks arrive 7 ms late and 4 ms early: the same session, the same start
+		expect(start(1501, at(10, 0, 1) + 7)).toBe(first);
+		expect(start(1502, at(10, 0, 2) - 4)).toBe(first);
+		// the elapsed time was edited (the start dragged 5 minutes earlier): a new anchor
+		expect(start(1803, at(10, 0, 3) + 5)).toBe(at(9, 40) + 5);
+		// resumed after a pause: the reading no longer follows the last one on the clock
+		expect(clock(timer('a', 1804), at(10, 30))).toBe(at(10, 30));
 	});
 });
 

@@ -20,8 +20,8 @@ use serde::Deserialize;
 
 /// Every block keeps at least this long.
 const MIN_MS: i64 = 60_000;
-/// The clock grid an edge snaps to.
-const STEP_MS: i64 = 5 * 60_000;
+/// The clock grid an edge snaps to: the whole minute.
+const STEP_MS: i64 = 60_000;
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -59,8 +59,8 @@ fn from_ms(at: i64, like: Time) -> Time {
 }
 
 /// Where something being dragged to `to` lands, among the allowed range `lo..=hi`: the nearest of
-/// the whole 5 minutes of the clock and the `special` stops (`(time, rank)`; a lower rank wins a
-/// tie, the 5-minute stops have rank 1); on a tie of both, the later one. `lo` and `hi` should be
+/// the whole minutes of the clock and the `special` stops (`(time, rank)`; a lower rank wins a
+/// tie, the whole-minute stops have rank 1); on a tie of both, the later one. `lo` and `hi` should be
 /// among the special stops. No stop lies strictly inside one of the `zones` (open intervals).
 fn pick(to: i64, lo: i64, hi: i64, special: &[(i64, u8)], zones: &[(i64, i64)]) -> i64 {
     let hi = hi.max(lo);
@@ -634,7 +634,7 @@ pub fn swap(
 
 /// Moves a block in time, keeping its length, inside the free space between its neighbours (and
 /// not past now, the day's midnight or before midnight). The new start is the nearest of: the whole
-/// 5 minutes of the clock, touching the previous block's end, and the end touching the next block's
+/// minutes of the clock, touching the previous block's end, and the end touching the next block's
 /// start (or now, or the day's midnight); touching wins a tie. Never steals, overlaps or jumps over
 /// a block; `tracked_secs` stays.
 /// Not allowed for the open (running) block.
@@ -714,7 +714,7 @@ pub fn delete_block(
 }
 
 /// Moves the planned end of a block (the right edge of a segment: only the planned segment changes,
-/// never tracked time nor the task's plan). The end snaps like any edge (5 minutes, the next block's start) but may lie in the
+/// never tracked time nor the task's plan). The end snaps like any edge (the whole minute, the next block's start) but may lie in the
 /// future; it stays inside the block's day, never reaches into the next block (nothing is stolen)
 /// and never lies before the tracked end (the plan then goes: `plan_end` is None). A fully planned
 /// block keeps at least a minute. The running block needs a saved stretch to hold a plan: before its

@@ -77,6 +77,12 @@ export interface TimelineLayout {
 	nowLeft: number | null;
 }
 
+/** More of the day than the blocks span, shown while a drag is held at an edge of the strip (epoch ms). */
+export interface TimelineRange {
+	start?: number;
+	end?: number;
+}
+
 /** The fit scale never shows less than this much time (so early in the day the blocks stay readable). */
 export const MIN_SPAN_MINUTES = 150;
 /** The most the strip can be zoomed in. */
@@ -85,6 +91,8 @@ export const MAX_PX_PER_MIN = 20;
 const TICK_STEPS = [5, 15, 30, 60, 120, 180, 360, 720, 1440];
 /** The spacing of the candidate ticks (the finest one); the drawn ticks are a subset of them. */
 const TICK_GRID = 5 * MINUTE;
+/** A timer reading this close to where the last one's elapsed time puts it continues that reading. */
+const READING_SLACK_MS = 1500;
 /** A label needs about this much room. */
 const LABEL_PX = 48;
 const MIN_BLOCK_PX = 3;
@@ -124,7 +132,9 @@ function openStart(task: Task, timer: Timer, readAt: number): number {
 /**
  * Remembers when the timer last reported a new reading (a new task or elapsed time), so the open
  * stretch's start is anchored to that moment rather than to whatever "now" a render happens to use.
- * Call it with each render's timer and `now`; it returns the reading's time.
+ * Call it with each render's timer and `now`; it returns the reading's time. A reading that follows the
+ * last one on the clock (within `READING_SLACK_MS`) continues it; anything else (the elapsed time was
+ * edited, the timer was resumed) is anchored to `now` again.
  */
 export function readingClock(): (timer: Timer | null, now: number) => number {
 	let seen: { taskId: string; elapsedSecs: number; at: number } | null = null;
@@ -133,8 +143,14 @@ export function readingClock(): (timer: Timer | null, now: number) => number {
 			seen = null;
 			return now;
 		}
-		if (seen?.taskId !== timer.taskId || seen.elapsedSecs !== timer.elapsedSecs) {
+		if (seen?.taskId !== timer.taskId) {
 			seen = { taskId: timer.taskId, elapsedSecs: timer.elapsedSecs, at: now };
+		} else if (seen.elapsedSecs !== timer.elapsedSecs) {
+			// A tick of the same session arrives a few milliseconds early or late: its time is counted on from
+			// the last reading, so the open block's start (and with it the block's identity) stays put.
+			const due = seen.at + (timer.elapsedSecs - seen.elapsedSecs) * 1000;
+			const at = Math.abs(now - due) <= READING_SLACK_MS ? due : now;
+			seen = { taskId: timer.taskId, elapsedSecs: timer.elapsedSecs, at };
 		}
 		return seen.at;
 	};
@@ -328,9 +344,10 @@ function originAt(ms: number, dayMs: number): number {
  * the span, but at least `MIN_SPAN_MINUTES`, exactly fills the width: early in the day the right part is
  * still-empty future time. Zooming in multiplies the scale (up to `MAX_PX_PER_MIN`, never below fit) and the
  * content gets wider than the viewport. Ticks run to the end of the content. With `showNow` false (a day
- * that is not today) the strip ends at the last block and has no now marker. While the first block's
- * start is dragged earlier, `startAt` (its previewed start) pulls the origin back to it (floored to the quarter
- * hour, not before the day's midnight): the strip grows to the left with the drag.
+ * that is not today) the strip ends at the last block and has no now marker. `range` (a drag held at an
+ * edge of the strip, `timelineDrag.svelte.ts`) shows more of the day: the origin goes back to `range.start`
+ * (floored to the quarter hour, not before the day's midnight) and the strip reaches `range.end` (not past
+ * the day's end); it never shows less than without it.
  */
 export function layoutTimeline(
 	blocks: TimelineBlock[],
@@ -338,7 +355,7 @@ export function layoutTimeline(
 	now: number,
 	zoom = 1,
 	showNow = true,
-	startAt?: number
+	range?: TimelineRange
 ): TimelineLayout {
 	const w = Math.max(width, 0);
 	if (blocks.length === 0 || w <= 0) {
@@ -358,7 +375,7 @@ export function layoutTimeline(
 		};
 	}
 	const firstQ = floorQuarter(blocks[0].start);
-	const earlier = startAt === undefined ? firstQ : originAt(startAt, blocks[0].start);
+	const earlier = range?.start === undefined ? firstQ : originAt(range.start, blocks[0].start);
 	const origin = Math.min(firstQ, earlier);
 	// Where each block's drawn planned part ends: its saved plan, or the running block's due plan cut at
 	// the next block's start (it is not occupied, so it never overlaps one).
@@ -368,7 +385,12 @@ export function layoutTimeline(
 		const due = Math.min(b.duePlanEnd, next);
 		return due > (b.planEnd ?? b.end) ? due : b.planEnd;
 	});
-	const endMs = Math.max(showNow ? now : 0, ...blocks.map((b, i) => drawnPlanEnd[i] ?? b.end));
+	const until = range?.end === undefined ? 0 : Math.min(range.end, dayEndOf(blocks[0].start));
+	const endMs = Math.max(
+		showNow ? now : 0,
+		until,
+		...blocks.map((b, i) => drawnPlanEnd[i] ?? b.end)
+	);
 	const spanMin = Math.max((endMs - origin) / MINUTE, 1);
 	const fitPxPerMin = w / Math.max(spanMin, MIN_SPAN_MINUTES);
 	const maxZoom = Math.max(1, MAX_PX_PER_MIN / fitPxPerMin);

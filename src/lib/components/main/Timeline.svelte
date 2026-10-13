@@ -115,7 +115,7 @@
 	// The blocks the rules work on (all of the day) and the ones drawn (focus mode merges the others).
 	const blocks = $derived(buildBlocks(tasks, $tags, $timer, now, readingAt($timer, now), dayMs));
 	const drawn = $derived(focusTaskId === undefined ? blocks : mergeOthers(blocks, focusTaskId));
-	// The drag (resize / move / swap) reads everything lazily; the layout takes its previewed start.
+	// The drag (resize / move / swap) reads everything lazily; the layout takes what a held drag adds to the strip.
 	const drag = createTimelineDrag({
 		blocks: () => blocks,
 		layout: () => layout,
@@ -123,11 +123,15 @@
 		focus: () => focus,
 		strip: () => strip,
 		viewLeft: () => scroller?.getBoundingClientRect().left,
+		viewWidth: () => scroller?.clientWidth,
 		scrollLeft: () => scroller?.scrollLeft ?? 0,
+		scrollTo: (left) => {
+			if (scroller) scroller.scrollLeft = left;
+		},
 		say,
 		tasks: () => tasks
 	});
-	const layout = $derived(layoutTimeline(drawn, width, now, zoom, isToday, drag.dragStart));
+	const layout = $derived(layoutTimeline(drawn, width, now, zoom, isToday, drag.range));
 	const listLabel = $derived(
 		day
 			? `Timeline of ${formatDate(day, { weekday: 'long', day: 'numeric', month: 'long' })}`
@@ -163,6 +167,8 @@
 
 	function onScroll() {
 		if (scroller) pinned = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2;
+		// The strip moved under a held pointer: the dragged time follows.
+		drag.retime();
 	}
 
 	// Keep "now" in view while pinned to the right end.
@@ -172,9 +178,9 @@
 		if (!drag.active && pinned && scroller) scroller.scrollLeft = scroller.scrollWidth;
 	});
 
-	// The origin moves when the first block is dragged earlier, and the scale can change with it. Keep the
+	// The origin moves when the first block starts earlier, and the scale can change with it. Keep the
 	// same time under the left edge: convert the offset at the old scale and origin to the new one. Not during
-	// a drag, where the strip grows under the pointer and the drag counts the scroll offset as movement.
+	// a drag: held at an edge it expands the strip under the pointer and scrolls it itself.
 	let seen: { origin: number | null; pxPerMin: number } | null = null;
 	$effect(() => {
 		const { origin, pxPerMin } = layout;
@@ -318,7 +324,7 @@
 						<TimelineMenu {tasks} enabled={!readonly && !focus}>
 							{#snippet children(props)}
 								<ul {...props} aria-label={listLabel} class="absolute inset-0">
-									{#each drag.shown as block, i (`${block.taskId}:${block.start}`)}
+									{#each drag.shown as block, i (block.running ? `${block.taskId}:running` : `${block.taskId}:${block.start}`)}
 										{#if block.removed}
 											<!-- consumed by the dragged edge: gone from the strip -->
 										{:else if block.other}

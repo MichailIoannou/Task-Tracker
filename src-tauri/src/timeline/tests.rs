@@ -170,9 +170,9 @@ fn the_edge_snaps_to_the_nearest_stop() {
     })
     .unwrap();
     is(&s, &a, 0, (9, 0), (9, 50));
-    // 9:44 is nearer 9:45 than 9:40.
+    // A whole minute is a stop: nothing coarser.
     run(&mut s, &a, (9, 0), Edge::End, (9, 44)).unwrap();
-    is(&s, &a, 0, (9, 0), (9, 45));
+    is(&s, &a, 0, (9, 0), (9, 44));
 }
 
 #[test]
@@ -614,7 +614,7 @@ fn mv(
 fn moving_keeps_the_length_and_the_tracked_time() {
     let mut s = Store::default();
     let a = task(&mut s, "A", &[(9, 15, 10, 0)]);
-    let out = mv(&mut s, &mut None, &a, (9, 15), (9, 31)).unwrap();
+    let out = mv(&mut s, &mut None, &a, (9, 15), (9, 30)).unwrap();
     is(&s, &a, 0, (9, 30), (10, 15));
     assert_eq!(get(&s, &a).tracked_secs, 2700);
     assert_eq!(out.updated.len(), 1);

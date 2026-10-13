@@ -143,9 +143,12 @@ test("the task page's strip shows other tasks' planned time and edits its own pl
 	await openApp(page, '/task/task-notes', { fixture });
 	const list = taskStrip(page);
 	await expect(list.getByTestId('timeline-other-planned')).toHaveCount(1);
-	const handle = list.getByRole('separator', { name: 'Planned end of Design notes, 11:45' });
-	await handle.focus();
-	for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowRight');
+	// A minute a press, each one awaited (the handle is named by its time); two more than the room there is.
+	for (let m = 45; m < 62; m++) {
+		const at = m < 60 ? `11:${m}` : '12:00';
+		await list.getByRole('separator', { name: `Planned end of Design notes, ${at}` }).focus();
+		await page.keyboard.press('ArrowRight');
+	}
 	// Stops at the other task's planned start, 12:00.
 	await expect(
 		list.getByRole('separator', { name: 'Planned end of Design notes, 12:00' })
@@ -162,7 +165,7 @@ test('the task timeline has no right-click menu and its end edge edits the track
 	await expect(page.getByRole('menuitem')).toHaveCount(0);
 	await list.getByRole('separator', { name: 'End of Design notes, 09:00' }).focus();
 	await page.keyboard.press('ArrowLeft');
-	await expect(list.getByRole('group', { name: /^Design notes · 08:15–08:55/ })).toBeVisible();
+	await expect(list.getByRole('group', { name: /^Design notes · 08:15–08:59/ })).toBeVisible();
 	expect(await calls(page, 'resize_stretch')).toHaveLength(1);
 	expect(await calls(page, 'set_stretch_range')).toHaveLength(0);
 });

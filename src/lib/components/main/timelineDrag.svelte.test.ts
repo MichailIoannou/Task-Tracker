@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { layoutTimeline, type TimelineBlock } from '$lib/timeline';
-import { createTimelineDrag, EXPAND_DELAY_MS, EXPAND_TICK_MS } from './timelineDrag.svelte';
+import { createTimelineDrag, EXPAND_TICK_MS } from './timelineDrag.svelte';
 
 // A plain function, not a spy: a spy tracks the promise it returned, and a rejected one then counts as unhandled.
 const api = vi.hoisted(() => ({
@@ -56,11 +56,12 @@ function setup(blocks: TimelineBlock[]) {
 	const say = vi.fn();
 	const drag = createTimelineDrag({
 		blocks: () => blocks,
-		layout: () => layoutTimeline(blocks, WIDTH, NOW, 1, true, drag.dragStart),
+		layout: () => layoutTimeline(blocks, WIDTH, NOW, 1, true, drag.range),
 		now: () => NOW,
 		focus: () => false,
 		tasks: () => [],
 		strip: () => undefined,
+		viewWidth: () => WIDTH,
 		scrollLeft: () => 0,
 		say
 	});
@@ -81,17 +82,46 @@ beforeEach(() => {
 });
 
 describe('resize', () => {
-	it('previews the first block start going earlier as dragStart', () => {
+	it('follows the pointer to the minute, and stays inside the strip', () => {
 		const { drag, placed } = setup([first, second]);
-		expect(drag.dragStart).toBeUndefined();
+		expect(drag.label).toBeNull();
 		drag.startResize(pointer(0, 'pointerdown'), placed()[0], 'start');
 		expect(drag.active).toBe(true);
-		drag.moveResize(pointer(-100)); // about 12 minutes earlier
-		expect(drag.dragStart).toBeLessThan(first.start);
-		expect(drag.label?.text).toBe('08:50');
+		drag.moveResize(pointer(100)); // 12 minutes later
+		expect(drag.label?.text).toBe('09:12');
+		expect(placed()[0].left).toBeCloseTo(100);
+		drag.moveResize(pointer(60)); // 7.2 minutes: the nearest minute
+		expect(drag.label?.text).toBe('09:07');
+		// Left of the strip there is nothing to drag to: the strip starts at 09:00.
+		drag.moveResize(pointer(-100));
+		expect(drag.label?.text).toBe('09:00');
+		expect(drag.range).toEqual({});
 		drag.cancel();
 		expect(drag.active).toBe(false);
-		expect(drag.dragStart).toBeUndefined();
+		expect(drag.label).toBeNull();
+	});
+
+	it('a press and release without moving changes nothing, even off the minute', () => {
+		const off = block('a', at(9) + 20_000, at(10));
+		const { drag, placed } = setup([off]);
+		drag.startResize(pointer(3, 'pointerdown'), placed()[0], 'start');
+		drag.endResize(pointer(3, 'pointerup'));
+		expect(api.resizeCalls).toBe(0);
+		expect(drag.active).toBe(false);
+	});
+
+	it('keeps hold of the running block when its derived start shifts a little', () => {
+		const run = { ...block('r', at(10), NOW), running: true };
+		const blocks = [run];
+		const { drag, placed } = setup(blocks);
+		drag.startResize(pointer(0, 'pointerdown'), placed()[0], 'start');
+		drag.moveResize(pointer(100)); // 10 px a minute: the 2.5 hours the strip always shows
+		expect(drag.label?.text).toBe('10:10');
+		blocks[0] = { ...run, start: run.start + 7 };
+		drag.moveResize(pointer(200));
+		expect(drag.label?.text).toBe('10:20');
+		drag.endResize(pointer(200, 'pointerup'));
+		expect(api.resizeCalls).toBe(1);
 	});
 
 	it('keeps the preview until the backend settles', async () => {
@@ -99,8 +129,8 @@ describe('resize', () => {
 		api.resizeStretch = () => new Promise<void>((r) => (resolve = r));
 		const { drag, placed, say } = setup([first, second]);
 		drag.startResize(pointer(0, 'pointerdown'), placed()[0], 'start');
-		drag.moveResize(pointer(-100));
-		drag.endResize(pointer(-100, 'pointerup'));
+		drag.moveResize(pointer(100));
+		drag.endResize(pointer(100, 'pointerup'));
 		expect(api.resizeCalls).toBe(1);
 		expect(drag.active).toBe(true);
 		resolve();
@@ -113,8 +143,8 @@ describe('resize', () => {
 		api.resizeStretch = () => Promise.reject(err);
 		const { drag, placed, say } = setup([first, second]);
 		drag.startResize(pointer(0, 'pointerdown'), placed()[0], 'start');
-		drag.moveResize(pointer(-100));
-		drag.endResize(pointer(-100, 'pointerup'));
+		drag.moveResize(pointer(100));
+		drag.endResize(pointer(100, 'pointerup'));
 		await vi.waitFor(() => expect(drag.active).toBe(false));
 		expect(say).toHaveBeenCalledWith(err);
 	});
@@ -127,7 +157,7 @@ describe('move', () => {
 		expect(drag.active).toBe(true);
 		drag.moveMove(pointer(603));
 		expect(drag.moving).toBe(false);
-		expect(drag.dragStart).toBeUndefined();
+		expect(drag.label).toBeNull();
 		drag.endMove(pointer(603, 'pointerup'));
 		expect(drag.active).toBe(false);
 		expect(drag.swallowClick).toBe(false);
@@ -230,8 +260,10 @@ describe('Escape', () => {
 	});
 });
 
-describe('holding at the start of the day', () => {
-	it('moves the dragged start earlier while held, and keeps it after leaving the zone', () => {
+describe('holding at an edge of the strip', () => {
+	const label = (drag: ReturnType<typeof setup>['drag']) => drag.label?.text;
+
+	it('shows a quarter hour more of the day per tick while held at the start', () => {
 		vi.useFakeTimers();
 		try {
 			// The block starts mid-morning so the day has room to grow before midnight.
@@ -239,41 +271,105 @@ describe('holding at the start of the day', () => {
 			const { drag, placed } = setup([a]);
 			drag.startResize(pointer(0, 'pointerdown'), placed()[0], 'start');
 			drag.moveResize(pointer(2));
-			const t0 = drag.dragStart!;
-			vi.advanceTimersByTime(EXPAND_DELAY_MS - 100);
-			expect(drag.dragStart).toBe(t0);
-			// 80 steps of 9 s = 12 minutes.
-			vi.advanceTimersByTime(100 + 79 * EXPAND_TICK_MS);
-			const held = drag.dragStart!;
-			expect(held).toBeLessThan(t0);
-			// Leaving the zone does not give the time back.
-			drag.moveResize(pointer(30));
+			expect(label(drag)).toBe('09:00');
+			vi.advanceTimersByTime(EXPAND_TICK_MS - 100);
+			expect(drag.range).toEqual({});
+			// The strip now starts at 08:45, and the edge under the resting pointer is there too.
+			vi.advanceTimersByTime(160);
+			expect(drag.range.start).toBe(at(8, 45));
+			expect(label(drag)).toBe('08:45');
+			vi.advanceTimersByTime(2 * EXPAND_TICK_MS);
+			expect(drag.range.start).toBe(at(8, 15));
+			expect(label(drag)).toBe('08:15');
+			// Out of the zone the strip keeps what it shows, and grows no more.
+			drag.moveResize(pointer(300));
 			vi.advanceTimersByTime(5000);
-			expect(drag.dragStart!).toBeLessThan(a.start);
+			expect(drag.range.start).toBe(at(8, 15));
+			drag.cancel();
+			expect(drag.range).toEqual({});
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('stops at the midnight of the day', () => {
+		vi.useFakeTimers();
+		try {
+			const a = block('a', at(0, 20), at(1));
+			const { drag, placed } = setup([a]);
+			drag.startResize(pointer(40, 'pointerdown'), placed()[0], 'start');
+			drag.moveResize(pointer(2));
+			vi.advanceTimersByTime(10 * EXPAND_TICK_MS);
+			expect(drag.range.start).toBe(at(0));
+			expect(label(drag)).toBe('00:00');
 			drag.cancel();
 		} finally {
 			vi.useRealTimers();
 		}
 	});
 
-	it("resize, release, resize: the second drag starts without the first one's expansion or timer", () => {
+	it('a moved block expands the start too, and the move lands where the strip grew', () => {
+		vi.useFakeTimers();
+		try {
+			const a = block('a', at(9), at(10));
+			const { drag, placed } = setup([a]);
+			drag.startMove(pointer(100, 'pointerdown'), placed()[0]);
+			drag.moveMove(pointer(10));
+			vi.advanceTimersByTime(2 * EXPAND_TICK_MS + 60);
+			expect(drag.range.start).toBe(at(8, 30));
+			expect(label(drag)).toBe('08:30–09:30');
+			drag.endMove(pointer(10, 'pointerup'));
+			expect(api.calls).toBe(1);
+			// Only the click swallow's timeout is left: the hold's timer is gone.
+			vi.advanceTimersByTime(1);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('at the end, tracked time stops at now and a planned part goes on', () => {
+		vi.useFakeTimers();
+		try {
+			const planned = { ...block('p', at(11), at(11)), planEnd: at(11, 30) };
+			const { drag, placed } = setup([first, second, planned]);
+			drag.startMove(pointer(600, 'pointerdown'), placed()[1]);
+			drag.moveMove(pointer(1490));
+			vi.advanceTimersByTime(3 * EXPAND_TICK_MS);
+			expect(drag.range).toEqual({});
+			drag.cancel();
+			drag.startMove(pointer(1100, 'pointerdown'), placed()[2]);
+			drag.moveMove(pointer(1490));
+			vi.advanceTimersByTime(2 * EXPAND_TICK_MS + 60);
+			expect(drag.range.end).toBe(at(12, 30));
+			drag.cancel();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("resize, release, resize: the second drag starts without the first one's expansion or timer", async () => {
 		vi.useFakeTimers();
 		try {
 			const a = block('a', at(9), at(10));
 			const { drag, placed } = setup([a]);
 			drag.startResize(pointer(0, 'pointerdown'), placed()[0], 'start');
 			drag.moveResize(pointer(2));
-			vi.advanceTimersByTime(EXPAND_DELAY_MS + 80 * EXPAND_TICK_MS);
-			expect(drag.dragStart!).toBeLessThan(a.start);
+			vi.advanceTimersByTime(3 * EXPAND_TICK_MS + 60);
+			expect(drag.range.start).toBe(at(8, 15));
 			drag.endResize(pointer(2, 'pointerup'));
+			expect(api.resizeCalls).toBe(1);
 			expect(vi.getTimerCount()).toBe(0);
-			drag.cancel();
+			// The strip keeps what it shows until the backend has answered.
+			expect(drag.range.start).toBe(at(8, 15));
+			await vi.waitFor(() => expect(drag.active).toBe(false));
+			expect(drag.range).toEqual({});
 			drag.startResize(pointer(100, 'pointerdown'), placed()[0], 'start');
-			// Out of the zone: nothing is taken off.
-			drag.moveResize(pointer(100));
-			expect(drag.dragStart).toBe(a.start);
+			// Out of the zone: nothing is added.
+			drag.moveResize(pointer(101));
 			vi.advanceTimersByTime(5000);
-			expect(drag.dragStart).toBe(a.start);
+			expect(drag.range).toEqual({});
+			expect(label(drag)).toBe('09:00');
 			drag.cancel();
 		} finally {
 			vi.useRealTimers();

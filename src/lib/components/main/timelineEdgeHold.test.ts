@@ -1,81 +1,83 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-	createEdgeHold,
-	EXPAND_DELAY_MS,
-	EXPAND_STEP_MS,
-	EXPAND_TICK_MS,
-	expansionSteps
-} from './timelineEdgeHold';
+import { createEdgeHold, EXPAND_TICK_MS, expansionSteps, type HoldSide } from './timelineEdgeHold';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 function setup(live = true) {
-	const onChange = vi.fn();
-	const hold = createEdgeHold({ live: () => live, onChange });
-	return { hold, onChange };
+	const onStep = vi.fn<(side: HoldSide) => void>();
+	const hold = createEdgeHold({ live: () => live, onStep });
+	return { hold, onStep };
 }
 
 describe('expansionSteps', () => {
-	it('is none before the delay, then one per tick', () => {
-		expect(expansionSteps(EXPAND_DELAY_MS - 1)).toBe(0);
-		expect(expansionSteps(EXPAND_DELAY_MS)).toBe(1);
-		expect(expansionSteps(EXPAND_DELAY_MS + EXPAND_TICK_MS)).toBe(2);
+	it('is none before the first tick, then one per tick', () => {
+		expect(expansionSteps(EXPAND_TICK_MS - 1)).toBe(0);
+		expect(expansionSteps(EXPAND_TICK_MS)).toBe(1);
+		expect(expansionSteps(2 * EXPAND_TICK_MS)).toBe(2);
 	});
 });
 
 describe('createEdgeHold', () => {
-	it('takes one step off after the delay, and more per tick', () => {
-		const { hold, onChange } = setup();
-		hold.watch(true);
-		vi.advanceTimersByTime(EXPAND_DELAY_MS - 1);
-		expect(hold.adjust(1000)).toBe(1000);
-		vi.advanceTimersByTime(60);
-		expect(hold.adjust(1000)).toBe(1000 - EXPAND_STEP_MS);
-		expect(onChange).toHaveBeenCalledTimes(1);
-		vi.advanceTimersByTime(EXPAND_TICK_MS);
-		expect(hold.adjust(1000)).toBe(1000 - 2 * EXPAND_STEP_MS);
-	});
-
-	it('keeps the bias after leaving the zone, without growing it', () => {
-		const { hold } = setup();
-		hold.watch(true);
-		vi.advanceTimersByTime(EXPAND_DELAY_MS + 60);
-		hold.watch(false);
-		vi.advanceTimersByTime(5000);
-		expect(hold.adjust(0)).toBe(-EXPAND_STEP_MS);
-	});
-
-	it('restarts the delay on re-entering the zone', () => {
-		const { hold } = setup();
-		hold.watch(true);
-		vi.advanceTimersByTime(EXPAND_DELAY_MS + 60);
-		hold.watch(false);
-		hold.watch(true);
-		vi.advanceTimersByTime(EXPAND_DELAY_MS - 100);
-		expect(hold.adjust(0)).toBe(-EXPAND_STEP_MS);
-		vi.advanceTimersByTime(200);
-		expect(hold.adjust(0)).toBe(-2 * EXPAND_STEP_MS);
-	});
-
-	it('stop forgets the bias and the timer', () => {
-		const { hold, onChange } = setup();
-		hold.watch(true);
-		vi.advanceTimersByTime(EXPAND_DELAY_MS + 60);
+	it('steps once per tick while the pointer stays in the zone', () => {
+		const { hold, onStep } = setup();
+		hold.watch('start');
+		vi.advanceTimersByTime(EXPAND_TICK_MS - 60);
+		expect(onStep).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(100);
+		expect(onStep).toHaveBeenCalledTimes(1);
+		expect(onStep).toHaveBeenLastCalledWith('start');
+		// More pointer moves inside the zone do not restart the count.
+		hold.watch('start');
+		vi.advanceTimersByTime(2 * EXPAND_TICK_MS);
+		expect(onStep).toHaveBeenCalledTimes(3);
 		hold.stop();
-		expect(hold.adjust(1000)).toBe(1000);
-		onChange.mockClear();
+	});
+
+	it('stops stepping once the pointer leaves the zone', () => {
+		const { hold, onStep } = setup();
+		hold.watch('end');
+		vi.advanceTimersByTime(EXPAND_TICK_MS + 60);
+		hold.watch(null);
 		vi.advanceTimersByTime(5000);
-		expect(onChange).not.toHaveBeenCalled();
+		expect(onStep).toHaveBeenCalledTimes(1);
+		expect(onStep).toHaveBeenLastCalledWith('end');
+		hold.stop();
+	});
+
+	it('starts the count again on re-entering the zone or changing sides', () => {
+		const { hold, onStep } = setup();
+		hold.watch('start');
+		vi.advanceTimersByTime(EXPAND_TICK_MS - 100);
+		hold.watch(null);
+		hold.watch('start');
+		vi.advanceTimersByTime(EXPAND_TICK_MS - 100);
+		expect(onStep).not.toHaveBeenCalled();
+		hold.watch('end');
+		vi.advanceTimersByTime(EXPAND_TICK_MS - 100);
+		expect(onStep).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(160);
+		expect(onStep).toHaveBeenCalledTimes(1);
+		expect(onStep).toHaveBeenLastCalledWith('end');
+		hold.stop();
+	});
+
+	it('stop ends the hold and its timer', () => {
+		const { hold, onStep } = setup();
+		hold.watch('start');
+		vi.advanceTimersByTime(EXPAND_TICK_MS + 60);
+		hold.stop();
+		onStep.mockClear();
+		vi.advanceTimersByTime(5000);
+		expect(onStep).not.toHaveBeenCalled();
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
-	it('does not grow while the drag is not live', () => {
-		const { hold, onChange } = setup(false);
-		hold.watch(true);
+	it('does not step while the drag is not live', () => {
+		const { hold, onStep } = setup(false);
+		hold.watch('start');
 		vi.advanceTimersByTime(2000);
-		expect(onChange).not.toHaveBeenCalled();
-		expect(hold.adjust(5)).toBe(5);
+		expect(onStep).not.toHaveBeenCalled();
 		hold.stop();
 	});
 });
