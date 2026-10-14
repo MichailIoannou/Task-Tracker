@@ -1,11 +1,11 @@
-import { MINUTE } from '$lib/timelineRules';
+import { QUARTER } from '$lib/timelineRules';
 
 /** Within this many pixels of a viewport edge (or beyond it) a held drag expands the day. */
 export const EDGE_ZONE_PX = 24;
 /** Every this long in the zone the day expands by one step (the first one after this long too). */
 export const EXPAND_TICK_MS = 500;
 /** One expansion step: how much more of the day the strip shows. Change it here. */
-export const EXPAND_STEP_MS = 15 * MINUTE;
+export const EXPAND_STEP_MS = QUARTER;
 /** How often the hold is checked for a new step (finer than `EXPAND_TICK_MS`, so steps land on time). */
 export const EXPAND_POLL_MS = 50;
 

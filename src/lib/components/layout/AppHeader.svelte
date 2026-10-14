@@ -10,17 +10,17 @@
 	import { showPopup } from '$lib/api';
 	import { day } from '$lib/stores/day';
 	import { dayRunning } from '$lib/tracking';
+	import TitleBar from './TitleBar.svelte';
+	import { windowDecorated } from '$lib/stores/settings';
 </script>
 
-<header
-	class="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-3 lg:gap-6 lg:px-4"
->
-	<span class="hidden items-baseline gap-1 lg:inline-flex">
-		<span class="font-semibold text-foreground">Task Tracker</span>
-		<span class="text-[0.625rem] text-muted-foreground" data-testid="app-version"
-			>v{APP_VERSION}</span
-		>
-	</span>
+{#snippet bar()}
+	{#if $windowDecorated}<span class="hidden items-baseline gap-1 lg:inline-flex">
+			<span class="font-semibold text-foreground">Task Tracker</span>
+			<span class="text-[0.625rem] text-muted-foreground" data-testid="app-version"
+				>v{APP_VERSION}</span
+			>
+		</span>{/if}
 	<TabNavigation />
 	<div class="ml-auto flex shrink-0 items-center gap-1">
 		{#if dayRunning($day)}
@@ -46,4 +46,14 @@
 			<SettingsIcon />
 		</Button>
 	</div>
-</header>
+{/snippet}
+
+{#if $windowDecorated}
+	<header
+		class="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-3 lg:gap-6 lg:px-4"
+	>
+		{@render bar()}
+	</header>
+{:else}
+	<TitleBar>{@render bar()}</TitleBar>
+{/if}

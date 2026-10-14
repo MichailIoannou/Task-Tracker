@@ -9,7 +9,7 @@
 		first,
 		second,
 		page = $bindable(0),
-		firstLabel = 'Show statistics'
+		firstLabel = 'Show Statistics'
 	}: { first: Snippet; second: Snippet; page?: number; firstLabel?: string } = $props();
 
 	let box: HTMLDivElement | undefined = $state();

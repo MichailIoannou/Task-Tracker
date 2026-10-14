@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clock } from '$lib/dates';
 import {
+	breakBoxAction,
 	canResume,
 	dayRunning,
 	hoursSince,
@@ -57,11 +58,31 @@ describe('canResume', () => {
 	});
 });
 
+describe('breakBoxAction', () => {
+	it('resumes a break that has a task to return to, even when the day is not running', () => {
+		expect(breakBoxAction(timer('a', true, 'b'), true)).toBe('resume');
+		expect(breakBoxAction(timer('a', true, 'b'), false)).toBe('resume');
+	});
+	it('starts the day when it is not running', () => {
+		expect(breakBoxAction(null, false)).toBe('start-day');
+		expect(breakBoxAction(timer('a'), false)).toBe('start-day');
+	});
+	it('pauses a running task into a break', () => {
+		expect(breakBoxAction(timer('a'), true)).toBe('pause');
+	});
+	it('adds a break when idle', () => {
+		expect(breakBoxAction(null, true)).toBe('add-break');
+	});
+	it('does nothing (disabled) on a break with nothing to return to', () => {
+		expect(breakBoxAction(timer('a', true), true)).toBe('none');
+		expect(breakBoxAction(timer('a', true), false)).toBe('none');
+	});
+});
+
 describe('dayRunning', () => {
 	const day = (frozenSince: string | null): DayTracker => ({
 		date: '2026-01-01',
 		startedAt: '2026-01-01T09:00:00Z',
-		frozenSecs: 0,
 		frozenSince
 	});
 
@@ -169,7 +190,7 @@ describe('newTaskTiming', () => {
 		['within plan', t(600), 0, 0.25],
 		['exactly planned', t(900), 0, 0.25],
 		['break', t(2000, true), 0, 0.25],
-		['short overrun', t(1000), 100, 0.25],
+		['short overrun', t(1000), 100, 2 / 60],
 		['long overrun', t(900 + 3600), 3600, 1]
 	])('%s', (_name, tm, overrunSecs, duration) => {
 		expect(newTaskTiming(tm)).toEqual({ overrunSecs, duration });

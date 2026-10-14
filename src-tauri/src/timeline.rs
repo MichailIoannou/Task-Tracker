@@ -1,7 +1,8 @@
 //! Editing the Today timeline: resizing a block's edge (taking time from the blocks it grows into,
-//! removing the ones it passes completely), swapping two blocks' places, moving a block, and placing
-//! a task on the timeline (`place_task`). Seven commands: `resize_stretch`, `swap_stretches`,
-//! `move_stretch`, `delete_stretch`, `place_task_at`, `resize_planned_end`, `set_stretch_range`.
+//! removing the ones it passes completely), moving a block, and placing
+//! a task on the timeline (`place_task`). Seven commands: `resize_stretch`,
+//! `move_stretch`, `delete_stretch`, `place_task_at`, `resize_planned_end`, `set_stretch_range`, and
+//! `add_break_at` (a right-click on empty space).
 //! Each runs its change through `edit` (`changes::apply`), so every changed
 //! task and the timer are announced.
 //! The pure functions on the store and the running timer (unit-tested) do not merge touching
@@ -9,6 +10,16 @@
 //!
 //! Blocks (and the open block's derivation) live in `blocks.rs`. The open block's end cannot be
 //! moved; its start can, which changes the timer's elapsed time.
+//!
+//! This file is the reference of the rules; `src/lib/timelineRules.ts` is its twin for the drag
+//! preview and the e2e fake backend, kept by hand: the same sections in the same order, the same
+//! helpers under the same names in camelCase (`edge_stops` and `edgeStops`, `carve_after` and
+//! `carveAfter`), and doc comments there that point here, where the rule text is. A rule changed
+//! here is changed there in the same step, with a case in `timeline/cases.json`, which both run.
+//! What only this side has: writing the change into the `Store` and the timer, `settle`, the log
+//! lines, `delete_block`. What only that side has: `joinTouching` (here `changes::normalise`),
+//! `nextStop` (the arrow keys) and a block `continued` from the day before (here the blocks of a
+//! day are the ones starting on it).
 
 use crate::blocks::{blocks, local_date, midnight, Block};
 use crate::store::{
@@ -17,6 +28,8 @@ use crate::store::{
 use crate::timer::Timer;
 use chrono::{DateTime, Duration, Local, NaiveDate};
 use serde::Deserialize;
+
+// ---- Constants and types ------------------------------------------------------------------------
 
 /// Every block keeps at least this long.
 const MIN_MS: i64 = 60_000;
@@ -42,12 +55,16 @@ pub struct StretchRef {
 #[derive(Default, Debug)]
 pub struct Outcome {
     pub updated: Vec<Task>,
+    /// Tasks the edit made (`add_break`), announced as created.
+    pub created: Vec<Task>,
     pub timer: bool,
     /// A timer was begun (a placed task reaching now), not just the timed task's stretches moved.
     pub started: bool,
     /// Log lines for the edit, one per user action (written by `record`).
     pub log: Vec<String>,
 }
+
+// ---- Times, days and the nearest stop -----------------------------------------------------------
 
 fn ms(t: Time) -> i64 {
     t.timestamp_millis()
@@ -56,6 +73,11 @@ fn ms(t: Time) -> i64 {
 /// The time `at` milliseconds since the epoch, in the offset of `like`.
 fn from_ms(at: i64, like: Time) -> Time {
     like + Duration::milliseconds(at - ms(like))
+}
+
+/// The time written in `s`; a refusal names it as `what` ("Not a time: the new edge").
+fn time_of(s: &str, what: &str) -> Result<Time, String> {
+    parse(s).ok_or_else(|| format!("Not a time: {what}"))
 }
 
 /// Where something being dragged to `to` lands, among the allowed range `lo..=hi`: the nearest of
@@ -91,6 +113,8 @@ fn until(day: NaiveDate, now: Time) -> i64 {
     ms(now).min(ms(day_end(day, now)))
 }
 
+// ---- Finding the block --------------------------------------------------------------------------
+
 /// The block named by `task_id` and `start`. The open block's start is derived from the timer, so a start within
 /// 3 seconds of it names it; saved stretches match to the millisecond (the frontend's precision).
 fn find(blocks: &[Block], store: &Store, task_id: &str, start: Time) -> Result<usize, String> {
@@ -112,49 +136,34 @@ fn locate(
     now: Time,
     block: &StretchRef,
 ) -> Result<(Vec<Block>, usize, NaiveDate), String> {
-    let start = parse(&block.stretch_start).ok_or("Not a time: the stretch start")?;
+    let start = time_of(&block.stretch_start, "the stretch start")?;
     let day = local_date(start);
     let all = blocks(store, timer, now, day);
     let i = find(&all, store, &block.task_id, start)?;
     Ok((all, i, day))
 }
 
-fn set_start(store: &mut Store, timer: &mut Option<Timer>, b: &Block, to: Time, out: &mut Outcome) {
-    match b.saved {
-        Some(i) => {
-            let st = &mut store.tasks[b.task].stretches[i];
-            st.start = fmt(to);
-            // Moved past its tracked end (a planned part is all that is left): no tracked time.
-            if parse(&st.end).is_some_and(|e| e < to) {
-                st.end = fmt(to);
-            }
-        }
-        None => {
-            // The open block with no saved stretch: its length is the timer's elapsed time.
-            if let Some(t) = timer.as_mut() {
-                let grown = (b.start - to).num_seconds();
-                t.elapsed_secs = (t.elapsed_secs as i64 + grown).max(0) as u64;
-                out.timer = true;
-            }
-        }
+/// The block of `task_id` that began on an earlier day and crosses the local midnight `stretch_start`
+/// names: the timeline draws it on that later day too, starting at midnight. Returns every block and
+/// its index among them.
+fn locate_continued(
+    store: &Store,
+    timer: &Option<Timer>,
+    now: Time,
+    block: &StretchRef,
+) -> Option<(Vec<Block>, usize)> {
+    let at = parse(&block.stretch_start)?;
+    if midnight(local_date(at)).map(ms) != Some(ms(at)) {
+        return None;
     }
+    let all = crate::blocks::all_blocks(store, timer, now);
+    let i = all.iter().position(|b| {
+        store.tasks[b.task].id == block.task_id && b.start < at && at < b.plan_end.max(b.end)
+    })?;
+    Some((all, i))
 }
 
-fn set_end(store: &mut Store, b: &Block, to: Time) {
-    if let Some(i) = b.saved {
-        store.tasks[b.task].stretches[i].end = fmt(to);
-    }
-}
-
-/// Cuts the saved stretch of `b` back to end at `to`: the tracked end and the planned end stop there.
-fn clip_end(store: &mut Store, b: &Block, to: Time) {
-    if let Some(i) = b.saved {
-        let st = &mut store.tasks[b.task].stretches[i];
-        if let Some(start) = parse(&st.start) {
-            st.set_span(start, b.end.min(to), Some(b.plan_end.min(to)));
-        }
-    }
-}
+// ---- Carving: what a cleared span does to the blocks in it --------------------------------------
 
 /// What clearing a span does to one block.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -182,7 +191,8 @@ impl Cut {
 /// How clearing the span `lo..hi` (ms) cuts the `blocks` after it (an end edge moving later;
 /// oldest first, none overlapping): blocks inside it are consumed (never the open one), a block
 /// straddling an edge is trimmed to it (cut at its start when it straddles both).
-/// Stops after the open block. Returns the cut blocks, oldest first.
+/// Stops after the open block. Returns the cut blocks, oldest first. A planned part is occupied
+/// too: a block planned into the span is cut (or consumed) like a tracked one.
 fn carve_after(blocks: &[Block], lo: i64, hi: i64) -> Vec<(&Block, Cut)> {
     let mut cuts = vec![];
     for n in blocks {
@@ -207,20 +217,52 @@ fn carve_after(blocks: &[Block], lo: i64, hi: i64) -> Vec<(&Block, Cut)> {
 /// keeps its start and ends at `lo` (`Cut::End`), one starting at or after `lo` is consumed. Never
 /// `Cut::Start`: these blocks all lie before the edge. The open block is the last tracked one (a
 /// fully planned block after it is refused before carving), so the loop stops there. Returns the
-/// cut blocks, oldest first.
+/// cut blocks, oldest first. It is `carve_after` with no far edge: nothing reaches past the end of
+/// time, so no block is cut at its start and every block from `lo` on lies inside the span.
 fn carve_before(blocks: &[Block], lo: i64) -> Vec<(&Block, Cut)> {
-    let mut cuts = vec![];
-    for n in blocks {
-        if !n.open && ms(n.start) >= lo {
-            cuts.push((n, Cut::Whole));
-        } else if ms(n.start) < lo && lo < ms(n.plan_end) {
-            cuts.push((n, Cut::End));
+    carve_after(blocks, lo, i64::MAX)
+}
+
+// ---- Writing an edit ----------------------------------------------------------------------------
+// Rust writes the store, the timer, the sums and the log here; the TS twin returns `StretchChange[]`
+// and joins touching blocks (`joinTouching`, TS only). The TS section "Blocks and changes" and its
+// last section "The plan after an edit" (`settle` runs `fit_duration` here) have no Rust section.
+
+fn set_start(store: &mut Store, timer: &mut Option<Timer>, b: &Block, to: Time, out: &mut Outcome) {
+    match b.saved {
+        Some(i) => {
+            let st = &mut store.tasks[b.task].stretches[i];
+            st.start = fmt(to);
+            // Moved past its tracked end (a planned part is all that is left): no tracked time.
+            if parse(&st.end).is_some_and(|e| e < to) {
+                st.end = fmt(to);
+            }
         }
-        if n.open {
-            break;
+        None => {
+            // The open block with no saved stretch: its length is the timer's elapsed time.
+            if let Some(t) = timer.as_mut() {
+                let grown = (b.start - to).num_seconds();
+                crate::store::shift_secs(&mut t.elapsed_secs, grown);
+                out.timer = true;
+            }
         }
     }
-    cuts
+}
+
+fn set_end(store: &mut Store, b: &Block, to: Time) {
+    if let Some(i) = b.saved {
+        store.tasks[b.task].stretches[i].end = fmt(to);
+    }
+}
+
+/// Cuts the saved stretch of `b` back to end at `to`: the tracked end and the planned end stop there.
+fn clip_end(store: &mut Store, b: &Block, to: Time) {
+    if let Some(i) = b.saved {
+        let st = &mut store.tasks[b.task].stretches[i];
+        if let Some(start) = parse(&st.start) {
+            st.set_span(start, b.end.min(to), Some(b.plan_end.min(to)));
+        }
+    }
 }
 
 /// Applies the `cuts` of `carve_after` / `carve_before` (see `Cut::result` for `start_at` and
@@ -257,10 +299,10 @@ fn remove_consumed(store: &mut Store, mut consumed: Vec<(usize, usize)>) {
     }
 }
 
-/// The log line of a neighbour cut by a resize that stole time up to `to`, if it has one.
-fn note_cut(store: &Store, n: &Block, cut: Cut, to: Time) -> Option<String> {
+/// The log line of a neighbour cut by a resize (`start_at`, `end_at` as for `apply_cuts`), if it has one.
+fn note_cut(store: &Store, n: &Block, cut: Cut, start_at: Time, end_at: Time) -> Option<String> {
     let title = &store.tasks[n.task].title;
-    match cut.result(n, to, to) {
+    match cut.result(n, start_at, end_at) {
         None => Some(format!("\"{title}\" removed {}", span(n.start, n.end))),
         Some((start, end)) if cut == Cut::Start || n.saved.is_some() => {
             Some(format!("\"{title}\" now {}", span(start, end)))
@@ -348,10 +390,8 @@ fn span(a: Time, b: Time) -> String {
 /// The index of the task `task_id` in the store.
 fn task_index(store: &Store, task_id: &str) -> Result<usize, String> {
     store
-        .tasks
-        .iter()
-        .position(|t| t.id == task_id)
-        .ok_or_else(|| "That task no longer exists".to_string())
+        .task_pos(task_id)
+        .map_err(|_| "That task no longer exists".to_string())
 }
 
 /// The saved stretch of `b`, unless it is the open block (the running timer's).
@@ -389,6 +429,8 @@ fn describe(store: &Store, b: &Block, edge: Edge, to: Time, others: &[String]) -
     }
     Some(line)
 }
+
+// ---- The stops of an edge -----------------------------------------------------------------------
 
 /// What an edge may do: its range `lo..=hi`, the stops in it (with tie ranks) and the zones (open
 /// intervals) no stop may lie in.
@@ -464,8 +506,8 @@ fn edge_stops(
             let beyond = &all[i + 1..];
             if steal {
                 for n in beyond {
-                    stops.push((ms(n.start), 0));
                     if n.open {
+                        stops.push((ms(n.start), 0));
                         hi = hi.min(ms(n.start).max(ms(n.solid_end) - MIN_MS));
                         break;
                     }
@@ -494,9 +536,21 @@ fn edge_stops(
     }
 }
 
-/// Moves one edge of a block to `to` (see the module docs and PROJECT.md for the rules); a growing
-/// edge consumes the blocks it passes. With `steal` false the adjacent block's facing edge (the
-/// running block's too) is the last stop and nothing is taken from it.
+// ---- The edits: an edge, the planned end, the tracked range -------------------------------------
+
+/// Moves one `edge` of a block toward `to`, to the nearest stop (`edge_stops`, `pick`): the whole
+/// minutes of the clock, the near and far edge of every block it passes, the minute a partly
+/// eaten block keeps, the block's own minute, and now (or the end of its day, the next midnight,
+/// if that is earlier) for an end. A tie prefers a block's edge, then the whole minute. Nothing in
+/// the future. A growing edge takes the time of the blocks it grows into (`carve_after` /
+/// `carve_before`): a block it passes completely is consumed, the one it stops inside is
+/// shortened and keeps at least a minute (the edge then lands on the nearer of "a minute before
+/// its far edge" and "it is consumed", a tie consuming). The running block is never consumed and
+/// keeps a minute of its open session; its end is fixed at now, its start moves (the timer's
+/// elapsed time follows). A fully planned block has no tracked edges (`set_tracked_range`). With
+/// `steal` false the adjacent block's facing edge (the running block's too) is the last stop and
+/// nothing is taken from it. PROJECT.md (Tab 3: Daily, Editing) has the examples.
+/// TS twin: `resizeStretches`.
 pub fn resize(
     store: &mut Store,
     timer: &mut Option<Timer>,
@@ -508,12 +562,13 @@ pub fn resize(
 ) -> Result<Outcome, String> {
     let now = now.fixed_offset();
     let (all, i, day) = locate(store, timer, now, block)?;
-    let to = parse(to).ok_or("Not a time: the new edge")?;
+    let to = time_of(to, "the new edge")?;
     if to > now {
         return Err("An edge cannot be moved into the future".into());
     }
     let want = ms(to);
     let b = all[i].clone();
+    // Nothing tracked (a fully planned block, or an empty stretch): no tracked edges.
     if !b.open && b.end <= b.start {
         return Err("A planned block has no tracked edges: set its tracked range instead".into());
     }
@@ -535,13 +590,16 @@ pub fn resize(
         }
         _ => vec![],
     };
+    // A later block already overlapping the old end is clipped there (`b.end`), not at the new
+    // edge: the edge takes only the time it grows over. Before the start edge, the cut is at `to`.
+    let end_at = if edge == Edge::End { b.end } else { to };
     let others: Vec<String> = cuts
         .iter()
-        .filter_map(|&(n, cut)| note_cut(store, n, cut, to))
+        .filter_map(|&(n, cut)| note_cut(store, n, cut, to, end_at))
         .collect();
     settled(store, timer, &mut out, None, |store, timer, out| {
         // The saved stretches of consumed blocks, removed once the edits are done.
-        let consumed = apply_cuts(store, timer, cuts, to, to, out);
+        let consumed = apply_cuts(store, timer, cuts, to, end_at, out);
         match edge {
             Edge::End => set_end(store, &b, to),
             Edge::Start => set_start(store, timer, &b, to, out),
@@ -553,172 +611,13 @@ pub fn resize(
     Ok(out)
 }
 
-/// Switches the places of two blocks: the blocks from the earlier to the later one are laid out
-/// again from the earlier one's start with the two exchanged, each keeping its length and the
-/// gaps keeping their order. Not allowed for the open (running) block.
-pub fn swap(
-    store: &mut Store,
-    timer: &mut Option<Timer>,
-    now: DateTime<Local>,
-    a: &StretchRef,
-    b: &StretchRef,
-) -> Result<Outcome, String> {
-    let now = now.fixed_offset();
-    let sa = parse(&a.stretch_start).ok_or("Not a time: the stretch start")?;
-    let sb = parse(&b.stretch_start).ok_or("Not a time: the stretch start")?;
-    let all = blocks(store, timer, now, local_date(sa));
-    let (ia, ib) = (
-        find(&all, store, &a.task_id, sa)?,
-        find(&all, store, &b.task_id, sb)?,
-    );
-    let (i, j) = (ia.min(ib), ia.max(ib));
-    if i == j {
-        return Ok(Outcome::default());
-    }
-    let seg = &all[i..=j];
-    if seg.iter().any(|b| b.open) {
-        return Err("The running block cannot be moved".into());
-    }
-    let n = seg.len();
-    let gaps: Vec<Duration> = seg
-        .windows(2)
-        .map(|w| (w[1].start - w[0].plan_end).max(Duration::zero()))
-        .collect();
-    let mut order: Vec<usize> = (0..n).collect();
-    order.swap(0, n - 1);
-    // Where each block goes: (block, start, end).
-    let mut cursor = seg[0].start;
-    let mut placed = vec![];
-    for (p, &k) in order.iter().enumerate() {
-        let end = cursor + (seg[k].plan_end - seg[k].start);
-        placed.push((k, cursor, end));
-        cursor = end + gaps.get(p).copied().unwrap_or_else(Duration::zero);
-    }
-    // Every block lands where it was: nothing to write, log or mark.
-    if placed
-        .iter()
-        .all(|&(k, start, end)| start == seg[k].start && end == seg[k].plan_end)
-    {
-        return Ok(Outcome::default());
-    }
-    // Tracked time cannot move into the future.
-    if placed
-        .iter()
-        .any(|&(k, start, _)| start + (seg[k].end - seg[k].start) > now)
-    {
-        return Err("Tracked time cannot be moved into the future".into());
-    }
-    let mut touched = vec![];
-    for (k, start, end) in placed {
-        let blk = &seg[k];
-        if let Some(si) = blk.saved {
-            let s = &mut store.tasks[blk.task].stretches[si];
-            s.set_span(start, start + (blk.end - blk.start), Some(end));
-        }
-        if !touched.contains(&blk.task) {
-            touched.push(blk.task);
-        }
-    }
-    let mut out = Outcome::default();
-    for ti in touched {
-        let t = &mut store.tasks[ti];
-        t.sort_stretches();
-        touch(t, &mut out);
-    }
-    out.log.push(format!(
-        "swapped \"{}\" and \"{}\" on the timeline",
-        store.tasks[all[ia].task].title, store.tasks[all[ib].task].title
-    ));
-    Ok(out)
-}
-
-/// Moves a block in time, keeping its length, inside the free space between its neighbours (and
-/// not past now, the day's midnight or before midnight). The new start is the nearest of: the whole
-/// minutes of the clock, touching the previous block's end, and the end touching the next block's
-/// start (or now, or the day's midnight); touching wins a tie. Never steals, overlaps or jumps over
-/// a block; `tracked_secs` stays.
-/// Not allowed for the open (running) block.
-pub fn move_block(
-    store: &mut Store,
-    timer: &mut Option<Timer>,
-    now: DateTime<Local>,
-    block: &StretchRef,
-    to_start: &str,
-) -> Result<Outcome, String> {
-    let now = now.fixed_offset();
-    let (all, i, day) = locate(store, timer, now, block)?;
-    let want = ms(parse(to_start).ok_or("Not a time: the new start")?);
-    let b = &all[i];
-    // Only the open block has no saved stretch (`blocks`).
-    let Some(si) = saved_not_open(b) else {
-        return Err("The running block cannot be moved".into());
-    };
-    // The whole planned range moves; its tracked part may not reach into the future.
-    let len = ms(b.plan_end) - ms(b.start);
-    let tracked = ms(b.end) - ms(b.start);
-    let prev = i.checked_sub(1).map(|k| &all[k]);
-    let lo = prev.map_or_else(|| ms(day_start(day, b.start)), |p| ms(p.plan_end));
-    let limit = all
-        .get(i + 1)
-        .map_or_else(|| ms(day_end(day, now)), |n| ms(n.start));
-    let latest = (limit - len).min(ms(now) - tracked).max(lo);
-    let at = pick(
-        want,
-        lo,
-        latest,
-        &[(lo, u8::from(prev.is_none())), (latest, 0)],
-        &[],
-    );
-    let mut out = Outcome::default();
-    if at == ms(b.start) {
-        return Ok(out);
-    }
-    let (from, to) = (from_ms(at, b.start), from_ms(at + tracked, b.start));
-    let t = &mut store.tasks[b.task];
-    t.stretches[si].set_span(from, to, Some(from_ms(at + len, b.start)));
-    t.sort_stretches();
-    touch(t, &mut out);
-    out.log.push(format!(
-        "moved \"{}\" on the timeline: {} → {}",
-        t.title,
-        span(b.start, b.end),
-        span(from, to)
-    ));
-    Ok(out)
-}
-
-/// Deletes one block: its saved stretch goes, and the task stays (with the rest of its stretches);
-/// its tracked time shrinks by the stretch. Not allowed for the open (running) block.
-pub fn delete_block(
-    store: &mut Store,
-    timer: &mut Option<Timer>,
-    now: DateTime<Local>,
-    block: &StretchRef,
-) -> Result<Outcome, String> {
-    let (all, i, _) = locate(store, timer, now.fixed_offset(), block)?;
-    let b = &all[i];
-    let Some(si) = saved_not_open(b) else {
-        return Err("The running block cannot be deleted".into());
-    };
-    let mut out = Outcome::default();
-    out.log.push(format!(
-        "deleted \"{}\" {} from the timeline",
-        store.tasks[b.task].title,
-        span(b.start, b.end)
-    ));
-    settled(store, timer, &mut out, None, |store, _, _| {
-        store.tasks[b.task].stretches.remove(si);
-        Ok(())
-    })?;
-    Ok(out)
-}
-
 /// Moves the planned end of a block (the right edge of a segment: only the planned segment changes,
 /// never tracked time nor the task's plan). The end snaps like any edge (the whole minute, the next block's start) but may lie in the
 /// future; it stays inside the block's day, never reaches into the next block (nothing is stolen)
 /// and never lies before the tracked end (the plan then goes: `plan_end` is None). A fully planned
 /// block keeps at least a minute. The running block needs a saved stretch to hold a plan: before its
 /// first stop it has none and is refused.
+/// TS twin: `resizePlannedEnd` (which refuses every running block).
 pub fn resize_planned(
     store: &mut Store,
     timer: &mut Option<Timer>,
@@ -728,7 +627,7 @@ pub fn resize_planned(
 ) -> Result<Outcome, String> {
     let now = now.fixed_offset();
     let (all, i, day) = locate(store, timer, now, block)?;
-    let want = ms(parse(to).ok_or("Not a time: the new planned end")?);
+    let want = ms(time_of(to, "the new planned end")?);
     let b = &all[i];
     let Some(si) = b.saved else {
         return Err("The running block has nothing saved to plan after yet".into());
@@ -771,6 +670,7 @@ pub fn resize_planned(
 /// no stealing: the range must fit between the neighbours' occupied ranges, begin on the block's
 /// day, end by now, and be at least a minute long (or empty, for a block that is planned beyond it).
 /// Tracked time follows the stretch sum. Not allowed for the running block.
+/// TS twin: `setTrackedRange`.
 pub fn set_tracked_range(
     store: &mut Store,
     timer: &mut Option<Timer>,
@@ -781,8 +681,8 @@ pub fn set_tracked_range(
 ) -> Result<Outcome, String> {
     let now = now.fixed_offset();
     let (all, i, day) = locate(store, timer, now, block)?;
-    let ns = parse(new_start).ok_or("Not a time: the new start")?;
-    let ne = parse(new_end).ok_or("Not a time: the new end")?;
+    let ns = time_of(new_start, "the new start")?;
+    let ne = time_of(new_end, "the new end")?;
     let b = &all[i];
     let Some(si) = saved_not_open(b) else {
         return Err("The running block cannot be edited".into());
@@ -825,10 +725,223 @@ pub fn set_tracked_range(
     Ok(out)
 }
 
+// ---- The edits: a whole block (move, delete) ----------------------------------------------
+
+fn moved_log(title: &str, b: &Block, from: Time, to: Time) -> String {
+    format!(
+        "moved \"{title}\" on the timeline: {} → {}",
+        span(b.start, b.end),
+        span(from, to)
+    )
+}
+
+/// The latest start (ms) of a block with `tracked` ms of tracked time: its tracked part ends by
+/// now; a block with none (all planned) may move anywhere in its day, the future too.
+fn not_past_now(now: Time, tracked: i64) -> i64 {
+    if tracked > 0 {
+        ms(now) - tracked
+    } else {
+        i64::MAX
+    }
+}
+
+/// Moves a block in time, keeping its length. With `steal` (the default) it moves over the other
+/// blocks (`move_over`), taking the time it lands on. Not allowed for the open (running) block.
+///
+/// With `steal: false` (the task page's focus strips) it moves inside the free space between its
+/// neighbours (and not past now, the day's midnight or before midnight). The new start is the
+/// nearest of: the whole minutes of the clock, touching the previous block's end, and the end
+/// touching the next block's start (or now, or the day's midnight); touching wins a tie. Never
+/// steals, overlaps or jumps over a block; `tracked_secs` stays. Its planned part moves with it: the
+/// whole planned range must fit before the next block (or the end of its day), the tracked part
+/// must stay before now.
+/// TS twin: `moveStretch`.
+pub fn move_block(
+    store: &mut Store,
+    timer: &mut Option<Timer>,
+    now: DateTime<Local>,
+    block: &StretchRef,
+    to_start: &str,
+    steal: bool,
+) -> Result<Outcome, String> {
+    let now = now.fixed_offset();
+    let (all, i, day) = locate(store, timer, now, block)?;
+    let want = ms(time_of(to_start, "the new start")?);
+    let b = &all[i];
+    // Only the open block has no saved stretch (`blocks`).
+    let Some(si) = saved_not_open(b) else {
+        return Err("The running block cannot be moved".into());
+    };
+    if steal {
+        return move_over(store, timer, now, &all, i, si, day, want);
+    }
+    // The whole planned range moves; its tracked part may not reach into the future.
+    let len = ms(b.plan_end) - ms(b.start);
+    let tracked = ms(b.end) - ms(b.start);
+    let prev = i.checked_sub(1).map(|k| &all[k]);
+    let lo = prev.map_or_else(|| ms(day_start(day, b.start)), |p| ms(p.plan_end));
+    let limit = all
+        .get(i + 1)
+        .map_or_else(|| ms(day_end(day, now)), |n| ms(n.start));
+    let latest = (limit - len).min(not_past_now(now, tracked)).max(lo);
+    let at = pick(
+        want,
+        lo,
+        latest,
+        &[(lo, u8::from(prev.is_none())), (latest, 0)],
+        &[],
+    );
+    let mut out = Outcome::default();
+    if at == ms(b.start) {
+        return Ok(out);
+    }
+    let (from, to) = (from_ms(at, b.start), from_ms(at + tracked, b.start));
+    let t = &mut store.tasks[b.task];
+    t.stretches[si].set_span(from, to, Some(from_ms(at + len, b.start)));
+    t.sort_stretches();
+    touch(t, &mut out);
+    out.log.push(moved_log(&t.title, b, from, to));
+    Ok(out)
+}
+
+/// Moves the block `all[i]` (its saved stretch `si`) toward the start `want` over the other blocks
+/// of its day, keeping its length (its planned part moves with it): it may pass them, and it takes
+/// the time it lands on from them, as placing a task takes time from the block under it
+/// (`place_task`): a block it covers whole is consumed, one it overlaps at an end is trimmed there,
+/// one it lands inside is split, keeping both ends (the tail a stretch of its own, with the planned
+/// part). It stays in its day with its tracked part before now, and never overlaps the open block:
+/// it stops before it, or (a fully planned block with the pointer past the open block's start, when
+/// there is room) lands after it. The new start is the nearest of the whole minutes, touching
+/// another block's end or start, and the limits (touching wins a tie). Refused when there is no
+/// room. The others' tracked time follows their stretches (`settle`).
+/// TS twin: `moveOver`.
+#[allow(clippy::too_many_arguments)]
+fn move_over(
+    store: &mut Store,
+    timer: &mut Option<Timer>,
+    now: Time,
+    all: &[Block],
+    i: usize,
+    si: usize,
+    day: NaiveDate,
+    want: i64,
+) -> Result<Outcome, String> {
+    let b = &all[i];
+    let len = ms(b.plan_end) - ms(b.start);
+    let tracked = ms(b.end) - ms(b.start);
+    let others: Vec<&Block> = all
+        .iter()
+        .enumerate()
+        .filter(|&(k, _)| k != i)
+        .map(|(_, n)| n)
+        .collect();
+    let mut lo = ms(day_start(day, b.start));
+    let mut hi = (ms(day_end(day, now)) - len).min(not_past_now(now, tracked));
+    match others.iter().find(|n| n.open) {
+        Some(o) if want >= ms(o.start) && ms(o.plan_end) <= hi => lo = lo.max(ms(o.plan_end)),
+        Some(o) => hi = hi.min(ms(o.start) - len),
+        None => {}
+    }
+    if hi < lo {
+        return Err("There is no room there".into());
+    }
+    let mut stops = vec![(lo, 1), (hi, 0)];
+    stops.extend(
+        others
+            .iter()
+            .flat_map(|n| [(ms(n.plan_end), 0), (ms(n.start) - len, 0)]),
+    );
+    let at = pick(want, lo, hi, &stops, &[]);
+    let mut out = Outcome::default();
+    if at == ms(b.start) {
+        return Ok(out);
+    }
+    let end = at + len;
+    let (from, to, plan) = (
+        from_ms(at, b.start),
+        from_ms(at + tracked, b.start),
+        from_ms(end, b.start),
+    );
+    // What the new span does to each other block it reaches into.
+    let (mut cuts, mut splits) = (vec![], vec![]);
+    for &n in &others {
+        let (s, e) = (ms(n.start), ms(n.plan_end));
+        if n.open || e <= at || s >= end {
+            continue;
+        }
+        if s < at && end < e {
+            splits.push(n);
+        } else if s >= at && e <= end {
+            cuts.push((n, Cut::Whole));
+        } else if s < at {
+            cuts.push((n, Cut::End));
+        } else {
+            cuts.push((n, Cut::Start));
+        }
+    }
+    let mut tasks: Vec<usize> = cuts.iter().map(|(n, _)| n.task).collect();
+    tasks.extend(splits.iter().map(|n| n.task));
+    tasks.push(b.task);
+    settled(store, timer, &mut out, None, |store, timer, out| {
+        store.tasks[b.task].stretches[si].set_span(from, to, Some(plan));
+        let consumed = apply_cuts(store, timer, cuts, plan, from, out);
+        for &n in &splits {
+            clip_end(store, n, from);
+        }
+        remove_consumed(store, consumed);
+        for &n in &splits {
+            let tail = Stretch::spanning(plan, n.end.max(plan), Some(n.plan_end));
+            store.tasks[n.task].stretches.push(tail);
+        }
+        for &ti in &tasks {
+            store.tasks[ti].sort_stretches();
+        }
+        touch(&mut store.tasks[b.task], out);
+        Ok(())
+    })?;
+    out.log.push(moved_log(&store.tasks[b.task].title, b, from, to));
+    Ok(out)
+}
+
+/// Deletes one block: its saved stretch goes, and the task stays (with the rest of its stretches);
+/// its tracked time shrinks by the stretch. Not allowed for the open (running) block. A block
+/// continued from the day before can be named by the midnight it is drawn from (`locate_continued`):
+/// its whole stretch goes.
+/// No TS twin: nothing of it is previewed.
+pub fn delete_block(
+    store: &mut Store,
+    timer: &mut Option<Timer>,
+    now: DateTime<Local>,
+    block: &StretchRef,
+) -> Result<Outcome, String> {
+    let now = now.fixed_offset();
+    let (all, i) = match locate(store, timer, now, block) {
+        Ok((all, i, _)) => (all, i),
+        Err(e) => locate_continued(store, timer, now, block).ok_or(e)?,
+    };
+    let b = &all[i];
+    let Some(si) = saved_not_open(b) else {
+        return Err("The running block cannot be deleted".into());
+    };
+    let mut out = Outcome::default();
+    out.log.push(format!(
+        "deleted \"{}\" {} from the timeline",
+        store.tasks[b.task].title,
+        span(b.start, b.end)
+    ));
+    settled(store, timer, &mut out, None, |store, _, _| {
+        store.tasks[b.task].stretches.remove(si);
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+// ---- Placing a task, a planned block, a break: `timeline/place.rs` ------------------------------
+
 mod commands;
 pub use commands::*;
 mod place;
-pub use place::place_task;
+pub use place::{add_break, place_task};
 
 #[cfg(test)]
 mod cases;

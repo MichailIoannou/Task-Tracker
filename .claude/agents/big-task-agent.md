@@ -1,6 +1,6 @@
 ---
 name: big-task-agent
-description: Big loop tasks (refactoring across modules, data-model / saved-field / event changes) and every task that changes how the timeline behaves or looks, whatever its size. One at a time. Not for tests-only, e2e, documentation or behaviour-unchanged refactoring: those go by size to quick / task-agent.
+description: "Big loop tasks (refactoring across modules, data-model / saved-field / event changes) and every task that changes how the timeline behaves or looks, whatever its size. One at a time. Not for tests-only, e2e, documentation or behaviour-unchanged refactoring: those go by size to quick / task-agent."
 model: opus
 effort: medium
 tools: Read, Edit, Write, Bash, Grep, Glob

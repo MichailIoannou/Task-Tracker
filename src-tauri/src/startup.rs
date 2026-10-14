@@ -48,7 +48,7 @@ pub fn start_up(store: &mut Store, now: DateTime<Local>) -> Startup {
 /// `start_up` with the interrupted limit as a parameter.
 fn start_up_within(store: &mut Store, now: DateTime<Local>, limit_secs: i64) -> Startup {
     let interrupted = store.timer.as_ref().and_then(|t| {
-        let task = store.tasks.iter().find(|k| k.id == t.task_id)?;
+        let task = store.task(&t.task_id)?;
         is_interrupted_tracking(t, true, now, limit_secs).then(|| (t.clone(), task.title.clone()))
     });
     if let Some((saved, title)) = interrupted {
@@ -118,9 +118,9 @@ pub fn resolve_interruption(
     now: DateTime<Local>,
 ) -> Resolution {
     let still_saved = live_timer_is_none && store.timer.as_ref().is_some_and(|t| t.task_id == task_id);
-    let task_exists = store.tasks.iter().any(|t| t.id == task_id);
+    let task_exists = store.task(task_id).is_some();
     if extend && still_saved && task_exists {
-        store.unfreeze_day_at(stopped_at, now);
+        store.unfreeze_day(Some(stopped_at), now);
         let mut restored = restore_timer(store.timer.as_ref(), now, true);
         let mut rollover = None;
         if let Some(r) = restored.as_ref().and_then(|t| store.roll_over(t, now)) {
@@ -178,9 +178,7 @@ mod tests {
         s.day = Some(crate::day::DayTracker {
             date: date.into(),
             started_at: started.to_rfc3339(),
-            frozen_secs: 0,
             frozen_since: None,
-            late_secs: 0,
         });
     }
 
@@ -271,7 +269,7 @@ mod tests {
         assert_eq!((t.task_id.as_str(), t.elapsed_secs), (id.as_str(), 300 + 7200));
         assert!(r.credited.is_none() && r.rollover.is_none());
         let d = s.day("2026-03-10").unwrap();
-        assert_eq!((d.frozen_since.clone(), d.frozen_secs), (None, 0));
+        assert_eq!(d.frozen_since, None);
         assert_eq!(s.timer.as_ref().unwrap().task_id, id);
     }
 

@@ -1,16 +1,12 @@
 use crate::blocks::local_date;
 use crate::day::DayTracker;
-use crate::timer::{round_quarter_secs, SavedTimer, Timer};
+use crate::timer::{round_minute_secs, SavedTimer, Timer};
 use chrono::{DateTime, Duration, Local};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// The fixed tag (and default task title) of time not spent on a task.
 pub const BREAK_NAME: &str = "Break";
-
-const TAG_COLORS: [&str; 9] = [
-    "nord11", "nord13", "nord7", "nord8", "nord9", "nord10", "nord12", "nord14", "nord15",
-];
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "kebab-case")]
@@ -79,7 +75,7 @@ pub struct Task {
     /// Its duration is time actually tracked, so starting it again continues from there.
     #[serde(default)]
     pub tracked: bool,
-    /// The exact seconds tracked on it (what `duration` shows rounded to 15 minutes). Files without
+    /// The exact seconds tracked on it (what `duration` shows rounded to the minute). Files without
     /// it load as 0 and `migrated_tasks` fills it from `duration` for a tracked task.
     #[serde(default)]
     pub tracked_secs: u64,
@@ -104,10 +100,18 @@ pub struct Stretch {
 }
 
 /// The stretch spawned for a task with no time left to track (tracked >= plan).
-pub(crate) const FALLBACK_SECS: i64 = 15 * 60;
+pub(crate) const FALLBACK_SECS: i64 = crate::timer::QUARTER_SECS as i64;
 
 /// Two stretches of one task this close (or overlapping) are one stretch (`TOUCH_GAP_MS` in timelineRules.ts).
 pub(crate) const TOUCH_GAP_MS: i64 = 1000;
+
+/// A session of a task that starts this soon after the task's last stretch ended, with nothing
+/// else tracked in between, continues that stretch (`Store::credit_tracked`). A session's start is
+/// counted back from its end by the seconds the timer ticked, and the timer misses the odd second
+/// (the part of a second before its first tick, a restart of the app), so a session that went
+/// straight on, or one after a day stopped and started again at once, would otherwise leave a
+/// gap of a few seconds and a second block.
+pub(crate) const SESSION_GAP_MS: i64 = 5000;
 
 /// Whether a stretch starting at `next_start` touches one ending at `prev_end`: no more than
 /// `TOUCH_GAP_MS` after it, or before it (an overlap).
@@ -202,15 +206,15 @@ impl Task {
         self.stretches.sort_by_key(|s| parse_time(&s.start));
     }
 
-    /// A task at rest: its duration is its tracked time rounded to 15 minutes, as crediting sets it
+    /// A task at rest: its duration is its tracked time rounded to the minute, as crediting sets it
     /// (a timed task keeps its plan, so callers skip this for it).
     pub(crate) fn rederive_duration(&mut self) {
         self.set_duration_from_secs(self.tracked_secs);
     }
 
-    /// Sets the duration to `secs` rounded to 15 minutes (what crediting does with the exact time).
+    /// Sets the duration to `secs` rounded to the minute (what crediting does with the exact time).
     pub(crate) fn set_duration_from_secs(&mut self, secs: u64) {
-        self.duration = round_quarter_secs(secs) as f64 / 3600.0;
+        self.duration = round_minute_secs(secs) as f64 / 3600.0;
     }
 
     /// The seconds planned beyond the tracked ends: each stretch's `planned_end - end`.
@@ -223,7 +227,7 @@ impl Task {
 
     /// A task at rest after a timeline edit keeps its plan: planned time need not be on the timeline
     /// and planned segments never change it. Only tracked time grown past the plan raises the plan
-    /// to the tracked time, exactly (not rounded to 15 minutes).
+    /// to the tracked time, exactly (not rounded to the minute).
     pub(crate) fn fit_duration(&mut self) {
         self.duration = self.duration.max(self.tracked_secs as f64 / 3600.0);
     }
@@ -268,6 +272,16 @@ impl Task {
             fmt_time(start.fixed_offset()),
             fmt_time(at.fixed_offset()),
         ));
+    }
+
+    /// Sets the exact tracked time to `secs`: the seconds added since the previous total are
+    /// recorded as a stretch ending at `at`, the duration follows, and the task counts as tracked.
+    pub(crate) fn record_tracked(&mut self, secs: u64, at: DateTime<Local>) {
+        self.set_duration_from_secs(secs);
+        self.tracked = true;
+        self.add_stretch(secs.saturating_sub(self.tracked_secs), at);
+        self.tracked_secs = secs;
+        self.trim_stretches(secs);
     }
 
     /// Saves a stretch `[start, end]` among the others, oldest first; nothing else is
@@ -382,41 +396,6 @@ pub struct Store {
     pub timer: Option<SavedTimer>,
 }
 
-/// Reads the tasks of a file written before `tracked_secs` existed: a tracked task's exact time is
-/// taken from its duration. A task saved with the field keeps it, 0 included (a tracked task whose
-/// stretches were all removed must not get its time back without a stretch).
-fn migrated_tasks<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Task>, D::Error> {
-    let values = Vec::<serde_json::Value>::deserialize(d)?;
-    values
-        .into_iter()
-        .map(|v| {
-            let older = v.get("trackedSecs").is_none();
-            let mut t = Task::deserialize(v).map_err(serde::de::Error::custom)?;
-            if older && t.tracked {
-                t.tracked_secs = round_secs(t.duration);
-            }
-            Ok(t)
-        })
-        .collect()
-}
-
-/// Reads an optional section that may be damaged: one that cannot be read is dropped (and logged
-/// to stderr, which the app records) so the tasks and tags beside it still load.
-fn lenient<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: serde::de::DeserializeOwned,
-{
-    let value = Option::<serde_json::Value>::deserialize(d)?;
-    Ok(value.and_then(|v| match serde_json::from_value::<T>(v) {
-        Ok(t) => Some(t),
-        Err(e) => {
-            eprintln!("warning: dropped an unreadable section of data.json: {e}");
-            None
-        }
-    }))
-}
-
 /// Data files the app refused to read; `save` leaves these alone so they are never overwritten.
 static SAVE_BLOCKED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
 
@@ -475,6 +454,24 @@ pub(crate) fn needs_pre_merge_copy(notes: &[MergeNote]) -> bool {
 }
 
 impl Store {
+    /// The index of task `id`, or the "task not found" error.
+    pub fn task_pos(&self, id: &str) -> Result<usize, String> {
+        self.tasks
+            .iter()
+            .position(|t| t.id == id)
+            .ok_or_else(|| format!("task not found: {id}"))
+    }
+
+    /// Task `id`, if it exists.
+    pub fn task(&self, id: &str) -> Option<&Task> {
+        self.tasks.iter().find(|t| t.id == id)
+    }
+
+    /// Task `id` for changing it, if it exists.
+    pub fn task_mut(&mut self, id: &str) -> Option<&mut Task> {
+        self.tasks.iter_mut().find(|t| t.id == id)
+    }
+
     /// A missing file gives an empty store. The app reads files through `from_json`; tests load them here.
     #[cfg(test)]
     pub fn load(path: &Path) -> Result<Store, String> {
@@ -490,135 +487,10 @@ impl Store {
         Store::from_json_noting(text).map(|(store, _)| store)
     }
 
-    pub fn migrated(self) -> Store {
-        self.migrated_noting().0
-    }
-
-    /// `migrated`, plus what the load-time stretch merge joined (empty for a clean file).
-    pub(crate) fn migrated_noting(mut self) -> (Store, Vec<MergeNote>) {
-        let notes = self.migrate();
-        (self, notes)
-    }
-
     /// `from_json` that also returns what the load-time stretch merge joined.
     pub(crate) fn from_json_noting(text: &str) -> Result<(Store, Vec<MergeNote>), String> {
         let store: Store = serde_json::from_str(text).map_err(|e| e.to_string())?;
         Ok(store.migrated_noting())
-    }
-
-    /// The one place old data is brought forward, run on every load and import: the Break tag
-    /// exists (`ensure_break_tag`), and a task the old code made for untracked time (titled
-    /// "Untracked", tagged Other) becomes a break (titled "Break", tagged Break instead of Other).
-    /// The Other tag itself stays, now an ordinary tag.
-    fn migrate(&mut self) -> Vec<MergeNote> {
-        // Touching stretches of one task become one (see `merge_adjacent_stretches`); the saved
-        // timer's task moves its elapsed time with its tracked time.
-        let mut saved = self.timer.take();
-        let timed = saved.as_mut().map(|r| (r.task_id.as_str(), &mut r.elapsed_secs));
-        let mut notes = self.merge_stretches_noting(timed).notes;
-        // `tracked_secs` is the stretch sum of a task that has stretches: a file where it is not
-        // (an edit that grew it) is repaired, the timer's elapsed time moving with it.
-        for t in self.tasks.iter_mut().filter(|t| !t.stretches.is_empty()) {
-            let sum = t.stretch_secs();
-            let d = sum - t.tracked_secs as i64;
-            if d == 0 {
-                continue;
-            }
-            shift_secs(&mut t.tracked_secs, d);
-            t.tracked |= sum > 0;
-            if let Some(r) = saved.as_mut().filter(|r| r.task_id == t.id) {
-                shift_secs(&mut r.elapsed_secs, d);
-            }
-            notes.push(MergeNote {
-                title: t.title.clone(),
-                joined: 0,
-                d,
-            });
-        }
-        self.timer = saved;
-        let brk = self.ensure_break_tag();
-        let other = self
-            .tags
-            .iter()
-            .find(|t| t.name.eq_ignore_ascii_case("Other"))
-            .map(|t| t.id.clone());
-        let Some(other) = other else { return notes };
-        for t in self
-            .tasks
-            .iter_mut()
-            .filter(|t| t.title == "Untracked" && t.tag_ids.contains(&other))
-        {
-            t.title = BREAK_NAME.to_string();
-            t.tag_ids.retain(|id| *id != other);
-            if !t.tag_ids.contains(&brk) {
-                t.tag_ids.push(brk.clone());
-            }
-        }
-        notes
-    }
-
-    /// The merge behind `merge_adjacent_stretches`, over the timed task's id and elapsed time (a
-    /// `Timer` or a `SavedTimer`, so load can use it too); also says, per changed task, what it
-    /// joined, and whether the elapsed time moved.
-    pub(crate) fn merge_stretches_noting(&mut self, mut timed: Option<(&str, &mut u64)>) -> MergeReport {
-        let mut changed = vec![];
-        let mut notes = vec![];
-        let mut moved = false;
-        for t in self.tasks.iter_mut() {
-            let count = t.stretches.len();
-            let Some(d) = t.merge_stretches() else { continue };
-            notes.push(MergeNote {
-                title: t.title.clone(),
-                joined: count - t.stretches.len() + 1,
-                d,
-            });
-            if d != 0 {
-                let elapsed = timed
-                    .as_mut()
-                    .filter(|(id, _)| *id == t.id)
-                    .map(|(_, e)| &mut **e);
-                moved |= t.retime(d, elapsed);
-            }
-            t.updated_at = now();
-            changed.push(t.clone());
-        }
-        MergeReport {
-            changed,
-            notes,
-            moved,
-        }
-    }
-
-    /// The id of the Break tag, read-only. Every loaded or imported store has it (`migrate`
-    /// makes it, and `delete_tag` / `update_tag` keep it), so `None` only happens for a bare
-    /// `Store::default()`; callers fall back to `ensure_break_tag` then.
-    pub fn break_tag_id(&self) -> Option<String> {
-        self.tags
-            .iter()
-            .find(|t| is_break_name(&t.name))
-            .map(|t| t.id.clone())
-    }
-
-    /// Makes the Break tag if missing and fixes it (named "Break", not tracked); returns its id.
-    /// Run by `migrate` on every load and import. A tag made here is not announced: it is only
-    /// made where the list has none, which a loaded store never is.
-    pub(crate) fn ensure_break_tag(&mut self) -> String {
-        if let Some(t) = self.tags.iter_mut().find(|t| is_break_name(&t.name)) {
-            t.name = BREAK_NAME.to_string();
-            t.track = false;
-            return t.id.clone();
-        }
-        let tag = self.create_tag(BREAK_NAME);
-        self.update_tag(Tag { track: false, ..tag })
-            .expect("just created")
-            .id
-    }
-
-    /// Whether the task carries the Break tag.
-    pub fn is_break(&self, task: &Task) -> bool {
-        self.tags
-            .iter()
-            .any(|g| is_break_name(&g.name) && task.tag_ids.contains(&g.id))
     }
 
     /// The data file's text: the whole store, pretty-printed. `save` writes it, and so does the Android export (`uri_files.rs`).
@@ -672,192 +544,12 @@ impl Store {
         self.tags = other.tags;
         self.migrate();
     }
-
-    pub fn create_task(&mut self, new: NewTask) -> Task {
-        let now = now();
-        let mut date = new.date;
-        stamp_date(&mut date, new.status);
-        let task = Task {
-            id: uuid::Uuid::new_v4().to_string(),
-            title: new.title,
-            date,
-            duration: new.duration,
-            status: new.status,
-            tag_ids: new.tag_ids,
-            description: String::new(),
-            custom_properties: vec![],
-            completed_at: (new.status == TaskStatus::Done).then(|| now.clone()),
-            created_at: now.clone(),
-            updated_at: now,
-            tracked: false,
-            tracked_secs: 0,
-            stretches: vec![],
-        };
-        self.tasks.push(task.clone());
-        task
-    }
-
-    /// Like `create_task`, but a task named like another task of its day (see `find_day_twin`) is
-    /// merged into that one instead (its plan adds nothing); returns the surviving task and the
-    /// id of the created task that was absorbed, if any.
-    pub fn create_or_merge_task(
-        &mut self,
-        new: NewTask,
-        timer: &mut Option<Timer>,
-    ) -> (Task, Option<String>) {
-        let created = self.create_task(new);
-        let Some(twin) = self
-            .find_day_twin(&created.id, &created.title)
-            .map(|t| t.id.clone())
-        else {
-            return (created, None);
-        };
-        let set_duration = |store: &mut Self, secs: f64| {
-            if let Some(t) = store.tasks.iter_mut().find(|t| t.id == created.id) {
-                t.duration = secs;
-            }
-        };
-        // The new task brings no time of its own to the merge.
-        set_duration(self, 0.0);
-        match self.merge_tasks(&twin, &created.id, timer) {
-            Ok(kept) => (kept, Some(created.id)),
-            Err(_) => {
-                set_duration(self, created.duration);
-                (created, None)
-            }
-        }
-    }
-
-    /// `running`: the task's timer is running, so a changed duration is its plan, not its tracked time.
-    pub fn update_task(&mut self, mut task: Task, running: bool) -> Result<Task, String> {
-        let old = self
-            .tasks
-            .iter_mut()
-            .find(|t| t.id == task.id)
-            .ok_or_else(|| format!("task not found: {}", task.id))?;
-        let now = now();
-        stamp_date(&mut task.date, task.status);
-        task.tracked |= old.tracked;
-        // The exact time is only changed by tracking, or by editing the duration of a task at rest
-        // down: an edit never adds tracked time, which would have no stretch on the timeline.
-        // Stretches belong to the backend (the caller's copy may be stale); an edit that shrinks the
-        // exact time shortens them from the end, one that grows it leaves them alone. A task with
-        // stretches then has their sum as tracked time: a longer duration is only the plan.
-        let edited = old.tracked && !running && round_secs(task.duration) != round_secs(old.duration);
-        let secs = if edited {
-            round_secs(task.duration).min(old.tracked_secs)
-        } else {
-            old.tracked_secs
-        };
-        task.stretches = old.stretches.clone();
-        task.trim_stretches(secs);
-        task.tracked_secs = if task.stretches.is_empty() {
-            secs
-        } else {
-            task.stretch_secs() as u64
-        };
-        task.created_at = old.created_at.clone();
-        task.updated_at = now.clone();
-        task.completed_at = match (task.status, old.status) {
-            (TaskStatus::Done, TaskStatus::Done) => old.completed_at.clone().or(Some(now)),
-            (TaskStatus::Done, _) => Some(now),
-            _ => None,
-        };
-        *old = task.clone();
-        Ok(task)
-    }
-
-    pub fn delete_task(&mut self, id: &str) -> Result<(), String> {
-        let before = self.tasks.len();
-        self.tasks.retain(|t| t.id != id);
-        if self.tasks.len() == before {
-            return Err(format!("task not found: {id}"));
-        }
-        Ok(())
-    }
-
-    /// Moves a task to just before `before_id`, or to the end when `None`. The stored order is the manual order.
-    pub fn move_task(&mut self, id: &str, before_id: Option<&str>) -> Result<(), String> {
-        let from = self
-            .tasks
-            .iter()
-            .position(|t| t.id == id)
-            .ok_or_else(|| format!("task not found: {id}"))?;
-        if let Some(b) = before_id {
-            if !self.tasks.iter().any(|t| t.id == b) {
-                return Err(format!("task not found: {b}"));
-            }
-            if b == id {
-                return Ok(());
-            }
-        }
-        let task = self.tasks.remove(from);
-        let to = match before_id {
-            Some(b) => self
-                .tasks
-                .iter()
-                .position(|t| t.id == b)
-                .unwrap_or(self.tasks.len()),
-            None => self.tasks.len(),
-        };
-        self.tasks.insert(to, task);
-        Ok(())
-    }
-
-    pub fn create_tag(&mut self, name: &str) -> Tag {
-        let name = name.trim();
-        if let Some(existing) = self
-            .tags
-            .iter()
-            .find(|t| t.name.to_lowercase() == name.to_lowercase())
-        {
-            return existing.clone();
-        }
-        let tag = Tag {
-            id: uuid::Uuid::new_v4().to_string(),
-            name: name.to_string(),
-            color: TAG_COLORS[self.tags.len() % TAG_COLORS.len()].to_string(),
-            track: true,
-        };
-        self.tags.push(tag.clone());
-        tag
-    }
-
-    /// The Break tag keeps its name and stays untracked; only its colour changes. No other tag may
-    /// take the name.
-    pub fn update_tag(&mut self, mut tag: Tag) -> Result<Tag, String> {
-        let old = self
-            .tags
-            .iter_mut()
-            .find(|t| t.id == tag.id)
-            .ok_or_else(|| format!("tag not found: {}", tag.id))?;
-        if is_break_name(&old.name) {
-            tag.name = BREAK_NAME.to_string();
-            tag.track = false;
-        } else if is_break_name(&tag.name) {
-            return Err(format!("the name \"{BREAK_NAME}\" is taken by the Break tag"));
-        }
-        *old = tag.clone();
-        Ok(tag)
-    }
-
-    pub fn delete_tag(&mut self, id: &str) -> Result<(), String> {
-        if self.tags.iter().any(|t| t.id == id && is_break_name(&t.name)) {
-            return Err(format!("the {BREAK_NAME} tag cannot be deleted"));
-        }
-        let before = self.tags.len();
-        self.tags.retain(|t| t.id != id);
-        if self.tags.len() == before {
-            return Err(format!("tag not found: {id}"));
-        }
-        for task in &mut self.tasks {
-            task.tag_ids.retain(|t| t != id);
-        }
-        Ok(())
-    }
 }
 
 mod merge;
+mod migrate;
+mod task;
 pub(crate) use merge::MergeNote;
+use migrate::{lenient, migrated_tasks};
 #[cfg(test)]
 mod tests;

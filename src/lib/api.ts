@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Edge } from '$lib/timelineRules';
+import type { BlockRef, Edge } from '$lib/timelineRules';
 import type {
 	DayTracker,
 	LogEntry,
@@ -49,32 +49,27 @@ export const startTimer = (task: Pick<Task, 'id'>, elapsedSecs = 0) =>
 export const pauseTimer = () => invoke<void>('pause_timer');
 export const resumeTimer = () => invoke<void>('resume_timer');
 
-/** A timeline block: its task and the start of its stretch (epoch ms). Any `TimelineBlock` fits. */
-export type StretchRef = { taskId: string; start: number };
 const iso = (ms: number) => new Date(ms).toISOString();
-const named = (r: StretchRef) => ({ taskId: r.taskId, stretchStart: iso(r.start) });
-const block = (r: StretchRef) => ({ block: named(r) });
+const named = (r: BlockRef) => ({ taskId: r.taskId, stretchStart: iso(r.start) });
+const block = (r: BlockRef) => ({ block: named(r) });
 
 /**
  * Moves one edge of a timeline block to `to` (epoch ms); `steal` false stops at the adjacent block
  * instead of taking its time.
  */
-export const resizeStretch = (r: StretchRef, edge: Edge, to: number, steal = true) =>
+export const resizeStretch = (r: BlockRef, edge: Edge, to: number, steal = true) =>
 	invoke<void>('resize_stretch', { ...block(r), edge, to: iso(to), steal });
-/** Moves a timeline block in time (keeping its length) so that it starts near `toStart`. */
-export const moveStretch = (r: StretchRef, toStart: number) =>
-	invoke<void>('move_stretch', { ...block(r), toStart: iso(toStart) });
+/** Moves a timeline block in time (keeping its length) so that it starts near `toStart`; with `steal` over other blocks, taking their time. */
+export const moveStretch = (r: BlockRef, toStart: number, steal = true) =>
+	invoke<void>('move_stretch', { ...block(r), toStart: iso(toStart), steal });
 /** Deletes one timeline block (its stretch); the task stays with its other stretches. */
-export const deleteStretch = (r: StretchRef) => invoke<void>('delete_stretch', block(r));
+export const deleteStretch = (r: BlockRef) => invoke<void>('delete_stretch', block(r));
 /** Moves only the planned end of a timeline block (its right edge); tracked time never changes, and the end may lie in the future. */
-export const resizePlannedEnd = (r: StretchRef, to: number) =>
+export const resizePlannedEnd = (r: BlockRef, to: number) =>
 	invoke<void>('resize_planned_end', { ...block(r), to: iso(to) });
 /** Sets the tracked range of a timeline block (the tracked end of a fully planned one); the planned end stays. */
-export const setStretchRange = (r: StretchRef, start: number, end: number) =>
+export const setStretchRange = (r: BlockRef, start: number, end: number) =>
 	invoke<void>('set_stretch_range', { ...block(r), start: iso(start), end: iso(end) });
-/** Switches the places of two timeline blocks. */
-export const swapStretches = (a: StretchRef, b: StretchRef) =>
-	invoke<void>('swap_stretches', { a: named(a), b: named(b) });
 
 /**
  * Places a task on the timeline from `at` (epoch ms): tracked time after the fact when `at` is in the
@@ -82,6 +77,8 @@ export const swapStretches = (a: StretchRef, b: StretchRef) =>
  */
 export const placeTaskAt = (taskId: string, at: number) =>
 	invoke<void>('place_task_at', { taskId, at: iso(at) });
+/** Adds a break (a new Break task) of up to 15 minutes at `at` (epoch ms), cut short by the next block, now and the day's end (the backend's `add_break` rule). */
+export const addBreakAt = (at: number) => invoke<void>('add_break_at', { at: iso(at) });
 
 export const getDay = () => invoke<DayTracker | null>('get_day');
 export const startDay = () => invoke<void>('start_day');
@@ -100,6 +97,9 @@ export const showPopup = () => invoke<void>('show_popup');
 export const autoShowPopup = () => invoke<void>('auto_show_popup');
 /** Closes the popup by hand: nothing re-shows it until a manual open, a new break or a time-up. */
 export const dismissPopup = () => invoke<void>('dismiss_popup');
+
+/** The global key the app itself registers for the popup (Windows), or `null` where a command is bound in the desktop's settings instead (Linux). */
+export const getPopupShortcut = () => invoke<string | null>('get_popup_shortcut');
 
 export const getPopupMonitors = () => invoke<PopupMonitor[]>('get_popup_monitors');
 /** `null` puts the popup on the primary monitor. */

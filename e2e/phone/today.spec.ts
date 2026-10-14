@@ -82,7 +82,6 @@ test('a running day with nothing timed says so', async ({ page }) => {
 		window.__fake.emit('day-changed', {
 			date: '2026-10-07',
 			startedAt: new Date().toISOString(),
-			frozenSecs: 0,
 			frozenSince: null
 		});
 	});

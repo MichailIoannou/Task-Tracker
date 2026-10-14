@@ -185,12 +185,45 @@ describe('movePreview', () => {
 			null,
 			at(12)
 		);
+		const none = { removed: [], cut: [], taken: [] };
 		expect(movePreview(blocks, 0, at(9, 13, 20), at(12))).toEqual({
 			start: at(9, 13),
-			end: at(9, 33)
+			end: at(9, 33),
+			...none
 		});
-		expect(movePreview(blocks, 0, at(9, 40), at(12))).toEqual({ start: at(9, 15), end: at(9, 35) });
-		expect(movePreview(blocks, 1, at(10), at(12))).toEqual({ start: at(10), end: at(10, 25) });
+		// Without stealing it stops at the next block; with it, it trims that block.
+		expect(movePreview(blocks, 0, at(9, 40), at(12), false)).toEqual({
+			start: at(9, 15),
+			end: at(9, 35),
+			...none
+		});
+		expect(movePreview(blocks, 0, at(9, 40), at(12))).toEqual({
+			start: at(9, 40),
+			end: at(10),
+			removed: [],
+			cut: [{ index: 1, start: at(9, 35), end: at(9, 40) }],
+			taken: [1]
+		});
+		expect(movePreview(blocks, 0, at(9, 30), at(12))).toEqual({
+			start: at(9, 30),
+			end: at(9, 50),
+			removed: [],
+			cut: [{ index: 1, start: at(9, 50), end: at(10) }],
+			taken: [1]
+		});
+		// Covering it whole, it consumes it.
+		expect(movePreview(blocks, 1, at(8, 55), at(12))).toEqual({
+			start: at(8, 55),
+			end: at(9, 20),
+			removed: [0],
+			cut: [],
+			taken: [0]
+		});
+		expect(movePreview(blocks, 1, at(10), at(12))).toEqual({
+			start: at(10),
+			end: at(10, 25),
+			...none
+		});
 		const r = buildBlocks([task('r')], tags, timer('r', 900), at(10));
 		expect(movePreview(r, 0, at(9), at(10))).toBeNull();
 	});

@@ -6,6 +6,8 @@ use crate::changes::{apply, Ctx};
 use tauri::{AppHandle, Runtime};
 
 fn record(c: &mut Ctx, out: Outcome) {
+    // Created first: `record_updated` puts a later copy over the created one.
+    c.changes.created.extend(out.created);
     for line in out.log {
         c.log(line);
     }
@@ -50,8 +52,7 @@ pub(crate) fn place_task_with<R: Runtime>(
     edit(app, |c, now| {
         let out = place_task(c.store, c.timer, now, &task_id, &at)?;
         if out.started {
-            c.store.start_day(now);
-            c.changes.day = true;
+            crate::tracking::begin_day(c);
         }
         Ok(out)
     })
@@ -70,17 +71,18 @@ pub fn resize_stretch(
     resize_stretch_with(&app, block, edge, to, steal.unwrap_or(true))
 }
 
-/// Switches the places of two blocks of the Today timeline.
-#[tauri::command]
-pub fn swap_stretches(app: AppHandle, a: StretchRef, b: StretchRef) -> Result<(), String> {
-    edit(&app, |c, now| swap(c.store, c.timer, now, &a, &b))
-}
-
 /// Moves a block of the Today timeline in time, keeping its length.
+/// `steal` (default true) false keeps it in the free space between its neighbours instead of
+/// letting it move over them, taking their time.
 #[tauri::command]
-pub fn move_stretch(app: AppHandle, block: StretchRef, to_start: String) -> Result<(), String> {
+pub fn move_stretch(
+    app: AppHandle,
+    block: StretchRef,
+    to_start: String,
+    steal: Option<bool>,
+) -> Result<(), String> {
     edit(&app, |c, now| {
-        move_block(c.store, c.timer, now, &block, &to_start)
+        move_block(c.store, c.timer, now, &block, &to_start, steal.unwrap_or(true))
     })
 }
 
@@ -113,4 +115,11 @@ pub fn set_stretch_range(
     edit(&app, |c, now| {
         set_tracked_range(c.store, c.timer, now, &block, &start, &end)
     })
+}
+
+/// Adds a break of 15 minutes at `at` on the Today timeline, cut short by the next block, now and the
+/// day's end (a click on empty space).
+#[tauri::command]
+pub fn add_break_at(app: AppHandle, at: String) -> Result<(), String> {
+    edit(&app, |c, now| add_break(c.store, c.timer, now, &at))
 }

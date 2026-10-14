@@ -1,0 +1,23 @@
+Loop 16, started 2026-10-13 12:39: the console of scripts/run-loop.py, written by the script.
+
+12:39:36 nothing to do; waiting for goals or tasks (the Bookkeeper still works the inbox)
+12:39:42 9 new line(s) in LIVE-NOTES.md; Bookkeeper (agent) starts
+12:40:11 START run 1 at 12:40 - 0:00 of 0.5 h; 5-hour limit 8% used (no new run from 80%), week 8%
+13:03:45 START run 2 at 13:03 - 0:24 of 0.5 h; 5-hour limit 14% used (no new run from 80%), week 9%
+13:09:41 STOP - time budget reached after 2 run(s) - 0:30 of 0.5 h; 5-hour limit 14% used (no new run from 80%), week 9%
+
+Status at 13:09:41 (the loop ended):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LOOP 16 · RUN 2
+  Time    ████████████████████████  00m00s left · 0:30 elapsed
+  5h use  ███░░░░░░░░░░░░░░░░░░░░░  14.00% · stops at 80%
+  7d use  ██░░░░░░░░░░░░░░░░░░░░░░  9.00% · stops at 95%
+
+  ○ Orchestrator  sonnet 5.5/medium  idle
+  ○ Bookkeeper    haiku 5.5/low      idle
+  ○ Task agents   none running · 2 done
+
+  Tasks   10 total · 6 done · 4 blocked
+  Goals   0 open · 0 blocked
+  Inbox   0 bugs · 0 observations · 1 agent questions · 6 suggestions
+  Verify  23 fixes pending verification

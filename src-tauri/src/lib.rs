@@ -33,7 +33,7 @@ mod tracking;
 mod uri_files;
 
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager, WindowEvent};
 
 /// Whether the tick thread adds a whole gap of wall-clock time at once (mobile: the OS freezes a
@@ -41,12 +41,15 @@ use tauri::{Emitter, Manager, WindowEvent};
 const CATCH_UP: bool = cfg!(mobile);
 
 /// Ticks the timer once a second and tells the windows about it. After a pause of the thread
-/// (mobile only) it adds the whole gap, see `timer::tick_secs`.
+/// (mobile only) it adds the whole gap, see `timer::tick_secs`. It sleeps until the next tick is
+/// due rather than a full second each time, so the timer does not run slow (`timer::next_tick`).
 fn spawn_timer_thread(app: tauri::AppHandle) {
     let mut date = clock::now().date_naive();
     let mut last = clock::now();
+    let mut due = Instant::now() + Duration::from_secs(1);
     std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(1));
+        std::thread::sleep(due.saturating_duration_since(Instant::now()));
+        due = timer::next_tick(due, Instant::now());
         let now = clock::now();
         // A clock that went backwards gives a zero gap, i.e. one second.
         let gap = (now - last).to_std().unwrap_or_default();
@@ -59,7 +62,7 @@ fn spawn_timer_thread(app: tauri::AppHandle) {
         let mut secs_now = secs;
         if today != date {
             date = today;
-            let (before, after) = timer::split_for_rollover(secs, true);
+            let (before, after) = timer::split_for_rollover(secs);
             if before > 0 {
                 let state = app.state::<tracking::TimerState>();
                 let mut guard = state.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -89,11 +92,10 @@ fn spawn_timer_thread(app: tauri::AppHandle) {
         // Heartbeat: keeps the saved time of the last run fresh, so a crash can be dated.
         if let Some(saved) = heartbeat {
             let app_state = app.state::<commands::AppState>();
-            let result = app_state.store.lock().map(|mut store| {
+            if let Ok(mut store) = app_state.store.lock() {
                 store.timer = Some(saved);
                 let _ = store.save(&app_state.path);
-            });
-            let _ = result;
+            };
         }
         if elapsed {
             popup::reset_override();
@@ -140,6 +142,10 @@ pub fn run() {
             let _ = main.set_focus();
         }
     }));
+    // Windows: the popup's global key (Linux binds its own, see Settings > Shortcuts). The key is
+    // registered in setup, not here: a key that is taken would otherwise stop the app from starting.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
     // Mobile: notifications take the popup's place (notify.rs). Once the page has loaded the
     // Kotlin side of the plugin is up and channels / permission can be set up.
     #[cfg(mobile)]
@@ -178,7 +184,7 @@ pub fn run() {
             let resumed_title = timer
                 .as_ref()
                 .filter(|t| !t.is_break)
-                .and_then(|t| store.tasks.iter().find(|k| k.id == t.task_id))
+                .and_then(|t| store.task(&t.task_id))
                 .map(|k| k.title.clone());
             app.manage(commands::AppState {
                 store: Mutex::new(store),
@@ -207,6 +213,9 @@ pub fn run() {
                 }
             }
             app.manage(oops::OopsState(Mutex::new(oops)));
+            // After the log state: a failure to register the key is logged.
+            #[cfg(windows)]
+            popup::register_shortcut(app.handle());
             #[cfg(all(unix, not(target_os = "android")))]
             stderr_capture::start(app.handle().clone());
             for line in load_lines {
@@ -267,10 +276,10 @@ pub fn run() {
             tracking::start_day,
             tracking::stop_day,
             timeline::resize_stretch,
-            timeline::swap_stretches,
             timeline::move_stretch,
             timeline::delete_stretch,
             timeline::place_task_at,
+            timeline::add_break_at,
             timeline::resize_planned_end,
             timeline::set_stretch_range,
             commands::export_data,
@@ -280,6 +289,7 @@ pub fn run() {
             popup::show_popup,
             popup::auto_show_popup,
             popup::dismiss_popup,
+            popup::get_popup_shortcut,
             popup_monitor::get_popup_monitors,
             popup_monitor::set_popup_monitor,
             settings::get_min_segment_secs,

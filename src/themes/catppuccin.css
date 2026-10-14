@@ -18,29 +18,23 @@
 	--raw-swatch-nord15: #cba6f7;
 	--swatch-on: #11111b;
 	--swatch-on-10: #11111b;
+	--one-tag-dark: 3.5%;
+	--one-tag-light: 13%;
 	--surface-up: black;
 	--text-up: white;
-	--background: color-mix(in oklab, #1e1e2e calc(100% - var(--contrast-up)), var(--surface-up));
-	--foreground: color-mix(in oklab, #cdd6f4 calc(100% - var(--contrast-up)), var(--text-up));
-	--card: color-mix(in oklab, #313244 calc(100% - var(--contrast-up)), var(--surface-up));
-	--card-foreground: color-mix(in oklab, #cdd6f4 calc(100% - var(--contrast-up)), var(--text-up));
-	--popover: color-mix(in oklab, #313244 calc(100% - var(--contrast-up)), var(--surface-up));
-	--popover-foreground: color-mix(
-		in oklab,
-		#cdd6f4 calc(100% - var(--contrast-up)),
-		var(--text-up)
-	);
+	--base-background: #1e1e2e;
+	--base-foreground: #cdd6f4;
+	--base-card: #313244;
 	--raw-primary: #89b4fa;
 	--primary-foreground: #11111b;
 	--secondary: #45475a;
 	--secondary-foreground: #cdd6f4;
-	--muted: color-mix(in oklab, #45475a calc(100% - var(--contrast-up)), var(--surface-up));
-	--muted-foreground: color-mix(in oklab, #a6adc8 calc(100% - var(--contrast-up)), var(--text-up));
+	--base-muted: #45475a;
+	--base-muted-foreground: #a6adc8;
 	--raw-accent: #94e2d5;
 	--accent-foreground: #11111b;
 	--raw-destructive: #f38ba8;
-	--border: color-mix(in oklab, #45475a calc(100% - var(--contrast-up)), var(--surface-up));
-	--input: color-mix(in oklab, #45475a calc(100% - var(--contrast-up)), var(--surface-up));
+	--base-border: #45475a;
 	--raw-ring: #89b4fa;
 	color-scheme: dark;
 }
@@ -67,29 +61,23 @@
 	--swatch-on-nord9: #eff1f5;
 	--swatch-on-nord11: #eff1f5;
 	--swatch-on-nord15: #eff1f5;
+	--one-tag-dark: 3.5%;
+	--one-tag-light: 6%;
 	--surface-up: white;
 	--text-up: black;
-	--background: color-mix(in oklab, #eff1f5 calc(100% - var(--contrast-up)), var(--surface-up));
-	--foreground: color-mix(in oklab, #4c4f69 calc(100% - var(--contrast-up)), var(--text-up));
-	--card: color-mix(in oklab, #e6e9ef calc(100% - var(--contrast-up)), var(--surface-up));
-	--card-foreground: color-mix(in oklab, #4c4f69 calc(100% - var(--contrast-up)), var(--text-up));
-	--popover: color-mix(in oklab, #e6e9ef calc(100% - var(--contrast-up)), var(--surface-up));
-	--popover-foreground: color-mix(
-		in oklab,
-		#4c4f69 calc(100% - var(--contrast-up)),
-		var(--text-up)
-	);
+	--base-background: #eff1f5;
+	--base-foreground: #4c4f69;
+	--base-card: #e6e9ef;
 	--raw-primary: #1e66f5;
 	--primary-foreground: #eff1f5;
 	--secondary: #ccd0da;
 	--secondary-foreground: #5c5f77;
-	--muted: color-mix(in oklab, #e6e9ef calc(100% - var(--contrast-up)), var(--surface-up));
-	--muted-foreground: color-mix(in oklab, #6c6f85 calc(100% - var(--contrast-up)), var(--text-up));
+	--base-muted: #e6e9ef;
+	--base-muted-foreground: #6c6f85;
 	--raw-accent: #179299;
 	--accent-foreground: #eff1f5;
 	--raw-destructive: #d20f39;
-	--border: color-mix(in oklab, #bcc0cc calc(100% - var(--contrast-up)), var(--surface-up));
-	--input: color-mix(in oklab, #bcc0cc calc(100% - var(--contrast-up)), var(--surface-up));
+	--base-border: #bcc0cc;
 	--raw-ring: #1e66f5;
 	color-scheme: light;
 }

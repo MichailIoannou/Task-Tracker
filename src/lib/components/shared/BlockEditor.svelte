@@ -6,7 +6,13 @@
 	import TaskItem from '@tiptap/extension-task-item';
 	import { Markdown } from '@tiptap/markdown';
 	import Suggestion from '@tiptap/suggestion';
-	import { filterSlashItems, tidyMarkdown, type SlashItem } from '$lib/blockEditor';
+	import {
+		filterSlashItems,
+		headingLevel,
+		normalizeLinkHref,
+		tidyMarkdown,
+		type SlashItem
+	} from '$lib/blockEditor';
 	import { tooltipProps } from '$lib/tooltip';
 	import { isPhone } from '$lib/platform';
 	import type { Component } from 'svelte';
@@ -147,7 +153,7 @@
 			case 'h1':
 			case 'h2':
 			case 'h3': {
-				const level = Number(id[1]) as 1 | 2 | 3;
+				const level = headingLevel(id);
 				// From the toolbar, a second click on the active heading turns it back into text.
 				return (range ? chain.setHeading({ level }) : chain.toggleHeading({ level })).run();
 			}
@@ -237,7 +243,7 @@
 	}
 
 	function applyLink() {
-		const href = linkUrl.trim();
+		const href = normalizeLinkHref(linkUrl);
 		const chain = editor!.chain().focus().extendMarkRange('link');
 		if (href === '') chain.unsetLink().run();
 		else chain.setLink({ href }).run();

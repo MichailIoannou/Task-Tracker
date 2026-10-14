@@ -5,6 +5,7 @@ import { buildBlocks } from './timeline';
 import type { Task } from './types';
 import {
 	MIN_BLOCK,
+	addBreak,
 	addPlanned,
 	moveStretch,
 	placeTask,
@@ -13,8 +14,8 @@ import {
 	setTrackedRange,
 	STEP,
 	FALLBACK_STRETCH,
+	ADDED_BREAK,
 	fitDuration,
-	swapStretches,
 	TOUCH_GAP_MS,
 	type EditResult,
 	type RuleBlock
@@ -43,15 +44,38 @@ interface Case {
 	plans?: Record<string, number>;
 	op:
 		| { kind: 'resize'; target: number; edge: 'start' | 'end'; to: string; steal?: boolean }
-		| { kind: 'move'; target: number; to: string }
-		| { kind: 'swap'; a: number; b: number }
+		| { kind: 'move'; target: number; to: string; steal?: boolean }
 		| { kind: 'place'; task: string; to: string; plan: number }
 		| { kind: 'build'; day: number }
 		| { kind: 'planEnd'; target: number; to: string }
 		| { kind: 'range'; target: number; start: string; end: string }
-		| { kind: 'addPlanned'; task: string; start: string; end: string };
+		| { kind: 'addPlanned'; task: string; start: string; end: string }
+		| { kind: 'addBreak'; at: string };
 	/** `minutes`: each named task's duration after the edit, in minutes (tasks at rest). */
 	expect: { refused: true } | { blocks: CaseBlock[]; minutes?: Record<string, number> };
+}
+/**
+ * `addBreak` returns only the span; as in Rust the break is a new task "Break" with one stretch
+ * (a planned one is fully planned: start == end, its span the planned end), so it is shown as an
+ * added change like `addPlanned`'s.
+ */
+function addedBreak(blocks: RuleBlock[], at: number, now: number): EditResult {
+	const r = addBreak(blocks, at, now);
+	if ('error' in r) return r;
+	const { start, end, planned } = r;
+	return {
+		changes: [
+			{
+				taskId: 'Break',
+				from: start,
+				start,
+				end: planned ? start : end,
+				running: false,
+				added: true,
+				planEnd: planned ? end : null
+			}
+		]
+	};
 }
 const FILE: {
 	constants: Record<string, number | string>;
@@ -80,7 +104,8 @@ describe('the shared timeline cases', () => {
 			stepMs: STEP,
 			minBlockMs: MIN_BLOCK,
 			touchGapMs: TOUCH_GAP_MS,
-			fallbackMs: FALLBACK_STRETCH
+			fallbackMs: FALLBACK_STRETCH,
+			addedBreakMs: ADDED_BREAK
 		});
 	});
 
@@ -162,12 +187,12 @@ describe('the shared timeline cases', () => {
 						? resizePlannedEnd(blocks, ref(op.target), time(op.to))
 						: op.kind === 'range'
 							? setTrackedRange(blocks, ref(op.target), time(op.start), time(op.end), now)
-							: op.kind === 'addPlanned'
-								? addPlanned(blocks, op.task, time(op.start), time(op.end), now)
-								: op.kind === 'swap'
-									? swapStretches(blocks, ref(op.a), ref(op.b), now)
+							: op.kind === 'addBreak'
+								? addedBreak(blocks, time(op.at), now)
+								: op.kind === 'addPlanned'
+									? addPlanned(blocks, op.task, time(op.start), time(op.end), now)
 									: op.kind === 'move'
-										? moveStretch(blocks, ref(op.target), time(op.to), now)
+										? moveStretch(blocks, ref(op.target), time(op.to), now, op.steal ?? true)
 										: resizeStretches(
 												blocks,
 												ref(op.target),
@@ -280,9 +305,5 @@ describe('a block continued from the day before', () => {
 		const res = resizeStretches(blocks, { taskId: 'b', start: at(1) }, 'start', at(0, 30), at(12));
 		if ('error' in res) throw new Error(res.error);
 		expect(res.changes).toEqual([]);
-	});
-	it('cannot be swapped', () => {
-		const res = swapStretches(blocks, { taskId: 'a', start: at(0) }, { taskId: 'b', start: at(1) });
-		expect(res).toHaveProperty('error');
 	});
 });

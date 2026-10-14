@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TRANSCRIPTS = Path.home() / ".claude" / "projects" / str(ROOT).replace("/", "-")
+TRANSCRIPTS = Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(ROOT))  # as loop_status.py
 OUT_DIR = ROOT / "Project Overview" / "Token Usage"
 FIELDS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
 

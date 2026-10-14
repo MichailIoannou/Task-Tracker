@@ -76,10 +76,10 @@ describe('exact tracked time', () => {
 		({ id, tracked: true, trackedSecs, duration, tagIds: [] }) as unknown as Task;
 
 	it('rounds the sum, not the parts', () => {
-		// 0:05 + 0:05 + 0:05 are each 0:00 rounded, together 0:15
-		const tasks = [tracked('a', 300, 0), tracked('b', 300, 0), tracked('c', 300, 0)];
-		expect(sumSecs(tasks, [])).toBe(900);
-		expect(sumHours(tasks, [])).toBe(0.25);
+		// 20 s + 20 s + 20 s are each 0:00 rounded, together 0:01
+		const tasks = [tracked('a', 20, 0), tracked('b', 20, 0), tracked('c', 20, 0)];
+		expect(sumSecs(tasks, [])).toBe(60);
+		expect(sumHours(tasks, [])).toBe(1 / 60);
 	});
 
 	it('counts the live time of the task being timed, never its plan', () => {
@@ -101,7 +101,7 @@ describe('exact tracked time', () => {
 		} as Timer;
 		expect(sumSecs([planned, running], [], null)).toBe(1200);
 		expect(sumSecs([planned, running], [], timer)).toBe(1500);
-		expect(sumHours([planned, running], [], timer)).toBe(0.5);
+		expect(sumHours([planned, running], [], timer)).toBe(25 / 60);
 	});
 
 	it("the total equals the sum of each card's spent time while a task runs", () => {

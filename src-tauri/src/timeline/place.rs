@@ -1,16 +1,27 @@
 //! Placing a task on the day timeline: `place_task` (in the past a tracked stretch, from now on a
-//! planned block via `plan_task`) and `add_planned`. Re-exported by `timeline`.
+//! planned block via `plan_task`), `add_planned` and `add_break`. Re-exported by `timeline`.
+//! The TS twins are the last section of `timelineRules.ts`, in this order: `blockAt`, `placeTask`,
+//! `planTask`, `addPlanned`, `addBreak`.
 
 use super::*;
+use crate::store::TaskStatus;
 
-/// Whether the timer runs on the task `id` (a timed task keeps its plan).
-fn timed(timer: &Option<Timer>, id: &str) -> bool {
-    timer.as_ref().is_some_and(|r| r.task_id == id)
+/// The block whose occupied range (its planned part included) holds `at`.
+fn block_at(all: &[Block], at: Time) -> Option<&Block> {
+    all.iter().find(|b| b.start <= at && at < b.plan_end)
 }
 
-/// Places a task on the day timeline: always its remaining time (plan minus tracked; a quarter hour
-/// when none is left). The TS mirror is `placeTask` in `timelineRules.ts`; `timeline/cases.json` is
-/// the shared contract both are tested against.
+/// The start of the first block after `at` (`i64::MAX` when none).
+fn next_start(all: &[Block], at: Time) -> i64 {
+    all.iter()
+        .filter(|b| b.start > at)
+        .map(|b| ms(b.start))
+        .min()
+        .unwrap_or(i64::MAX)
+}
+
+/// Places a task on the day timeline. The TS mirror is `placeTask` in `timelineRules.ts`;
+/// `timeline/cases.json` is the shared contract both are tested against.
 ///
 /// At or after now it becomes one fully planned block (`plan_task`). In the past it is fully
 /// tracked: the new stretch starts at `at` and lasts the task's remaining time (plan minus tracked; a quarter
@@ -30,18 +41,18 @@ pub fn place_task(
     task_id: &str,
     at: &str,
 ) -> Result<Outcome, String> {
-    let at = parse(at).ok_or("Not a time: the drop time")?;
-    let local = now;
+    let at = time_of(at, "the drop time")?;
+    let now_local = now;
     let now = now.fixed_offset();
     if at >= now {
-        return plan_task(store, timer, local, task_id, at);
+        return plan_task(store, timer, now_local, task_id, at);
     }
     let ti = task_index(store, task_id)?;
-    let own_running = timed(timer, task_id);
+    let own_running = timer.as_ref().is_some_and(|r| r.times_task(task_id));
     let day = local_date(at);
     let all = blocks(store, timer, now, day);
     let is_break = |b: &Block| store.is_break(&store.tasks[b.task]);
-    let hit = all.iter().find(|b| b.start <= at && at < b.plan_end);
+    let hit = block_at(&all, at);
     let task = &store.tasks[ti];
     let (left, len) = (task.left_secs(), task.remaining_secs());
     let wall = |start: Time| {
@@ -92,7 +103,7 @@ pub fn place_task(
         // Planned exactly as a start does (date, plan, quarter hour more for a tracked task), from the
         // state before the stretch; `settle` then moves the elapsed time with the stretch.
         let started = if running {
-            Some(store.begin_timing(task_id, 0, 0, &crate::day::date_key(local))?)
+            Some(store.begin_timing(task_id, 0, 0, &crate::day::date_key(now_local))?)
         } else {
             None
         };
@@ -127,15 +138,13 @@ fn plan_task(
     let ti = task_index(store, task_id)?;
     let day = local_date(at);
     let all = blocks(store, timer, now.fixed_offset(), day);
-    if all.iter().any(|b| b.start <= at && at < b.plan_end) {
+    if block_at(&all, at).is_some() {
         return Err("That time is taken".into());
     }
     let len = store.tasks[ti].remaining_secs();
-    let wall = all
-        .iter()
-        .find(|b| b.start > at)
-        .map_or(i64::MAX, |b| ms(b.start));
-    let end = (ms(at) + len * 1000).min(wall).min(ms(day_end(day, at)));
+    let end = (ms(at) + len * 1000)
+        .min(next_start(&all, at))
+        .min(ms(day_end(day, at)));
     if end - ms(at) < MIN_MS {
         return Err("There is no room there".into());
     }
@@ -155,10 +164,7 @@ pub fn add_planned(
     end: &str,
 ) -> Result<Outcome, String> {
     let now = now.fixed_offset();
-    let (ps, pe) = (
-        parse(start).ok_or("Not a time: the start")?,
-        parse(end).ok_or("Not a time: the end")?,
-    );
+    let (ps, pe) = (time_of(start, "the start")?, time_of(end, "the end")?);
     if ps < now {
         return Err("Planned time starts now or later".into());
     }
@@ -184,5 +190,60 @@ pub fn add_planned(
         ));
         Ok(())
     })?;
+    Ok(out)
+}
+
+/// How long a break added by a click lasts, before the blocks around it cut it short.
+pub(super) const ADDED_BREAK_MS: i64 = crate::timer::QUARTER_SECS as i64 * 1000;
+
+/// Adds a break (a new Done task with the Break tag, dated that day) of a quarter hour starting at
+/// `at`, for a right-click on empty space of the timeline: it stops early at the next block's start
+/// (planned parts included), at now (a past break is tracked time) and at the day's end. At or after
+/// now it is one fully planned block instead (`add_planned`'s shape), so nothing is tracked in the
+/// future. Refused where a block (its planned part, or a stretch continued from the day before)
+/// occupies `at`, and when less than a minute is free. Nothing is saved by a refusal. The TS mirror is
+/// `addBreak`.
+pub fn add_break(
+    store: &mut Store,
+    timer: &mut Option<Timer>,
+    now: DateTime<Local>,
+    at: &str,
+) -> Result<Outcome, String> {
+    let at = time_of(at, "the click")?;
+    let day = local_date(at);
+    let past = at < now.fixed_offset();
+    let all = crate::blocks::all_blocks(store, timer, now.fixed_offset());
+    if block_at(&all, at).is_some() {
+        return Err("That time is taken".into());
+    }
+    let mut end = (ms(at) + ADDED_BREAK_MS)
+        .min(next_start(&all, at))
+        .min(ms(day_end(day, at)));
+    if past {
+        end = end.min(ms(now.fixed_offset()));
+    }
+    if end - ms(at) < MIN_MS {
+        return Err("There is no room there".into());
+    }
+    let to = from_ms(end, at);
+    store.new_break_task(
+        Some(crate::day::date_key(at.with_timezone(&Local))),
+        0.0,
+        TaskStatus::Done,
+    );
+    let ti = store.tasks.len() - 1;
+    let mut out = Outcome::default();
+    settled(store, timer, &mut out, Some(ti), |store, _, out| {
+        let t = &mut store.tasks[ti];
+        if past {
+            t.add_span(at, to);
+        } else {
+            t.stretches.push(Stretch::spanning(at, at, Some(to)));
+        }
+        out.log
+            .push(format!("added a break to the timeline: {}", span(at, to)));
+        Ok(())
+    })?;
+    out.created.push(store.tasks[ti].clone());
     Ok(out)
 }

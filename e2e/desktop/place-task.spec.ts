@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { seedFixture } from '../fake-backend';
+import { BREAK_TAG_ID, seedFixture } from '../fake-backend';
 import {
 	calls,
 	clockOf,
 	column,
 	fakeTask,
 	localDateKey,
-	notesStretch,
+	addStretch,
 	openApp,
 	shot,
 	timelineStrip
@@ -23,7 +23,6 @@ async function dropAt(
 	mm: number,
 	fixture?: ReturnType<typeof seedFixture>
 ) {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today', fixture ? { fixture } : undefined);
 	const strip = timelineStrip(page);
 	const ref = (await strip
@@ -32,8 +31,7 @@ async function dropAt(
 	const box = (await strip.boundingBox())!;
 	const ppm = ref.width / 45;
 	const x = ref.x - box.x + (hh * 60 + mm - (8 * 60 + 15)) * ppm;
-	const card = column(page, 'Todo')
-		.locator('[data-task-id]', { hasText: title });
+	const card = column(page, 'Todo').locator('[data-task-id]', { hasText: title });
 	const id = (await card.getAttribute('data-task-id'))!;
 	await card.dragTo(strip, { targetPosition: { x, y: box.height / 2 } });
 	return { id, strip };
@@ -87,12 +85,12 @@ test('a drop onto a block of another task is refused', async ({ page }) => {
 });
 
 test('a cancelled drag (dragend with no drop) clears the preview', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	const box = (await strip.boundingBox())!;
-	const card = column(page, 'Todo')
-		.locator('[data-task-id]', { hasText: 'Write the weekly report' });
+	const card = column(page, 'Todo').locator('[data-task-id]', {
+		hasText: 'Write the weekly report'
+	});
 	// Synthetic events: a real drag cannot be paused over the strip and then cancelled.
 	await page.evaluate(
 		({ x, y }) => {
@@ -124,15 +122,15 @@ test('dropping a task card on the timeline of an empty day places it', async ({ 
 	const seed = seedFixture(localDateKey());
 	const fixture = {
 		...seed,
-		tasks: seed.tasks.filter((t) => t.stretches.length === 0 && !t.tagIds.includes('tag-break')),
+		tasks: seed.tasks.filter((t) => t.stretches.length === 0 && !t.tagIds.includes(BREAK_TAG_ID)),
 		day: null
 	};
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today', { fixture });
 	const strip = timelineStrip(page);
 	const box = (await strip.boundingBox())!;
-	const card = column(page, 'Todo')
-		.locator('[data-task-id]', { hasText: 'Write the weekly report' });
+	const card = column(page, 'Todo').locator('[data-task-id]', {
+		hasText: 'Write the weekly report'
+	});
 	const id = (await card.getAttribute('data-task-id'))!;
 	// The strip spans 2.5 hours up to now (11:30): the middle of it is 10:15.
 	await card.dragTo(strip, { targetPosition: { x: box.width / 2, y: box.height / 2 } });
@@ -142,14 +140,16 @@ test('dropping a task card on the timeline of an empty day places it', async ({ 
 	const s = await stretchesOf(page, id);
 	expect(s).toHaveLength(1);
 	expect(clockOf(s[0].start)).toBe('10:15');
-	await expect(strip.getByRole('link', { name: /^Write the weekly report · 10:15–/ })).toBeVisible();
+	await expect(
+		strip.getByRole('link', { name: /^Write the weekly report · 10:15–/ })
+	).toBeVisible();
 });
 
 test('dropping a task card after now plans time instead of tracking it', async ({ page }) => {
 	// The strip reaches 14:00 because Design notes has a planned segment 13:00-14:00 after now (11:30).
 	const today = localDateKey();
 	const fixture = seedFixture(today);
-	notesStretch(fixture, today, '13:00', '13:00', '14:00');
+	addStretch(fixture, today, 'task-notes', '13:00', '13:00', '14:00');
 	const { id, strip } = await dropAt(page, 'Write the weekly report', 12, 0, fixture);
 	const added = await calls(page, 'place_task_at');
 	expect(added).toHaveLength(1);
@@ -169,8 +169,40 @@ test('dropping a task card after now plans time instead of tracking it', async (
 test('a drop on a planned part is refused', async ({ page }) => {
 	const today = localDateKey();
 	const fixture = seedFixture(today);
-	notesStretch(fixture, today, '13:00', '13:00', '14:00');
+	addStretch(fixture, today, 'task-notes', '13:00', '13:00', '14:00');
 	const { id } = await dropAt(page, 'Write the weekly report', 13, 30, fixture);
 	expect(await calls(page, 'place_task_at')).toHaveLength(0);
 	expect(await stretchesOf(page, id)).toHaveLength(0);
+});
+
+/** Drags the break box onto the strip at clock time `hh:mm` of today. */
+async function dropBreakAt(page: Page, hh: number, mm: number) {
+	await openApp(page, '/today');
+	const strip = timelineStrip(page);
+	const ref = (await strip
+		.getByRole('link', { name: /^Design notes · 08:15–09:00/ })
+		.boundingBox())!;
+	const box = (await strip.boundingBox())!;
+	const x = ref.x - box.x + (hh * 60 + mm - (8 * 60 + 15)) * (ref.width / 45);
+	await page.getByTestId('break-box').dragTo(strip, { targetPosition: { x, y: box.height / 2 } });
+	return strip;
+}
+
+test('dropping the break box on a gap adds a break of a quarter hour', async ({ page }) => {
+	const strip = await dropBreakAt(page, 11, 5);
+	expect(await calls(page, 'add_break_at')).toHaveLength(1);
+	await expect(strip.getByRole('link', { name: /^Break · 11:05–11:20/ })).toBeVisible();
+	// The drag is no click: no break was started.
+	expect(await calls(page, 'pause_timer')).toHaveLength(0);
+	await expect(page.getByTestId('break-box')).not.toHaveAttribute('data-drag-source');
+});
+
+test('a break dropped near now stops there, and one dropped on a block is refused', async ({
+	page
+}) => {
+	const strip = await dropBreakAt(page, 11, 22);
+	await expect(strip.getByRole('link', { name: /^Break · 11:22–11:30/ })).toBeVisible();
+	const taken = await dropBreakAt(page, 10, 0);
+	expect(await calls(page, 'add_break_at')).toHaveLength(0);
+	await expect(taken.getByRole('link', { name: /^Break · 10:00/ })).toHaveCount(0);
 });

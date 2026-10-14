@@ -79,10 +79,9 @@ test('dropping text on a column creates one task per line', async ({ page }) => 
 
 test('a column lists timed tasks by first start, then the untimed ones', async ({ page }) => {
 	await openApp(page, '/today');
-	// Seeded in the order Buy groceries 10:30, Morning email triage 08:00, Break 09:00.
+	// Seeded in the order Buy groceries 10:30, Morning email triage 08:00, Break 09:00 (the Break is not listed).
 	await expect(column(page, 'Done').locator('[data-task-id]')).toHaveText([
 		/Morning email triage/,
-		/Break/,
 		/Buy groceries/
 	]);
 	await expect(column(page, 'Todo').locator('[data-task-id]').first()).toContainText(

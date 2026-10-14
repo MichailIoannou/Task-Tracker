@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { MINUTE, nextStop, planTask, resizePlannedEnd, resizeStretches } from './timelineRules';
+import {
+	MINUTE,
+	QUARTER,
+	namesBlock,
+	nextStop,
+	planTask,
+	resizePlannedEnd,
+	floorToQuarter,
+	roundToMinute,
+	resizeStretches
+} from './timelineRules';
 
 const at = (h: number, m = 0, s = 0, day = 9) => new Date(2026, 9, day, h, m, s).getTime();
 
@@ -109,5 +119,37 @@ describe('nextStop', () => {
 	it('the inner floor is the last stop on that side', () => {
 		expect(next(at(8, 14), -1)).toBeNull();
 		expect(next(at(8, 15), -1)).toBe(at(8, 14));
+	});
+});
+
+describe('roundToMinute', () => {
+	it('rounds to the nearest whole minute, half up', () => {
+		expect(roundToMinute(at(10, 5, 29))).toBe(at(10, 5));
+		expect(roundToMinute(at(10, 5, 30))).toBe(at(10, 6));
+		expect(roundToMinute(at(10, 5))).toBe(at(10, 5));
+	});
+});
+
+describe('floorToQuarter', () => {
+	it('floors to the quarter hour', () => {
+		expect(floorToQuarter(at(10, 14, 59))).toBe(at(10));
+		expect(floorToQuarter(at(10, 15))).toBe(at(10) + QUARTER);
+		expect(floorToQuarter(at(10, 44))).toBe(at(10, 30));
+	});
+});
+
+describe('namesBlock', () => {
+	const b = { taskId: 'a', start: 10_000 };
+	it('names a block by its task and exact start', () => {
+		expect(namesBlock(b, 'a', 10_000)).toBe(true);
+		expect(namesBlock(b, 'a', 10_001)).toBe(false);
+		expect(namesBlock(b, 'b', 10_000)).toBe(false);
+	});
+
+	it('lets the running block start up to 3 s off', () => {
+		const running = { ...b, running: true };
+		expect(namesBlock(running, 'a', 13_000)).toBe(true);
+		expect(namesBlock(running, 'a', 7_000)).toBe(true);
+		expect(namesBlock(running, 'a', 13_001)).toBe(false);
 	});
 });

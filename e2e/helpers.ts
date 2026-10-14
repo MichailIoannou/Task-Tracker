@@ -18,8 +18,7 @@ export const localDateKey = (d = new Date()) => toDateKey(d);
 export const clockOf = (iso: string) => clock(new Date(iso));
 
 /** A kanban column by its name. */
-export const column = (page: Page, name: string) =>
-	page.getByRole('region', { name, exact: true });
+export const column = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 
 /** Pixels per minute of a timeline block that lasts `minutes` (the scale depends on the time of day). */
 export async function pxPerMin(block: Locator, minutes: number) {
@@ -38,13 +37,8 @@ export async function dragHandleBy(
 	{ release = true, steps = 6 } = {}
 ) {
 	const box = (await handle.boundingBox())!;
-	const x = box.x + box.width / 2;
-	const y = box.y + box.height / 2;
-	await page.mouse.move(x, y);
-	await page.mouse.down();
-	await page.mouse.move(x + minutes * pxPerMinute, y, { steps });
-	if (release) await page.mouse.up();
-	return { x, y };
+	await dragBy(page, handle, minutes * pxPerMinute, { release, steps });
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 /** Presses the middle of `locator` and drags it `dx` pixels right in `steps` moves; `release: false` keeps the button down. */
@@ -63,19 +57,44 @@ export async function dragBy(
 	if (release) await page.mouse.up();
 }
 
-/** Gives Design notes (task-notes) of `fixture` a planned segment `start`-`planEnd` (HH:MM) of `today`; `end` is when its tracked part ends. */
-export function notesStretch(
+/** Gives task `taskId` of `fixture` a stretch `start`-`end` (HH:MM) of `today`; `planEnd` makes the rest of it planned. */
+export function addStretch(
 	fixture: Fixture,
 	today: string,
+	taskId: string,
 	start: string,
 	end: string,
-	planEnd: string
+	planEnd?: string
 ) {
-	fixture.tasks.find((t) => t.id === 'task-notes')!.stretches.push({
-		start: `${today}T${start}:00`,
-		end: `${today}T${end}:00`,
-		planEnd: `${today}T${planEnd}:00`
-	});
+	fixture.tasks
+		.find((t) => t.id === taskId)!
+		.stretches.push({
+			start: `${today}T${start}:00`,
+			end: `${today}T${end}:00`,
+			...(planEnd ? { planEnd: `${today}T${planEnd}:00` } : {})
+		});
+}
+
+/** A tracked in-progress task of `today` with one stretch per `spans` pair (HH:MM, HH:MM), 3600 tracked seconds; not yet in the fixture. */
+export function trackedTask(
+	fixture: Fixture,
+	today: string,
+	p: { id: string; title: string; tagIds: string[]; spans: [string, string][] }
+) {
+	return {
+		...fixture.tasks[0],
+		id: p.id,
+		title: p.title,
+		date: today,
+		status: 'in-progress' as const,
+		tagIds: p.tagIds,
+		tracked: true,
+		trackedSecs: 3600,
+		stretches: p.spans.map(([from, to]) => ({
+			start: `${today}T${from}:00`,
+			end: `${today}T${to}:00`
+		}))
+	};
 }
 
 /** The timeline strip (a list named "Timeline …"); `scope` narrows it to a part of the page. */
@@ -87,10 +106,14 @@ export const taskStrip = (scope: Page | Locator) => timelineStrip(scope, /^Timel
 
 /** A copy of a task in the fake backend, found by its id or its title. */
 export const fakeTask = (page: Page, idOrTitle: string) =>
-	page.evaluate(
-		(k) => window.__fake.tasks.find((t) => t.id === k || t.title === k)!,
-		idOrTitle
-	);
+	page.evaluate((k) => window.__fake.tasks.find((t) => t.id === k || t.title === k)!, idOrTitle);
+
+/** The timer of the fake backend (null when none runs). */
+export const fakeTimer = (page: Page) => page.evaluate(() => window.__fake.timer);
+
+/** The task card (the `group` wrapper) whose title link is `title`. */
+export const taskCard = (page: Page, title: string) =>
+	page.locator('.group').filter({ has: page.getByRole('link', { name: title, exact: true }) });
 
 const errors = new WeakMap<Page, string[]>();
 
@@ -174,11 +197,13 @@ export async function expectNoHorizontalOverflow(page: Page) {
 	expect(report.offenders, 'elements wider than the viewport').toEqual([]);
 }
 
-/** Full-page screenshot to e2e/screenshots/<project>/<name>.png, overwritten each run. */
-export async function shot(page: Page, name: string) {
+/** Screenshot (full page, or of a locator) to e2e/screenshots/<project>/<name>.png, overwritten each run. */
+export async function shot(page: Page | Locator, name: string) {
 	const dir = `e2e/screenshots/${test.info().project.name}`;
 	mkdirSync(dir, { recursive: true });
-	await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+	const path = `${dir}/${name}.png`;
+	if ('goto' in page) await page.screenshot({ path, fullPage: true });
+	else await page.screenshot({ path });
 }
 
 /** The Daily tab's h1 reads "<weekday> <day> <month> <year>" (see src/routes/(main)/today/+page.svelte). */

@@ -53,7 +53,7 @@ pub(crate) fn sync_planned_time(c: &mut Ctx, task: &Task) {
     let has_timer = c
         .timer
         .as_ref()
-        .is_some_and(|t| t.task_id == task.id && !t.is_break);
+        .is_some_and(|t| t.times_task(&task.id) && !t.is_break);
     if has_timer && task.duration > 0.0 {
         let planned_secs = (task.duration * 3600.0).round().max(1.0) as u64;
         if let Some(t) = c.timer.as_mut() {
@@ -68,10 +68,19 @@ pub fn get_timer(state: State<TimerState>) -> Result<Option<Timer>, String> {
     state.get()
 }
 
+/// Logs that a session under the minimum was not credited: its `own` seconds go to `to`.
+fn log_micro_session(c: &mut Ctx, id: &str, own: u64, to: &str) {
+    let message = format!(
+        "{} was tracked for {own} s, under the minimum: the time goes to {to}",
+        quoted_title(c.store, id)
+    );
+    c.log(message);
+}
+
 /// Writes tracked time (as of `at`) to the task's duration. A deleted task is skipped.
 fn credit_task(c: &mut Ctx, id: &str, secs: u64, at: chrono::DateTime<chrono::Local>) {
     if let Some(task) = c.store.credit_tracked(id, secs, at) {
-        c.changes.updated.push(task);
+        c.changes.record_updated(task);
     }
 }
 
@@ -80,7 +89,7 @@ fn credit_task(c: &mut Ctx, id: &str, secs: u64, at: chrono::DateTime<chrono::Lo
 /// those handed over from a short break count, as they are part of `elapsed_secs`. None if the task
 /// is gone.
 fn session_secs(c: &Ctx, timer: &Timer, backdated_secs: u64) -> Option<u64> {
-    let task = c.store.tasks.iter().find(|t| t.id == timer.task_id)?;
+    let task = c.store.task(&timer.task_id)?;
     Some(
         timer
             .secs_before(backdated_secs)
@@ -129,13 +138,9 @@ pub(crate) fn start_timer_with<R: Runtime>(
         let mut extra = 0;
         let mut resume = None;
         // A task with the Break tag is always timed as a break.
-        let is_break = c
-            .store
-            .tasks
-            .iter()
-            .any(|t| t.id == task_id && c.store.is_break(t));
+        let is_break = c.store.task(&task_id).is_some_and(|t| c.store.is_break(t));
         if let Some(prev) = c.timer.clone() {
-            if prev.task_id == task_id {
+            if prev.times_task(&task_id) {
                 return Ok(());
             }
             if prev.is_break {
@@ -152,12 +157,8 @@ pub(crate) fn start_timer_with<R: Runtime>(
                 if let Some(own) = micro {
                     discard_session(c, &prev);
                     extra = own;
-                    let message = format!(
-                        "{} was tracked for {own} s, under the minimum: the time goes to {}",
-                        quoted_title(c.store, &prev.task_id),
-                        quoted_title(c.store, &task_id)
-                    );
-                    c.log(message);
+                    let to = quoted_title(c.store, &task_id);
+                    log_micro_session(c, &prev.task_id, own, &to);
                 } else {
                     // Time given to the new task is not credited to the one switched away from.
                     // It ends where the backdated start of the new task begins.
@@ -190,7 +191,7 @@ fn run_break(
     let task = c.store.resume_break_task(task_id, &today_key())?;
     let mut brk = Timer::new_break(task.id.clone(), resume_task_id);
     brk.elapsed_secs = task.tracked_secs + backdated_secs;
-    c.changes.updated.push(task);
+    c.changes.record_updated(task);
     c.set_timer(Some(brk));
     Ok(())
 }
@@ -201,39 +202,40 @@ fn log_tracking(c: &mut Ctx, verb: &str, task_id: &str) {
     c.log(message);
 }
 
-/// Starts a break: `tracked` is credited (None: nothing was tracked, or its task is being
-/// deleted; `credit: false`: its session was discarded as under the minimum, it only gives the
-/// break its task to return to) and a break task takes over the timer; the day clock keeps running.
-/// The break returns to `tracked`'s task, if any, and starts at `carried_secs`.
-fn begin_break(c: &mut Ctx, tracked: Option<&Timer>, credit: bool, carried_secs: u64) {
-    let credit = tracked
-        .filter(|_| credit)
-        .map(|t| (t.task_id.as_str(), t.elapsed_secs));
-    let started = c.store.start_break(credit, crate::clock::now());
-    begin_break_with(c, started, tracked, carried_secs);
+/// Where a break's start comes from.
+enum BreakFrom<'a> {
+    /// `tracked` is credited (None: nothing was tracked, or its task is being deleted) and the
+    /// break returns to its task, if any.
+    Credited(Option<&'a Timer>),
+    /// The session was discarded as under the minimum: it only gives the break its task to
+    /// return to.
+    Discarded(&'a Timer),
+    /// The break takes over the time of the task (about to be deleted), see
+    /// `Store::start_break_taking_over`; it returns to no task.
+    TakingOver(&'a Timer),
 }
 
-/// A break that takes over the time of the task `taken` (about to be deleted), see
-/// `Store::start_break_taking_over`.
-fn begin_break_over(c: &mut Ctx, taken: &Timer) {
-    let started = c
-        .store
-        .start_break_taking_over(&taken.task_id, taken.elapsed_secs, crate::clock::now());
-    begin_break_with(c, started, None, taken.elapsed_secs);
-}
-
-fn begin_break_with(
-    c: &mut Ctx,
-    started: crate::day::BreakStart,
-    tracked: Option<&Timer>,
-    carried_secs: u64,
-) {
-    if tracked.is_some() {
+/// Starts a break: a break task takes over the timer (the day clock keeps running), starting at
+/// `carried_secs`. `from` says what is credited and which task the break returns to.
+fn begin_break(c: &mut Ctx, from: BreakFrom, carried_secs: u64) {
+    let now = crate::clock::now();
+    let (started, return_to) = match from {
+        BreakFrom::Credited(tracked) => {
+            let credit = tracked.map(|t| (t.task_id.as_str(), t.elapsed_secs));
+            (c.store.start_break(credit, now), tracked)
+        }
+        BreakFrom::Discarded(t) => (c.store.start_break(None, now), Some(t)),
+        BreakFrom::TakingOver(t) => (
+            c.store.start_break_taking_over(&t.task_id, t.elapsed_secs, now),
+            None,
+        ),
+    };
+    if return_to.is_some() {
         crate::popup::reset_override();
     }
     c.changes.day = true;
     c.changes.updated.extend(started.credited);
-    let mut brk = Timer::new_break(started.brk.id.clone(), tracked.map(|t| t.task_id.clone()));
+    let mut brk = Timer::new_break(started.brk.id.clone(), return_to.map(|t| t.task_id.clone()));
     brk.elapsed_secs = carried_secs;
     c.changes.created.push(started.brk);
     c.set_timer(Some(brk));
@@ -253,15 +255,11 @@ pub(crate) fn pause_timer_with<R: Runtime>(app: &AppHandle<R>) -> Result<(), Str
         let micro = prev.as_ref().and_then(|t| micro_session(c, t, 0, min_secs));
         if let (Some(own), Some(prev)) = (micro, prev.as_ref()) {
             discard_session(c, prev);
-            begin_break(c, Some(prev), false, own);
-            let message = format!(
-                "{} was tracked for {own} s, under the minimum: the time goes to \"Break\"",
-                quoted_title(c.store, &prev.task_id)
-            );
-            c.log(message);
+            begin_break(c, BreakFrom::Discarded(prev), own);
+            log_micro_session(c, &prev.task_id, own, "\"Break\"");
             return Ok(());
         }
-        begin_break(c, prev.as_ref(), true, 0);
+        begin_break(c, BreakFrom::Credited(prev.as_ref()), 0);
         if let Some(prev) = prev {
             log_tracking(c, "stopped", &prev.task_id);
         }
@@ -281,7 +279,7 @@ fn settle_break(c: &mut Ctx, brk: &Timer, to_task: bool, backdated: u64) -> u64 
     let outcome = c.store.end_break(&brk.task_id, kept, to_task, ended);
     c.changes.day = true;
     match outcome {
-        BreakEnd::Done(task) => c.changes.updated.push(*task),
+        BreakEnd::Done(task) => c.changes.record_updated(*task),
         BreakEnd::Removed => c.changes.deleted.push(brk.task_id.clone()),
         BreakEnd::Gone => return 0,
     }
@@ -299,11 +297,7 @@ pub(crate) fn resume_timer_with<R: Runtime>(app: &AppHandle<R>) -> Result<(), St
         let Some(brk) = c.timer.clone().filter(|t| t.is_break) else {
             return Ok(());
         };
-        let Some(id) = brk
-            .resume_task_id
-            .clone()
-            .filter(|id| c.store.tasks.iter().any(|t| t.id == *id))
-        else {
+        let Some(id) = brk.resume_task_id.clone().filter(|id| c.store.task(id).is_some()) else {
             return Ok(());
         };
         let extra = settle_break(c, &brk, true, 0);
@@ -334,7 +328,7 @@ pub(crate) fn end_timer_of_deleted(c: &mut Ctx, id: &str) -> bool {
         return false;
     }
     log_tracking(c, "stopped", &ended.task_id);
-    begin_break_over(c, &ended);
+    begin_break(c, BreakFrom::TakingOver(&ended), ended.elapsed_secs);
     true
 }
 
@@ -344,7 +338,7 @@ pub(crate) fn end_timer_without_task(c: &mut Ctx) {
     let gone = c
         .timer
         .as_ref()
-        .is_some_and(|t| !c.store.tasks.iter().any(|k| k.id == t.task_id));
+        .is_some_and(|t| c.store.task(&t.task_id).is_none());
     if gone {
         c.set_timer(None);
     }
@@ -413,7 +407,7 @@ pub fn get_day(state: State<AppState>) -> Result<Option<DayTracker>, String> {
 }
 
 /// Starts (or continues) the day; always announces the day.
-fn begin_day(c: &mut Ctx) {
+pub(crate) fn begin_day(c: &mut Ctx) {
     let started = c.store.start_day(crate::clock::now());
     c.changes.day = true;
     if started {
@@ -430,7 +424,7 @@ pub(crate) fn start_day_with<R: Runtime>(app: &AppHandle<R>) -> Result<(), Strin
         }
         begin_day(c);
         if c.timer.is_none() {
-            begin_break(c, None, true, 0);
+            begin_break(c, BreakFrom::Credited(None), 0);
         }
         Ok(true)
     })?;

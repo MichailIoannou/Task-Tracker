@@ -7,6 +7,7 @@
 	import { submitNewTask } from '$lib/newTask';
 	import { tags, tasks } from '$lib/stores/tasks';
 	import type { Tag } from '$lib/types';
+	import { createTaskSuggest } from '$lib/taskSuggest.svelte';
 	import { runningTaskId, timer } from '$lib/stores/timer';
 	import { openTaskInMain } from '$lib/windows';
 	import DurationStep from '$lib/components/shared/DurationStep.svelte';
@@ -75,6 +76,15 @@
 	let shownFor: string | undefined;
 
 	const dimmed = $derived(text !== '' || pending !== '');
+	// Past tasks with a similar name, offered in the row where the running task is hidden while typing.
+	const suggest = createTaskSuggest({
+		tasks: () => $tasks,
+		tags: () => $tags,
+		text: () => text,
+		hidden: () => !!pending,
+		limit: 3
+	});
+	const suggestions = $derived(suggest.suggestions);
 
 	// The new timer arrives as an event after the create/start round trip; swapping the overlay
 	// for the title in the same update is what lets the crossfade pair them.
@@ -99,13 +109,19 @@
 		return () => clearTimeout(handle);
 	});
 
-	async function submit() {
+	// Starts `title` with the tags of the past task of that name (when there is one).
+	async function submit(title = text) {
 		const offered = recentTags($tasks, $tags);
+		const tagIds = suggest.tagIdsFor(title);
 		try {
-			const created = await submitNewTask(text, (title) => {
-				pending = title;
-				text = '';
-			});
+			const created = await submitNewTask(
+				title,
+				(name) => {
+					pending = name;
+					text = '';
+				},
+				tagIds
+			);
 			if (created && offered.length > 0) {
 				options = offered;
 				taggingId = created.id;
@@ -144,7 +160,13 @@
 		data-tauri-drag-region
 		class="flex h-6 items-center gap-2 transition-opacity duration-150 {dimmed ? 'opacity-0' : ''}"
 	>
-		<TrackingDot tracking={view.tracking} />
+		<!-- The recording dot pauses the running task (also over time); a break's dot is plain. The negative
+		     margin leaves the 28 px button the dot's own room in the row, so the title stays where it is. -->
+		<TrackingDot
+			tracking={view.tracking}
+			pausable={!!$timer && !view.onBreak}
+			class={$timer && !view.onBreak ? '-m-[9px]' : ''}
+		/>
 		{#if $timer}
 			{#key taskId}
 				<button
@@ -182,6 +204,19 @@
 			<XIcon class="size-4" />
 		</Button>
 	</div>
+	{#if suggestions.length > 0}
+		<div class="absolute inset-x-3 top-[13px] flex h-6 min-w-0 items-center gap-1">
+			{#each suggestions as s (s.id)}
+				<button
+					type="button"
+					class="h-6 min-w-0 truncate rounded-full border border-input bg-muted px-2 text-xs text-foreground hover:bg-accent"
+					onclick={() => submit(s.title)}
+				>
+					{s.title}
+				</button>
+			{/each}
+		</div>
+	{/if}
 	{#if tagging}
 		<div class="flex min-w-0 flex-wrap items-center gap-1">
 			{#each options as tag (tag.id)}

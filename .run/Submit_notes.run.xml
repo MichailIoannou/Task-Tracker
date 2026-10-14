@@ -1,6 +1,6 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="Submit notes" type="ShConfigurationType">
-    <option name="SCRIPT_TEXT" value="python3 scripts/loop.py submit-notes" />
+    <option name="SCRIPT_TEXT" value="python scripts/loop.py submit-notes" />
     <option name="INDEPENDENT_SCRIPT_PATH" value="true" />
     <option name="SCRIPT_PATH" value="" />
     <option name="SCRIPT_OPTIONS" value="" />

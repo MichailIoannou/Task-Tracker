@@ -24,7 +24,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
 
-from loop import DIR
+from loop import DIR, retried
 
 IMAGES = "Images"
 SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"}
@@ -126,7 +126,7 @@ def move(image, files, dry):
             return None
         tmp = md.with_name(md.name + ".tmp")
         tmp.write_text(rewritten(md, text, image, new), encoding="utf-8")
-        os.replace(tmp, md)
+        retried(lambda: os.replace(tmp, md))
     image.unlink()
     return f"image {where}"
 

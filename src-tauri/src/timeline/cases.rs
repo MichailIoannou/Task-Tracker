@@ -1,6 +1,6 @@
 //! The shared cases (`cases.json`), run against the Rust rules.
 
-use super::place::add_planned;
+use super::place::{add_break, add_planned};
 use super::tests::{normalised_edit, on_day, sref, task};
 use super::*;
 use chrono::{FixedOffset, TimeZone, Timelike};
@@ -104,6 +104,7 @@ fn the_shared_cases() {
             "minBlockMs": MIN_MS,
             "touchGapMs": crate::store::TOUCH_GAP_MS,
             "fallbackMs": FALLBACK_SECS * 1000,
+            "addedBreakMs": super::place::ADDED_BREAK_MS,
         })
     );
     let cases = file["cases"].as_array().unwrap().clone();
@@ -170,13 +171,14 @@ fn the_shared_cases() {
                     Box::new(move |s, t| add_planned(s, t, now, &id, &a, &b))
                 }
             }
-            "swap" => {
-                let (a, b) = (named("a"), named("b"));
-                Box::new(move |s, t| swap(s, t, now, &a, &b))
+            "addBreak" => {
+                let at = str_of("at");
+                Box::new(move |s, t| add_break(s, t, now, &at))
             }
             "move" => {
                 let (r, to) = (named("target"), str_of("to"));
-                Box::new(move |s, t| move_block(s, t, now, &r, &to))
+                let steal = op.get("steal").is_none_or(|v| v.as_bool().unwrap());
+                Box::new(move |s, t| move_block(s, t, now, &r, &to, steal))
             }
             "planEnd" => {
                 let (r, to) = (named("target"), str_of("to"));

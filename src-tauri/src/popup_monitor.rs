@@ -45,7 +45,9 @@ pub(crate) fn physical_bottom_right(area: (i32, i32, u32, u32), size: (u32, u32)
 }
 
 /// The same corner in logical px (what KWin rules expect): the physical work area divided by
-/// `scale`, minus the logical popup size and margin.
+/// `scale`, minus the logical popup size and margin. Only the Linux KWin path uses it; the
+/// unit tests build it everywhere.
+#[cfg(any(target_os = "linux", test))]
 pub(crate) fn logical_bottom_right(
     area: (i32, i32, u32, u32),
     scale: f64,

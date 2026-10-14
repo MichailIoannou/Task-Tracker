@@ -52,7 +52,10 @@
 					</div>
 				{/snippet}
 				{#snippet second()}
-					<PeriodStats tasks={weekTasks} intro="week:{weekStart}" />
+					<!-- Mounted only while shown, so its count-up starts when the user opens it. -->
+					{#if page === 1}
+						<PeriodStats tasks={weekTasks} intro="week:{weekStart}" />
+					{/if}
 				{/snippet}
 			</PagedTab>
 		</div>

@@ -2,7 +2,7 @@ use super::*;
 use crate::blocks::{all_blocks, midnight};
 use crate::changes::{normalise, Changes};
 use crate::store::{NewTask, Stretch, TaskStatus};
-use crate::timer::round_quarter_secs;
+use crate::timer::round_minute_secs;
 use chrono::TimeZone;
 
 /// What the timeline draws for `day`: every block touching it, cut to the day, by start.
@@ -60,7 +60,7 @@ pub(super) fn task(s: &mut Store, title: &str, spans: &[(u32, u32, u32, u32)]) -
         .collect();
     task.tracked_secs = task.stretch_secs() as u64;
     task.tracked = !spans.is_empty();
-    task.duration = round_quarter_secs(task.tracked_secs) as f64 / 3600.0;
+    task.duration = round_minute_secs(task.tracked_secs) as f64 / 3600.0;
     t.id
 }
 
@@ -110,6 +110,23 @@ fn run(s: &mut Store, id: &str, from: (u32, u32), edge: Edge, to: (u32, u32)) ->
     resize_at(s, &mut None, (12, 0), id, from, edge, to)
 }
 
+/// `run` to an exact moment (seconds included) at 12:00; it must succeed.
+fn run_exact(s: &mut Store, id: &str, from: (u32, u32), edge: Edge, to: DateTime<Local>) {
+    normalised_edit(s, &mut None, |s, t| {
+        resize(
+            s,
+            t,
+            at(12, 0),
+            &sref(id, &iso(from.0, from.1)),
+            edge,
+            &to.to_rfc3339(),
+            true,
+        )
+    })
+    .unwrap();
+    s.assert_stretches_disjoint();
+}
+
 #[test]
 fn growing_into_free_time_and_shrinking() {
     let mut s = Store::default();
@@ -124,18 +141,7 @@ fn growing_into_free_time_and_shrinking() {
     is(&s, &a, 0, (9, 0), (9, 15));
     assert_eq!(get(&s, &a).tracked_secs, 900);
     // The start too, snapped to the minute.
-    let r = normalised_edit(&mut s, &mut None, |s, t| {
-        resize(
-            s,
-            t,
-            at(12, 0),
-            &sref(&a, &iso(9, 0)),
-            Edge::Start,
-            &at(8, 40).with_timezone(&Local).to_rfc3339(),
-            true,
-        )
-    });
-    r.unwrap();
+    run_exact(&mut s, &a, (9, 0), Edge::Start, at(8, 40));
     is(&s, &a, 0, (8, 40), (9, 15));
     assert_eq!(get(&s, &a).tracked_secs, 2100);
 }
@@ -158,17 +164,9 @@ fn a_task_cut_by_its_own_stretch_is_announced_once() {
 fn the_edge_snaps_to_the_nearest_stop() {
     let mut s = Store::default();
     let a = task(&mut s, "A", &[(9, 0, 9, 30)]);
-    let to = (at(9, 40) + Duration::seconds(20)).to_rfc3339();
-    normalised_edit(&mut s, &mut None, |s, t| {
-        resize(s, t, at(12, 0), &sref(&a, &iso(9, 0)), Edge::End, &to, true)
-    })
-    .unwrap();
+    run_exact(&mut s, &a, (9, 0), Edge::End, at(9, 40) + Duration::seconds(20));
     is(&s, &a, 0, (9, 0), (9, 40));
-    let to = (at(9, 50) - Duration::seconds(20)).to_rfc3339();
-    normalised_edit(&mut s, &mut None, |s, t| {
-        resize(s, t, at(12, 0), &sref(&a, &iso(9, 0)), Edge::End, &to, true)
-    })
-    .unwrap();
+    run_exact(&mut s, &a, (9, 0), Edge::End, at(9, 50) - Duration::seconds(20));
     is(&s, &a, 0, (9, 0), (9, 50));
     // A whole minute is a stop: nothing coarser.
     run(&mut s, &a, (9, 0), Edge::End, (9, 44)).unwrap();
@@ -210,22 +208,6 @@ fn only_the_overlap_is_taken_across_a_gap() {
 }
 
 #[test]
-fn a_partly_eaten_neighbour_keeps_a_minute() {
-    let mut s = Store::default();
-    let a = task(&mut s, "A", &[(9, 0, 9, 30)]);
-    let b = task(&mut s, "B", &[(9, 30, 10, 0)]);
-    let to = (at(9, 59) + Duration::seconds(20)).to_rfc3339();
-    normalised_edit(&mut s, &mut None, |s, t| {
-        resize(s, t, at(12, 0), &sref(&a, &iso(9, 0)), Edge::End, &to, true)
-    })
-    .unwrap();
-    s.assert_stretches_disjoint();
-    is(&s, &a, 0, (9, 0), (9, 59));
-    is(&s, &b, 0, (9, 59), (10, 0));
-    assert_eq!(get(&s, &b).tracked_secs, 60);
-}
-
-#[test]
 fn passing_a_block_consumes_it() {
     let mut s = Store::default();
     let a = task(&mut s, "A", &[(9, 0, 9, 30)]);
@@ -238,7 +220,7 @@ fn passing_a_block_consumes_it() {
     // B keeps existing, with no time; the stretch's length is what it lost.
     assert_eq!(s.tasks.len(), 3);
     assert_eq!(get(&s, &b).tracked_secs, 0);
-    assert_eq!(get(&s, &b).duration, 0.25);
+    assert_eq!(get(&s, &b).duration, 600.0 / 3600.0);
     assert_eq!(get(&s, &c).tracked_secs, 2400);
     assert_eq!(get(&s, &a).tracked_secs, 3000);
     assert_eq!(out.updated.len(), 3);
@@ -273,12 +255,7 @@ fn a_block_of_seconds_is_consumed_and_a_start_consumes_leftwards() {
     )];
     s.tasks[1].tracked_secs = 20;
     let c = task(&mut s, "C", &[(9, 40, 10, 0)]);
-    let to = (at(9, 30) + Duration::seconds(22)).to_rfc3339();
-    normalised_edit(&mut s, &mut None, |s, t| {
-        resize(s, t, at(12, 0), &sref(&a, &iso(9, 0)), Edge::End, &to, true)
-    })
-    .unwrap();
-    s.assert_stretches_disjoint();
+    run_exact(&mut s, &a, (9, 0), Edge::End, at(9, 30) + Duration::seconds(22));
     assert!(get(&s, &b).stretches.is_empty());
     assert_eq!(get(&s, &b).tracked_secs, 0);
     assert_eq!(
@@ -317,18 +294,6 @@ fn a_stretch_keeps_a_minute() {
 }
 
 #[test]
-fn no_future() {
-    let mut s = Store::default();
-    let a = task(&mut s, "A", &[(9, 0, 9, 30)]);
-    let r = resize_at(&mut s, &mut None, (9, 50), &a, (9, 0), Edge::End, (10, 0));
-    assert!(r.is_err());
-    is(&s, &a, 0, (9, 0), (9, 30));
-    // Up to now is fine.
-    resize_at(&mut s, &mut None, (9, 50), &a, (9, 0), Edge::End, (9, 50)).unwrap();
-    is(&s, &a, 0, (9, 0), (9, 50));
-}
-
-#[test]
 fn old_time_without_stretches_is_kept() {
     let mut s = Store::default();
     let a = task(&mut s, "A", &[(9, 0, 9, 30)]);
@@ -338,17 +303,6 @@ fn old_time_without_stretches_is_kept() {
     assert_eq!(get(&s, &a).duration, 4200.0 / 3600.0);
     run(&mut s, &a, (9, 0), Edge::End, (9, 10)).unwrap();
     assert_eq!(get(&s, &a).tracked_secs, 2400);
-}
-
-#[test]
-fn the_running_blocks_end_is_fixed() {
-    let mut s = Store::default();
-    let r = task(&mut s, "R", &[]);
-    let mut timer = Some(Timer::new(r.clone(), 3600, 1800));
-    // Open from 9:30 to 10:00.
-    let err = resize_at(&mut s, &mut timer, (10, 0), &r, (9, 30), Edge::End, (9, 45));
-    assert!(err.is_err());
-    assert_eq!(timer.unwrap().elapsed_secs, 1800);
 }
 
 #[test]
@@ -408,73 +362,6 @@ fn growing_the_block_before_the_running_one_takes_its_start() {
 }
 
 #[test]
-fn swapping_adjacent_blocks() {
-    let mut s = Store::default();
-    let a = task(&mut s, "A", &[(9, 0, 9, 30)]);
-    let b = task(&mut s, "B", &[(9, 30, 10, 15)]);
-    let r = |x: &str, h, m| StretchRef {
-        task_id: x.into(),
-        stretch_start: iso(h, m),
-    };
-    let out = normalised_edit(&mut s, &mut None, |s, t| {
-        swap(s, t, at(12, 0), &r(&a, 9, 0), &r(&b, 9, 30))
-    })
-    .unwrap();
-    s.assert_stretches_disjoint();
-    is(&s, &b, 0, (9, 0), (9, 45));
-    is(&s, &a, 0, (9, 45), (10, 15));
-    assert_eq!(get(&s, &a).tracked_secs, 1800);
-    assert_eq!(get(&s, &b).tracked_secs, 2700);
-    assert_eq!(out.updated.len(), 2);
-    // The other way round gives the same.
-    normalised_edit(&mut s, &mut None, |s, t| {
-        swap(s, t, at(12, 0), &r(&a, 9, 45), &r(&b, 9, 0))
-    })
-    .unwrap();
-    is(&s, &a, 0, (9, 0), (9, 30));
-    is(&s, &b, 0, (9, 30), (10, 15));
-}
-
-#[test]
-fn swapping_with_a_block_in_between() {
-    let mut s = Store::default();
-    let a = task(&mut s, "A", &[(9, 0, 9, 30)]);
-    let m = task(&mut s, "M", &[(9, 40, 10, 0)]);
-    let b = task(&mut s, "B", &[(10, 0, 10, 20)]);
-    let r = |x: &str, h, m| StretchRef {
-        task_id: x.into(),
-        stretch_start: iso(h, m),
-    };
-    normalised_edit(&mut s, &mut None, |s, t| {
-        swap(s, t, at(12, 0), &r(&a, 9, 0), &r(&b, 10, 0))
-    })
-    .unwrap();
-    s.assert_stretches_disjoint();
-    // Sequence B, M, A with the gaps (10 min, 0) in order.
-    is(&s, &b, 0, (9, 0), (9, 20));
-    is(&s, &m, 0, (9, 30), (9, 50));
-    is(&s, &a, 0, (9, 50), (10, 20));
-    assert_eq!(get(&s, &m).tracked_secs, 1200);
-}
-
-#[test]
-fn swapping_the_running_block_is_refused() {
-    let mut s = Store::default();
-    let a = task(&mut s, "A", &[(9, 0, 9, 30)]);
-    let r = task(&mut s, "R", &[]);
-    let mut timer = Some(Timer::new(r.clone(), 3600, 1800));
-    let refs = |x: &str, h, m| StretchRef {
-        task_id: x.into(),
-        stretch_start: iso(h, m),
-    };
-    let res = normalised_edit(&mut s, &mut timer, |s, t| {
-        swap(s, t, at(10, 0), &refs(&a, 9, 0), &refs(&r, 9, 30))
-    });
-    assert!(res.is_err());
-    is(&s, &a, 0, (9, 0), (9, 30));
-}
-
-#[test]
 fn each_edit_says_what_it_changed() {
     let mut s = Store::default();
     let a = task(&mut s, "A", &[(9, 0, 9, 30)]);
@@ -503,43 +390,6 @@ fn moving_the_running_blocks_start_is_logged() {
         vec!["moved the start of \"R\" from 09:30 to 09:20 (\"P\" now 09:00–09:20)"]
     );
     is(&s, &p, 0, (9, 0), (9, 20));
-}
-
-#[test]
-fn a_swap_is_logged_with_both_titles() {
-    let mut s = Store::default();
-    let a = task(&mut s, "A", &[(9, 0, 9, 30)]);
-    let b = task(&mut s, "B", &[(9, 30, 10, 15)]);
-    let r = |x: &str, h, m| StretchRef {
-        task_id: x.into(),
-        stretch_start: iso(h, m),
-    };
-    let out = normalised_edit(&mut s, &mut None, |s, t| {
-        swap(s, t, at(12, 0), &r(&a, 9, 0), &r(&b, 9, 30))
-    })
-    .unwrap();
-    assert_eq!(out.log, vec!["swapped \"A\" and \"B\" on the timeline"]);
-    // Swapping a block with itself changes nothing and logs nothing.
-    let out = normalised_edit(&mut s, &mut None, |s, t| {
-        swap(s, t, at(12, 0), &r(&a, 9, 45), &r(&a, 9, 45))
-    })
-    .unwrap();
-    assert!(out.log.is_empty());
-}
-
-#[test]
-fn a_swap_that_moves_no_block_changes_nothing() {
-    let mut s = Store::default();
-    // Two empty stretches at the same minute: exchanging them moves neither.
-    let a = task(&mut s, "A", &[(9, 0, 9, 0)]);
-    let b = task(&mut s, "B", &[(9, 0, 9, 0)]);
-    let r = |x: &str| StretchRef {
-        task_id: x.into(),
-        stretch_start: iso(9, 0),
-    };
-    let out = normalised_edit(&mut s, &mut None, |s, t| swap(s, t, at(12, 0), &r(&a), &r(&b))).unwrap();
-    assert!(out.log.is_empty());
-    assert!(out.updated.is_empty());
 }
 
 #[test]
@@ -602,9 +452,11 @@ fn mv(
     id: &str,
     from: (u32, u32),
     to: (u32, u32),
+    steal: bool,
 ) -> Result<Outcome, String> {
     let r = normalised_edit(s, timer, |s, t| {
-        move_block(s, t, at(12, 0), &sref(id, &iso(from.0, from.1)), &iso(to.0, to.1))
+        let r = sref(id, &iso(from.0, from.1));
+        move_block(s, t, at(12, 0), &r, &iso(to.0, to.1), steal)
     });
     s.assert_stretches_disjoint();
     r
@@ -614,7 +466,7 @@ fn mv(
 fn moving_keeps_the_length_and_the_tracked_time() {
     let mut s = Store::default();
     let a = task(&mut s, "A", &[(9, 15, 10, 0)]);
-    let out = mv(&mut s, &mut None, &a, (9, 15), (9, 30)).unwrap();
+    let out = mv(&mut s, &mut None, &a, (9, 15), (9, 30), true).unwrap();
     is(&s, &a, 0, (9, 30), (10, 15));
     assert_eq!(get(&s, &a).tracked_secs, 2700);
     assert_eq!(out.updated.len(), 1);
@@ -623,22 +475,26 @@ fn moving_keeps_the_length_and_the_tracked_time() {
         vec!["moved \"A\" on the timeline: 09:15–10:00 → 09:30–10:15"]
     );
     // Staying put changes and logs nothing.
-    let out = mv(&mut s, &mut None, &a, (9, 30), (9, 30)).unwrap();
+    let out = mv(&mut s, &mut None, &a, (9, 30), (9, 30), true).unwrap();
     assert!(out.updated.is_empty() && out.log.is_empty());
 }
 
 #[test]
-fn moving_does_not_steal_or_jump() {
+fn moving_over_a_block_splits_it_and_its_task_gives_up_the_time() {
     let mut s = Store::default();
-    let p = task(&mut s, "P", &[(9, 0, 9, 10)]);
-    let a = task(&mut s, "A", &[(9, 20, 9, 40)]);
-    let n = task(&mut s, "N", &[(9, 50, 10, 0)]);
-    mv(&mut s, &mut None, &a, (9, 20), (12, 0)).unwrap();
-    is(&s, &a, 0, (9, 30), (9, 50));
-    mv(&mut s, &mut None, &a, (9, 30), (8, 0)).unwrap();
-    is(&s, &a, 0, (9, 10), (9, 30));
-    is(&s, &p, 0, (9, 0), (9, 10));
-    is(&s, &n, 0, (9, 50), (10, 0));
+    let a = task(&mut s, "A", &[(9, 0, 9, 20)]);
+    let b = task(&mut s, "B", &[(10, 0, 11, 0)]);
+    let out = mv(&mut s, &mut None, &a, (9, 0), (10, 20), true).unwrap();
+    is(&s, &a, 0, (10, 20), (10, 40));
+    is(&s, &b, 0, (10, 0), (10, 20));
+    is(&s, &b, 1, (10, 40), (11, 0));
+    assert_eq!(get(&s, &a).tracked_secs, 1200);
+    assert_eq!(get(&s, &b).tracked_secs, 2400);
+    assert_eq!(out.updated.len(), 2);
+    // Dragged past B's end, it lands beyond it in free time.
+    mv(&mut s, &mut None, &a, (10, 20), (11, 10), true).unwrap();
+    is(&s, &a, 0, (11, 10), (11, 30));
+    assert_eq!(get(&s, &b).tracked_secs, 2400);
 }
 
 #[test]
@@ -648,7 +504,7 @@ fn the_running_task_and_its_open_block_cannot_be_moved() {
     // R tracked 15 minutes up to 9:45 and runs on: one open block 9:30-10:00 merged with the stretch.
     let mut timer = Some(Timer::new(r.clone(), 3600, 1800));
     let res = normalised_edit(&mut s, &mut timer, |s, t| {
-        move_block(s, t, at(10, 0), &sref(&r, &iso(9, 30)), &iso(9, 0))
+        move_block(s, t, at(10, 0), &sref(&r, &iso(9, 30)), &iso(9, 0), true)
     });
     assert!(res.is_err());
     is(&s, &r, 0, (9, 30), (9, 45));
@@ -668,29 +524,6 @@ fn consuming_the_break_between_two_stretches_of_a_task_leaves_one_stretch() {
     assert!(get(&s, &brk).stretches.is_empty());
     // The announced task is the merged one.
     assert_eq!(out.updated.iter().find(|t| t.id == a).unwrap().stretches.len(), 1);
-}
-
-#[test]
-fn resizing_a_stretch_onto_another_of_the_same_task_joins_them() {
-    let mut s = Store::default();
-    let a = task(&mut s, "A", &[(9, 0, 9, 30), (10, 0, 10, 30)]);
-    run(&mut s, &a, (10, 0), Edge::Start, (9, 30)).unwrap();
-    assert_eq!(get(&s, &a).stretches.len(), 1);
-    is(&s, &a, 0, (9, 0), (10, 30));
-    assert_eq!(get(&s, &a).tracked_secs, 5400);
-}
-
-#[test]
-fn moving_a_stretch_against_another_of_the_same_task_joins_them() {
-    let mut s = Store::default();
-    let a = task(&mut s, "A", &[(9, 0, 9, 30), (10, 0, 10, 30)]);
-    let to = iso(9, 30);
-    normalised_edit(&mut s, &mut None, |s, t| {
-        move_block(s, t, at(12, 0), &sref(&a, &iso(10, 0)), &to)
-    })
-    .unwrap();
-    assert_eq!(get(&s, &a).stretches.len(), 1);
-    is(&s, &a, 0, (9, 0), (10, 0));
 }
 
 #[test]
@@ -783,4 +616,100 @@ fn an_older_file_without_plan_end_loads_and_saves_unchanged() {
     let st: Stretch = serde_json::from_str(old).unwrap();
     assert_eq!(st.plan_end, None);
     assert_eq!(serde_json::to_string(&st).unwrap(), old);
+}
+
+/// The span rules (cut by blocks, now and midnight; refusals; planned) are in `cases.json`.
+fn break_at(s: &mut Store, now: (u32, u32), click: (u32, u32)) -> Result<Outcome, String> {
+    let r = normalised_edit(s, &mut None, |s, t| {
+        add_break(s, t, at(now.0, now.1), &iso(click.0, click.1))
+    });
+    s.assert_stretches_disjoint();
+    r
+}
+
+#[test]
+fn a_break_added_on_empty_space_is_a_new_break_task() {
+    let mut s = Store::default();
+    task(&mut s, "A", &[(8, 0, 9, 0)]);
+    let out = break_at(&mut s, (12, 0), (10, 0)).unwrap();
+    assert_eq!(out.created.len(), 1);
+    let id = out.created[0].id.clone();
+    let b = get(&s, &id);
+    assert!(s.is_break(b));
+    assert_eq!(
+        (b.title.as_str(), b.date.as_deref()),
+        ("Break", Some("2026-03-10"))
+    );
+    assert_eq!(b.tracked_secs, 15 * 60);
+    assert!(b.tracked);
+    is(&s, &id, 0, (10, 0), (10, 15));
+    assert_eq!(s.tasks.len(), 2);
+    assert!(out.log[0].contains("10:00–10:15"));
+}
+
+/// The task continued after the midnight roll-over: its stretch starts `ms_before` milliseconds
+/// before the midnight of the 11th (the timer counts whole seconds) and ends at 00:30.
+fn continued_after_roll_over(s: &mut Store, ms_before: i64) -> String {
+    let id = task(s, "A", &[]);
+    let from = day_start(at(0, 0).date_naive().succ_opt().unwrap(), at(0, 0).fixed_offset());
+    let i = s.tasks.iter().position(|t| t.id == id).unwrap();
+    s.tasks[i].stretches = vec![Stretch::tracked(
+        fmt(from - Duration::milliseconds(ms_before)),
+        fmt(from + Duration::minutes(30)),
+    )];
+    s.tasks[i].tracked_secs = 1800;
+    s.tasks[i].tracked = true;
+    id
+}
+
+#[test]
+fn a_stretch_starting_just_before_midnight_is_a_block_of_the_new_day() {
+    let mut s = Store::default();
+    let id = continued_after_roll_over(&mut s, 145);
+    let next = at(0, 0).date_naive().succ_opt().unwrap();
+    let from = day_start(next, at(0, 0).fixed_offset());
+    let now = (from + Duration::hours(1)).with_timezone(&Local);
+    // The timeline names it by the midnight it is drawn from.
+    let named = sref(&id, &fmt(from));
+    assert!(blocks(&s, &None, now.fixed_offset(), at(0, 0).date_naive()).is_empty());
+    assert_eq!(blocks(&s, &None, now.fixed_offset(), next)[0].start, from);
+    resize(
+        &mut s,
+        &mut None,
+        now,
+        &named,
+        Edge::End,
+        &fmt(from + Duration::minutes(20)),
+        true,
+    )
+    .unwrap();
+    assert_eq!(
+        parse(&get(&s, &id).stretches[0].end),
+        Some(from + Duration::minutes(20))
+    );
+    move_block(
+        &mut s,
+        &mut None,
+        now,
+        &named,
+        &fmt(from + Duration::minutes(10)),
+        true,
+    )
+    .unwrap();
+    let moved = sref(&id, &fmt(from + Duration::minutes(10)));
+    delete_block(&mut s, &mut None, now, &moved).unwrap();
+    assert!(get(&s, &id).stretches.is_empty());
+}
+
+#[test]
+fn a_block_continued_from_the_day_before_is_deleted_from_its_midnight() {
+    let mut s = Store::default();
+    let id = continued_after_roll_over(&mut s, 30 * 60_000);
+    let from = day_start(at(0, 0).date_naive().succ_opt().unwrap(), at(0, 0).fixed_offset());
+    let now = (from + Duration::hours(1)).with_timezone(&Local);
+    let named = sref(&id, &fmt(from));
+    // Its edges belong to the day it began on.
+    assert!(move_block(&mut s, &mut None, now, &named, &fmt(from), true).is_err());
+    delete_block(&mut s, &mut None, now, &named).unwrap();
+    assert!(get(&s, &id).stretches.is_empty());
 }

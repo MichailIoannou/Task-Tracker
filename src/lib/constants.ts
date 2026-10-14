@@ -1,4 +1,4 @@
-import type { TaskStatus } from '$lib/types';
+import type { Tag, Task, TaskStatus } from '$lib/types';
 import {
 	CalendarDays,
 	CalendarRange,
@@ -42,5 +42,9 @@ export const BREAK_TAG = 'Break';
 export const isBreakTagName = (name: string) =>
 	name.trim().toLowerCase() === BREAK_TAG.toLowerCase();
 
+/** Whether a task is a break: it carries the Break tag (the backend's `is_break`). */
+export const isBreakTask = (task: Pick<Task, 'tagIds'>, tags: Tag[]): boolean =>
+	tags.some((t) => isBreakTagName(t.name) && task.tagIds.includes(t.id));
+
 /** The app version shown next to the title. Format X.YYa/b: X major, YY minor, a alpha, b beta. */
-export const APP_VERSION = '1.02a';
+export const APP_VERSION = '1.04a';

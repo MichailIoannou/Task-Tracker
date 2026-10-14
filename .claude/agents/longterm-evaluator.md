@@ -1,6 +1,6 @@
 ---
 name: longterm-evaluator
-description: Long-term evaluation, once per run: maintainability of the files changed since the last one. Read-only.
+description: "Long-term evaluation, once per run: maintainability of the files changed since the last one. Read-only."
 model: opus
 effort: medium
 tools: Read, Grep, Glob, Bash

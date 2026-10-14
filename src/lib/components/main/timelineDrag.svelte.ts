@@ -1,58 +1,23 @@
-import {
-	moveStretch,
-	placeTaskAt,
-	resizePlannedEnd,
-	resizeStretch,
-	setStretchRange,
-	swapStretches
-} from '$lib/api';
-import { tick } from 'svelte';
+import { moveStretch, resizePlannedEnd, resizeStretch, setStretchRange } from '$lib/api';
 import { clock } from '$lib/dates';
-import { draggedTaskId, ID_TYPE } from '$lib/dnd';
 import {
 	boxOf,
 	handleTime,
-	isBlock,
 	pxOf,
-	swapTarget,
+	shownEnd,
+	timeOf,
 	type TimelineLayout,
-	type TimelineRange,
 	type PlacedBlock,
 	type TimelineBlock
 } from '$lib/timeline';
-import {
-	keyStop,
-	movePreview,
-	planEndPreview,
-	rangePreview,
-	resizePreview
-} from '$lib/timelinePreview';
-import {
-	dayEndOf,
-	dayStartOf,
-	MINUTE,
-	occ,
-	placeTask,
-	type Edge,
-	type ResizeMode
-} from '$lib/timelineRules';
-import type { Task } from '$lib/types';
-import { createEdgeHold, EDGE_ZONE_PX, EXPAND_STEP_MS, type HoldSide } from './timelineEdgeHold';
+import { movePreview, planEndPreview, rangePreview, resizePreview } from '$lib/timelinePreview';
+import { namesBlock, occ, type Edge, type ResizeMode } from '$lib/timelineRules';
+import { createEdgeExpand } from './timelineEdgeExpand.svelte';
+import { createKeyResize } from './timelineKeys';
+import { sendCall } from './timelineSend';
 
 /** A press on a block's body moves it only after this many pixels. */
 const MOVE_THRESHOLD_PX = 5;
-/** A scroll offset past any strip's width: the browser clamps it to the right end. */
-const SCROLL_END = 1e9;
-/** The running block's start is derived from the timer: a start this close still names it (as `find` in timelineRules.ts). */
-const RUNNING_SLACK_MS = 3000;
-
-export {
-	EDGE_ZONE_PX,
-	EXPAND_POLL_MS,
-	EXPAND_STEP_MS,
-	EXPAND_TICK_MS,
-	expansionSteps
-} from './timelineEdgeHold';
 
 type Drag =
 	| {
@@ -95,8 +60,6 @@ type Drag =
 			/** The block has a planned part, which may lie after now: the strip can expand past now */
 			future: boolean;
 			active: boolean;
-			/** The block under the pointer, if any: releasing there swaps instead of moving */
-			target: { taskId: string; start: number } | null;
 			/** Released and sent to the backend: the preview stays until the call settles */
 			done: boolean;
 	  };
@@ -108,7 +71,7 @@ interface TimelineDragDeps {
 	/** The live layout: the pointer is turned into a time on it, and the previews are drawn on it */
 	layout: () => TimelineLayout;
 	now: () => number;
-	/** Focus mode: no swapping, no stealing from a neighbour */
+	/** Focus mode: no stealing from a neighbour (a move stays in the free space between its neighbours) */
 	focus: () => boolean;
 	strip: () => HTMLElement | undefined;
 	/** The viewport's left edge on screen (falls back to the strip's) */
@@ -116,43 +79,19 @@ interface TimelineDragDeps {
 	/** The viewport's width; without it there is no zone at the right edge */
 	viewWidth?: () => number | undefined;
 	scrollLeft: () => number;
-	/** Scrolls the strip: only a drag held at an edge of the viewport does (`expand`) */
+	/** Scrolls the strip: only a drag held at an edge of the viewport does (`createEdgeExpand`) */
 	scrollTo?: (left: number) => void;
 	/** Reports a backend error */
 	say: (err: unknown) => void;
-	/** The tasks of the day, to look up a dragged card's plan and tracked time */
-	tasks: () => Task[];
 }
 
 type ShownBlock = TimelineLayout['blocks'][number] & { removed?: boolean };
 
-/** Starts a backend call; a synchronous throw becomes a rejection, so the caller's `.catch` and `.finally` still run. */
-function attempt(start: () => Promise<void>): Promise<void> {
-	try {
-		return start();
-	} catch (err) {
-		return Promise.reject(err);
-	}
-}
-
-/** The timeline's pointer / keyboard editing: resize an edge, move a block, swap two. */
+/** The timeline's pointer / keyboard editing: resize an edge, move a block (over the others, taking their time). */
 export function createTimelineDrag(deps: TimelineDragDeps) {
-	const {
-		blocks,
-		layout,
-		now,
-		focus,
-		strip,
-		scrollLeft,
-		say,
-		tasks,
-		viewLeft,
-		viewWidth,
-		scrollTo
-	} = deps;
+	const { blocks, layout, now, focus, strip, scrollLeft, say, viewLeft, viewWidth, scrollTo } =
+		deps;
 	let drag: Drag | null = $state(null);
-	// What a drag held at an edge has added to the strip (`layoutTimeline`'s `range`); gone with the drag.
-	let range: TimelineRange = $state({});
 	// A drag that moved the pointer far enough must not also be a click on the block under it.
 	let swallowClick = false;
 	const swallowNextClick = () => {
@@ -160,24 +99,18 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		setTimeout(() => (swallowClick = false), 0);
 	};
 
-	const hold = createEdgeHold({ live: () => !!drag && !drag.done, onStep: expand });
-
 	/** The strip's left edge on screen (it moves with the scroll offset). */
 	const stripLeft = () =>
 		strip()?.getBoundingClientRect().left ?? (viewLeft?.() ?? 0) - scrollLeft();
 
-	/** The latest time the strip shows. */
-	const shownEnd = (lay: TimelineLayout) =>
-		(lay.origin ?? 0) + (lay.contentWidth / lay.pxPerMin) * MINUTE;
-
 	/**
 	 * Where the pointer of `d` asks its edge (a move: the block's start) to be: the time under it on the live
-	 * strip, kept inside what the strip shows (holding at an edge shows more, `expand`).
+	 * strip, kept inside what the strip shows (holding at an edge shows more, `createEdgeExpand`).
 	 */
 	function wanted(d: Drag): number {
 		const lay = layout();
 		const origin = lay.origin ?? 0;
-		const t = origin + ((d.x - stripLeft() + d.grab) / lay.pxPerMin) * MINUTE;
+		const t = timeOf(lay, d.x - stripLeft() + d.grab);
 		const hi = shownEnd(lay) - (d.kind === 'move' ? d.len : 0);
 		return Math.min(Math.max(t, origin), Math.max(hi, origin));
 	}
@@ -189,75 +122,39 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		else if (drag.active) drag.want = wanted(drag);
 	}
 
-	/** Called on each pointer move of a drag: starts or ends the hold at the viewport's edges `sides`. */
-	function watchEdge(x: number, sides: { start: boolean; end: boolean }) {
-		const left = viewLeft?.() ?? stripLeft() + scrollLeft();
-		const width = viewWidth?.();
-		const side: HoldSide | null =
-			sides.start && x <= left + EDGE_ZONE_PX
-				? 'start'
-				: sides.end && width !== undefined && x >= left + width - EDGE_ZONE_PX
-					? 'end'
-					: null;
-		hold.watch(side);
-	}
-
-	/**
-	 * One more step of a drag held at an edge of the viewport: a zoomed strip first scrolls that way; at its
-	 * end the strip shows `EXPAND_STEP_MS` more of the day (not before its midnight, not past its end, and
-	 * past now only for a planned part). The dragged time follows the pointer on the new strip.
-	 */
-	function expand(side: HoldSide) {
-		const d = drag;
-		const lay = layout();
-		if (!d || d.done || lay.origin === null) return;
-		const at = scrollLeft();
-		const max = Math.max(lay.contentWidth - (viewWidth?.() ?? lay.contentWidth), 0);
-		const stepPx = (EXPAND_STEP_MS / MINUTE) * lay.pxPerMin;
-		if (side === 'start') {
-			if (at > 0.5) scrollTo?.(Math.max(at - stepPx, 0));
-			else {
-				range = {
-					...range,
-					start: Math.max(lay.origin - EXPAND_STEP_MS, dayStartOf(lay.origin))
-				};
-			}
-		} else if (at < max - 0.5) {
-			scrollTo?.(Math.min(at + stepPx, max));
-		} else {
-			const end = shownEnd(lay);
-			const limit = Math.min(dayEndOf(lay.origin), d.future ? Infinity : now());
-			if (limit > end) {
-				range = { ...range, end: Math.min(end + EXPAND_STEP_MS, limit) };
-				// Once the wider strip is drawn, its new end is scrolled into view.
-				void tick().then(() => {
-					if (drag !== d || d.done) return;
-					scrollTo?.(SCROLL_END);
-					retime();
-				});
-			}
+	// A drag held at an edge of the viewport scrolls the strip, then shows more of the day (`hold.range`).
+	const hold = createEdgeExpand({
+		drag: () => drag,
+		layout,
+		now,
+		stripLeft,
+		viewLeft,
+		viewWidth,
+		scrollLeft,
+		scrollTo,
+		retime,
+		onStep: () => {
+			if (drag?.kind === 'resize') drag.still = false;
+			retime();
 		}
-		if (d.kind === 'resize') d.still = false;
-		retime();
-	}
+	});
 
 	/** Ends the drag: its preview and what it added to the strip go. */
 	function drop() {
 		hold.stop();
 		drag = null;
-		range = {};
+		hold.clear();
 	}
-
-	/** `b` is the block a drag named by `taskId` and `start` (the running one's start may have shifted a little). */
-	const names = (b: TimelineBlock, taskId: string, start: number) =>
-		isBlock(b, taskId, start) ||
-		(b.running && b.taskId === taskId && Math.abs(b.start - start) <= RUNNING_SLACK_MS);
 
 	/** A block's index among the drawn ones (`layout().blocks`) and among the real ones (`blocks()`, the rules'). */
 	const indexOf = (taskId: string, start: number) =>
-		layout().blocks.findIndex((b) => names(b, taskId, start));
+		layout().blocks.findIndex((b) => namesBlock(b, taskId, start));
 	const realIndex = (taskId: string, start: number) =>
-		blocks().findIndex((b) => names(b, taskId, start));
+		blocks().findIndex((b) => namesBlock(b, taskId, start));
+
+	/** The edge resize `d` dragged toward `want`, by the shared rule (null when it refuses). */
+	const edgePreview = (d: { taskId: string; start: number; edge: Edge }, want: number) =>
+		resizePreview(blocks(), realIndex(d.taskId, d.start), d.edge, want, now(), !focus());
 
 	/** Where the resize `d` puts its edge when dragged toward `want` (the mode's rule), or null when it refuses. */
 	function target(
@@ -267,14 +164,21 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		const i = realIndex(d.taskId, d.start);
 		if (d.mode === 'range') return rangePreview(blocks(), i, want, now());
 		if (d.mode === 'plan') return planEndPreview(blocks(), i, want);
-		return resizePreview(blocks(), i, d.edge, want, now(), !focus())?.to ?? null;
+		return edgePreview(d, want)?.to ?? null;
 	}
 
-	/** Where a moving block (not over another block, which would swap) lands: the shared rule. */
-	function movePreviewOf(d: Extract<Drag, { kind: 'move' }>) {
-		if (!d.active || d.target) return null;
-		return movePreview(blocks(), realIndex(d.taskId, d.start), d.want, now());
-	}
+	/** Where a moving block lands and what it takes from the blocks under it: the shared rule. */
+	const moveOf = $derived.by(() => {
+		const d = drag;
+		if (d?.kind !== 'move' || !d.active) return null;
+		return movePreview(blocks(), realIndex(d.taskId, d.start), d.want, now(), !focus());
+	});
+
+	/** The edge-mode resize being dragged: where it lands and what it pushes or consumes (computed once per change). */
+	const resizeOf = $derived.by(() => {
+		const d = drag;
+		return d?.kind === 'resize' && d.mode === 'edge' ? edgePreview(d, d.to) : null;
+	});
 
 	// What is shown: the layout, with the edges a resize drag moves (the dragged one and the pushed neighbour).
 	const shown = $derived.by(() => {
@@ -282,10 +186,19 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		const all = blocks();
 		const out: ShownBlock[] = lay.blocks.map((b) => ({ ...b }));
 		if (drag?.kind === 'move') {
-			const moved = movePreviewOf(drag);
+			const moved = moveOf;
 			if (moved) {
 				const i = indexOf(drag.taskId, drag.start);
-				Object.assign(out[i], boxOf(lay, moved.start, moved.end));
+				if (out[i]) Object.assign(out[i], boxOf(lay, moved.start, moved.end));
+				// The blocks it lands on: trimmed, or (covered whole) gone; a split one stays whole under it.
+				for (const c of moved.cut) {
+					const o = out[indexOf(all[c.index].taskId, all[c.index].start)];
+					if (o) Object.assign(o, boxOf(lay, c.start, c.end));
+				}
+				for (const k of moved.removed) {
+					const o = out[indexOf(all[k].taskId, all[k].start)];
+					if (o) o.removed = true;
+				}
 			}
 			return out;
 		}
@@ -296,7 +209,7 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 			const o = out[indexOf(drag.taskId, drag.start)];
 			if (at !== null && o) {
 				Object.assign(o, boxOf(lay, b.start, at));
-				o.planWidth = Math.max((((b.planEnd ?? b.end) - at) / MINUTE) * lay.pxPerMin, 0);
+				o.planWidth = Math.max(pxOf(lay, b.planEnd ?? b.end) - pxOf(lay, at), 0);
 				o.planFill = Math.min(o.planWidth, o.planFill);
 			}
 			return out;
@@ -306,29 +219,26 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 			const i = indexOf(drag.taskId, drag.start);
 			if (at !== null && i >= 0) {
 				const b = out[i];
-				const px = (ms: number) => ((ms - b.end) / MINUTE) * lay.pxPerMin;
+				const px = (ms: number) => pxOf(lay, ms) - pxOf(lay, b.end);
 				b.planWidth = Math.max(px(at), 0);
 				b.planFill = Math.min(b.planWidth, Math.max(px(Math.min(at, now())), 0));
 			}
 			return out;
 		}
-		const preview = resizePreview(
-			all,
-			realIndex(drag.taskId, drag.start),
-			drag.edge,
-			drag.to,
-			now(),
-			!focus()
-		);
+		const preview = resizeOf;
 		if (!preview) return out;
 		const apply = (b: TimelineBlock, edge: Edge, at: number) => {
 			const next = edge === 'start' ? { start: at, end: b.end } : { start: b.start, end: at };
-			Object.assign(out[indexOf(b.taskId, b.start)], boxOf(lay, next.start, next.end));
+			const o = out[indexOf(b.taskId, b.start)];
+			if (o) Object.assign(o, boxOf(lay, next.start, next.end));
 		};
 		apply(all[realIndex(drag.taskId, drag.start)], drag.edge, preview.to);
 		if (preview.pushed) apply(all[preview.pushed.index], preview.pushed.edge, preview.pushed.at);
 		// A block the edge passes completely is consumed: it disappears while dragging, and is back when the drag goes back.
-		for (const k of preview.removed) out[indexOf(all[k].taskId, all[k].start)].removed = true;
+		for (const k of preview.removed) {
+			const o = out[indexOf(all[k].taskId, all[k].start)];
+			if (o) o.removed = true;
+		}
 		return out;
 	});
 
@@ -336,7 +246,7 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 	const dragLabel = $derived.by(() => {
 		const lay = layout();
 		if (drag?.kind === 'move') {
-			const moved = movePreviewOf(drag);
+			const moved = moveOf;
 			if (!moved || !lay.origin) return null;
 			const mid = (moved.start + moved.end) / 2;
 			return {
@@ -345,94 +255,13 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 			};
 		}
 		if (drag?.kind !== 'resize') return null;
-		const at = target(drag, drag.to);
+		const at = drag.mode === 'edge' ? (resizeOf?.to ?? null) : target(drag, drag.to);
 		return at === null || !lay.origin ? null : { text: clock(at), left: pxOf(lay, at) };
 	});
 
-	// A task card dragged over the strip: where it would be placed (`placeTask`, the backend's rule).
-	let placing: { taskId: string; at: number } | null = $state(null);
-
-	/** What dropping the dragged card at `placing` would add, or null when the rule refuses. */
-	const placeResult = $derived.by(() => {
-		if (!placing) return null;
-		const task = tasks().find((t) => t.id === placing!.taskId);
-		if (!task) return null;
-		const remaining = Math.round(task.duration * 3600_000) - task.trackedSecs * 1000;
-		return { task, res: placeTask(blocks(), task.id, remaining, placing.at, now()) };
-	});
-
-	/** The span a drop would give the task (a stretch, or planned time when dropped at or after now). */
-	function placeChange(r: NonNullable<typeof placeResult>) {
-		if ('error' in r.res) return null;
-		const { task, res } = r;
-		return (
-			res.changes.find((k) => k.added && k.taskId === task.id) ??
-			res.changes.find((k) => k.taskId === task.id && !k.removed) ??
-			null
-		);
-	}
-
-	const placePreview = $derived.by(() => {
-		const c = placeResult && placeChange(placeResult);
-		if (!c) return null;
-		const lay = layout();
-		// A planned block's span runs to its planned end.
-		const end = c.planEnd ?? c.end;
-		return { ...boxOf(lay, c.start, end), text: `${clock(c.start)}–${clock(end)}` };
-	});
-
-	function timeAt(e: DragEvent): number | null {
-		const lay = layout();
-		const left = strip()?.getBoundingClientRect().left;
-		if (lay.origin === null || left === undefined) return null;
-		// To the whole minute, as the clock shows it.
-		return (
-			Math.round((lay.origin + ((e.clientX - left) / lay.pxPerMin) * MINUTE) / MINUTE) * MINUTE
-		);
-	}
-
-	function placeOver(e: DragEvent) {
-		if (focus() || !e.dataTransfer?.types.includes(ID_TYPE)) return;
-		const taskId = draggedTaskId();
-		const at = timeAt(e);
-		if (!taskId || at === null) return;
-		e.preventDefault();
-		if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-		if (!placing) {
-			// A cancelled drag (Escape) fires neither dragleave nor drop here, only dragend on the card.
-			const reset = () => {
-				placing = null;
-				document.removeEventListener('dragend', reset, true);
-			};
-			document.addEventListener('dragend', reset, true);
-		}
-		if (placing?.taskId !== taskId || placing.at !== at) placing = { taskId, at };
-	}
-
-	function placeLeave(e: DragEvent) {
-		if (e.relatedTarget instanceof Node && (e.currentTarget as Node).contains(e.relatedTarget))
-			return;
-		placing = null;
-	}
-
-	function placeDrop(e: DragEvent) {
-		if (!placing) return;
-		e.preventDefault();
-		e.stopPropagation();
-		const { taskId, at } = placing;
-		const ok = placePreview !== null;
-		const refusal = placeResult && 'error' in placeResult.res ? placeResult.res.error : null;
-		placing = null;
-		if (!ok) {
-			say(refusal ?? 'That time cannot take the task');
-			return;
-		}
-		void commit(() => placeTaskAt(taskId, at));
-	}
-
 	/** Sends a backend call, reporting a failure; with a drag `d`, its preview is released once the call settles. */
 	function commit(call: () => Promise<void>, d?: Drag) {
-		const sent = attempt(call).catch(say);
+		const sent = sendCall(call, say);
 		return d ? sent.finally(() => release(d)) : sent;
 	}
 
@@ -464,7 +293,7 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		if (e.clientX !== drag.x0) drag.still = false;
 		drag.x = e.clientX;
 		drag.to = wanted(drag);
-		watchEdge(e.clientX, { start: drag.edge === 'start', end: drag.edge === 'end' });
+		hold.watch(e.clientX, { start: drag.edge === 'start', end: drag.edge === 'end' });
 	}
 
 	/** Ends the drag `d` unless a newer one has replaced it. */
@@ -499,25 +328,7 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		);
 	}
 
-	function keyResize(e: KeyboardEvent, b: PlacedBlock, edge: Edge, mode: ResizeMode = 'edge') {
-		if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-		e.preventDefault();
-		if (b.continued) return;
-		const all = blocks();
-		const i = realIndex(b.taskId, b.start);
-		if (mode === 'edge') {
-			const to = keyStop(all, i, edge, e.key === 'ArrowRight' ? 1 : -1, now(), !focus());
-			if (to !== null) void send(mode, all[i], edge, to);
-			return;
-		}
-		// The planned end, or the tracked end of a fully planned block (exactly: no stealing): a minute a step.
-		const at = handleTime(b, edge, mode);
-		const to = target(
-			{ taskId: b.taskId, start: b.start, edge, mode },
-			at + (e.key === 'ArrowRight' ? MINUTE : -MINUTE)
-		);
-		if (to !== null && to !== at) void send(mode, all[i], edge, to);
-	}
+	const keyResize = createKeyResize({ blocks, now, focus, realIndex, target, send });
 
 	/** A release anywhere (the pointer may have left the strip with the button down): ends a body drag once. */
 	function removeWindowRelease() {
@@ -546,7 +357,6 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 			want: b.start,
 			future: occ(b) > b.end,
 			active: false,
-			target: null,
 			done: false
 		};
 	}
@@ -566,12 +376,7 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 			(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 		}
 		drag.want = wanted(drag);
-		watchEdge(e.clientX, { start: true, end: true });
-		const x = e.clientX - stripLeft();
-		const placed = layout().blocks;
-		// No swapping in focus mode: the move is clamped to free space.
-		const t = focus() ? null : swapTarget(placed, x, indexOf(drag.taskId, drag.start));
-		drag.target = t === null ? null : { taskId: placed[t].taskId, start: placed[t].start };
+		hold.watch(e.clientX, { start: true, end: true });
 	}
 
 	function endMove(e: PointerEvent) {
@@ -588,19 +393,14 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 			return;
 		}
 		// The preview stays until the backend's call settles (as a resize's does).
-		if (!d.target) {
-			const moved = movePreview(blocks(), realIndex(d.taskId, d.start), d.want, now());
-			if (!moved || moved.start === d.start) {
-				drop();
-				return;
-			}
-			d.done = true;
-			void commit(() => moveStretch({ taskId: d.taskId, start: d.start }, moved.start), d);
+		const moved = moveOf;
+		if (!moved || moved.start === d.start) {
+			drop();
 			return;
 		}
 		d.done = true;
-		const target = d.target;
-		void commit(() => swapStretches({ taskId: d.taskId, start: d.start }, target), d);
+		const steal = !focus();
+		void commit(() => moveStretch({ taskId: d.taskId, start: d.start }, moved.start, steal), d);
 	}
 
 	/** Cancels the drag until release; once it is sent to the backend there is nothing left to cancel. */
@@ -615,13 +415,14 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		if (e.key === 'Escape') cancel();
 	}
 
+	/** `b` is a block the moving one takes time from (highlighted). */
 	const isTarget = (b: PlacedBlock) =>
-		drag?.kind === 'move' && !!drag.target && isBlock(b, drag.target.taskId, drag.target.start);
+		!!moveOf?.taken.some((k) => {
+			const t = blocks()[k];
+			return !!t && namesBlock(b, t.taskId, t.start);
+		});
 	const isMoving = (b: PlacedBlock) =>
-		drag?.kind === 'move' && drag.active && isBlock(b, drag.taskId, drag.start);
-	// Over another block the dragged block follows the pointer (a swap); otherwise it snaps.
-	const followsPointer = (b: PlacedBlock) =>
-		isMoving(b) && drag?.kind === 'move' && drag.target !== null;
+		drag?.kind === 'move' && drag.active && namesBlock(b, drag.taskId, drag.start);
 
 	return {
 		/** A drag is going on (including one sent to the backend and not yet settled) */
@@ -634,41 +435,26 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		},
 		/** What a drag held at an edge of the strip has added to it (`layoutTimeline`'s `range`) */
 		get range() {
-			return range;
+			return hold.range;
 		},
 		/** The strip scrolled under a live drag: its time is read again from the pointer */
 		retime,
 		get shown() {
 			return shown;
 		},
-		/** The label over the strip: a task card's placement while one is dragged over, else the edge's. */
+		/** The label of the edge (or block) being dragged: its time and where it is on the strip */
 		get label() {
-			return placePreview
-				? { text: placePreview.text, left: placePreview.left + placePreview.width / 2 }
-				: dragLabel;
+			return dragLabel;
 		},
 		get swallowClick() {
 			return swallowClick;
 		},
-		/** The block a dragged task card would add, drawn over the strip (null: none, or refused) */
-		get placePreview() {
-			return placePreview;
-		},
-		placeOver,
-		placeLeave,
-		placeDrop,
 		isTarget,
 		isMoving,
-		followsPointer,
-		/** The pointer offset a block following the pointer is drawn at, else undefined */
-		offsetOf: (b: PlacedBlock) =>
-			followsPointer(b) && drag?.kind === 'move'
-				? drag.x - stripLeft() + drag.grab - b.left
-				: undefined,
 		/** This edge of this block is the one being resized */
 		isResizing: (b: PlacedBlock, edge: Edge, mode: ResizeMode = 'edge') =>
 			drag?.kind === 'resize' &&
-			names(b, drag.taskId, drag.start) &&
+			namesBlock(b, drag.taskId, drag.start) &&
 			drag.edge === edge &&
 			(drag.mode === 'plan') === (mode === 'plan'),
 		startResize,

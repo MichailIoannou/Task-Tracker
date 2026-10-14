@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The Scheduler of the development loop (see "Project Overview/SCHEDULER.md"): a plain script, not an agent.
 
-  scripts/run-loop.py                                          asks which loop to run (the presets below, or custom)
-                                                               and which Bookkeeper
+  scripts/run-loop.py                                          asks which loop to run (the presets below, or custom),
+                                                               which Bookkeeper, and shows / takes Mike's notes for
+                                                               the Orchestrator (LOOP-NOTES.md, see NOTES below)
   scripts/run-loop.py <hours> [<max usage %>] [agent|script]   starts at once
 
 Costs no tokens itself. Per run it starts one Orchestrator as its own `claude -p` process (a fresh
@@ -25,14 +26,13 @@ become a goal); it is killed WRAPUP_GRACE after that anyway. A second Ctrl-C kil
 `scripts/loop.py loop-stop` only prevents the next run. Logs: logs/loop/; the console (the log lines and the last
 status block) is saved as "Project Overview/Loop Overview/Console-<loop>.txt" (Board.save). Environment: LOOP_PERMISSION_MODE
 (default auto), LOOP_RUN_LIMIT_MIN (hard kill of one run, default 75), LOOP_WRAPUP_GRACE_MIN (default 10).
+Runs on Linux and on Windows; what differs is under WINDOWS (the lock, the process group of a run, killing it).
 """
-import fcntl
 import hashlib
 import json
 import os
 import signal
 import subprocess
-import termios
 import sys
 import threading
 import time
@@ -40,18 +40,23 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+WINDOWS = os.name == "nt"
+if WINDOWS:
+    import msvcrt
+else:
+    import fcntl
+    import termios
+
 import bookkeeper
 import images
-from loop import MAX_USAGE, STATE, over, save_state
+from loop import DIR, MAX_USAGE, STATE, USAGE, WRAPUP, over, read, retried, save_state, used, write
 from loop_status import GREY, RED, WHITE, WIDTH, Board, paint
 
-ROOT = Path(__file__).resolve().parent.parent
-DIR = ROOT / "Project Overview"
+ROOT = DIR.parent
 LOGS = ROOT / "logs" / "loop"
 LOCK = ROOT / ".claude" / "loop.lock"
 MODE = os.environ.get("LOOP_PERMISSION_MODE", "auto")
 RUN_LIMIT = float(os.environ.get("LOOP_RUN_LIMIT_MIN", "75")) * 60
-WRAPUP = ROOT / ".claude" / "loop-wrapup"
 WRAPUP_GRACE = float(os.environ.get("LOOP_WRAPUP_GRACE_MIN", "10")) * 60  # a run still going this long after a wrap-up request is killed
 GRACE = 5  # seconds the inbox must be unchanged before the Bookkeeper starts; every further change starts them again
 BOOKKEEPERS = {  # name -> what the menu says
@@ -71,9 +76,17 @@ PRESETS = (  # the choices of the menu: (name, hours, max usage %)
 # This script itself writes one file there, the console of the loop (Board.save), which no agent reads either.
 # No loop process runs git either: all of a day's work may be uncommitted, and in loop 10 an agent ran
 # `git stash` / `git stash pop` on it to compare a test, while Mike's app and another agent were using the tree.
+# A rule names an absolute path with `//`, and a Windows drive in the POSIX form the rules are matched against
+# (C:\Users\mike -> //c/Users/mike).
+REVIEWS = (DIR / "Loop Overview").as_posix()
+if WINDOWS:
+    REVIEWS = f"/{REVIEWS[0].lower()}{REVIEWS[2:]}"
 OFF_LIMITS = json.dumps({"permissions": {"deny": [
-    *(f"{tool}(//{str(DIR / 'Loop Overview').lstrip('/')}/**)" for tool in ("Read", "Edit")),
+    *(f"{tool}(/{REVIEWS}/**)" for tool in ("Read", "Edit")),
     "Bash(git:*)", "Bash(git *)"]}})
+# Every `claude -p` gets a process group of its own: Ctrl-C then reaches this script only (which asks for a wrap-up),
+# and `kill` ends the process together with everything it started.
+OWN_GROUP = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {"start_new_session": True}
 IDLE_CHECK = 10  # seconds between looks at GOALS.md / TASKS.md while waiting for work
 IDLE = "waiting for goals or tasks"  # shown in the status block while nothing is left to work on
 STALLED = "stalled - waiting for a change in GOALS.md / TASKS.md"  # ... and after a run that changed neither
@@ -81,12 +94,27 @@ STALLED_LOG = ("run {n} changed nothing in GOALS.md / TASKS.md - stalled: no fur
                "(an entry nobody will start? mark it `Status: blocked` or remove it)")
 USAGE_EVERY = 300  # seconds between real usage readings; the status block estimates in between
 
+ORCHESTRATOR_MODEL, ORCHESTRATOR_EFFORT = "sonnet", "medium"
 ORCHESTRATOR = (
     "You are the Orchestrator of one run of the development loop in `{root}`. Read `Project Overview/LOOP.md` "
     "and do one run as it describes, starting at \"Start (each run)\". This is run {n}. You run as a "
     "top-level process: your last message ends the run. Pass `run_in_background: false` on every Agent call, "
     "so that each call returns the agent's report, and never start a watcher or a wait. "
     "Your last message is one line: `RUN ENDED: …`."
+)
+# Mike's notes for the Orchestrator ("for this loop do not block on questions, write your assumptions to …"): the
+# text under the `---` line of LOOP-NOTES.md, read before every run (so an edit counts from the next run on) and
+# put at the end of the Orchestrator's prompt. They stay until he clears them; the menu shows them at every start.
+NOTES = "LOOP-NOTES.md"
+NOTES_HEAD = (
+    "# LOOP NOTES\n\n"
+    "Mike's notes for the Orchestrator. Everything under the line below is added to the Orchestrator's prompt of "
+    "every run and outranks `LOOP.md` where the two differ. Edited here or in the menu of `scripts/run-loop.py`; "
+    "an edit made while a loop runs counts from the next run on. The notes stay until they are cleared.\n\n---\n"
+)
+ORCHESTRATOR_NOTES = (
+    "\n\nMike's notes for this loop (`Project Overview/" + NOTES + "`). They apply to the whole run and outrank "
+    "`LOOP.md` where the two differ; pass on to an agent what concerns its work:\n"
 )
 BOOKKEEPER = (
     "You are the Bookkeeper of the development loop in `{root}`. Read `Project Overview/BOOKKEEPER.md` and "
@@ -110,7 +138,7 @@ def claude(prompt, model, effort, name, session, logfile, timeout, role, extra=(
                "--name", name, "--session-id", session, "--settings", OFF_LIMITS, *extra]
     with open(logfile, "w", encoding="utf-8") as out:
         process = subprocess.Popen(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                   start_new_session=True)
+                                   **OWN_GROUP)
         board.start(role, session, process)
         with children_lock:
             children.add(process)
@@ -145,6 +173,8 @@ def wait(process, name, timeout, wrappable):
 
 def hide_ctrl_echo():
     """Stop the terminal from echoing `^C`; returns what restores the old setting."""
+    if WINDOWS:  # no termios there
+        return lambda: None
     try:
         old = termios.tcgetattr(sys.stdin)
         new = termios.tcgetattr(sys.stdin)
@@ -164,7 +194,16 @@ def interrupt(signum, frame):
 
 
 def kill(process):
-    """SIGTERM to the process and every agent it started (its own process group), SIGKILL if it is still there after 5 s."""
+    """SIGTERM to the process and every agent it started (its own process group), SIGKILL if it is still there after 5 s.
+    Windows has neither signal: `taskkill` ends the process and everything it started at once."""
+    if WINDOWS:
+        if process.poll() is None:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+        return
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(process.pid, sig)
@@ -177,11 +216,15 @@ def kill(process):
             pass
 
 
-def inbox_hash():
+def files_hash(*names):
     h = hashlib.md5()
-    for name in (bookkeeper.LIVE, bookkeeper.PENDING):
-        h.update((DIR / name).read_bytes())
+    for name in names:
+        h.update(retried((DIR / name).read_bytes))
     return h.hexdigest()
+
+
+def inbox_hash():
+    return files_hash(bookkeeper.LIVE, bookkeeper.PENDING)
 
 
 def guarded(what, step):
@@ -275,7 +318,7 @@ def refresh_usage():
 def read_usage():
     result = subprocess.run(["claude", "-p", "ok", "--model", "haiku", "--effort", "low", "--output-format",
                              "stream-json", "--verbose", "--no-session-persistence"], cwd=ROOT,
-                            capture_output=True, text=True, stdin=subprocess.DEVNULL)
+                            capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
     for line in result.stdout.splitlines():
         if '"rate_limit_event"' not in line:
             continue
@@ -283,7 +326,7 @@ def read_usage():
         limits = {k: {"used_percentage": w["utilization"] * 100, "resets_at": w["resetsAt"]}
                   for k, w in windows.items() if k in ("five_hour", "seven_day")}
         if limits:
-            (ROOT / ".claude" / "usage.json").write_text(json.dumps({"read_at": int(time.time()), "by": "loop", **limits}))
+            USAGE.write_text(json.dumps({"read_at": int(time.time()), "by": "loop", **limits}))
             return
     log("could not read the usage figure; next-run goes by the last one")
 
@@ -292,10 +335,11 @@ def usage_reading():
     """(five-hour %, weekly %) from usage.json, or None. The change across a run is shown in the token table; it also
     counts anything else Mike runs on the plan meanwhile."""
     try:
-        data = json.loads((ROOT / ".claude" / "usage.json").read_text())
-        return data["five_hour"]["used_percentage"], data["seven_day"]["used_percentage"]
-    except (OSError, ValueError, KeyError):
+        data = json.loads(USAGE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return None
+    reading = used(data, "five_hour"), used(data, "seven_day")
+    return None if None in reading else reading
 
 
 def poll_usage(stop):
@@ -307,10 +351,7 @@ def poll_usage(stop):
 
 
 def work_hash():
-    h = hashlib.md5()
-    for name in ("GOALS.md", "TASKS.md"):
-        h.update((DIR / name).read_bytes())
-    return h.hexdigest()
+    return files_hash("GOALS.md", "TASKS.md")
 
 
 def next_line(stalled=None):
@@ -353,6 +394,19 @@ def ask(prompt, default, low, high):
         print(paint(f"  a number from {low:g} to {high:g}", RED))
 
 
+def pick(question, count, default=1, names=(), quit=False):
+    """Asks for a number from 1 to `count` (a word of `names` or, with `quit`, q also answers). Returns the number."""
+    while True:
+        answer = input(paint(f"  {question} ", WHITE) + paint(f"[{default}]", GREY) + paint(": ", WHITE)).strip().lower() or str(default)
+        if quit and answer in ("q", "quit"):
+            sys.exit(0)
+        if answer in names:
+            answer = str(names.index(answer) + 1)
+        if answer.isdigit() and 1 <= int(answer) <= count:
+            return int(answer)
+        print(paint(f"  1 to {count}" + (", or q" if quit else ""), RED))
+
+
 def choose():
     """The menu shown when no arguments are given: a preset or custom figures. Returns [hours, max usage %]."""
     describe = lambda hours, usage: paint(f"{hours:g} h", WHITE) + paint(f" · stops at {usage:g}% of the 5-hour limit", GREY)
@@ -362,19 +416,35 @@ def choose():
     custom = len(PRESETS) + 1
     print(paint(f"  {custom}  {'Custom':<8}", WHITE) + paint("choose the hours and the usage limit", GREY))
     print(paint("  q  Quit\n", WHITE))
-    while True:
-        answer = input(paint("  Which loop ", WHITE) + paint("[1]", GREY) + paint(": ", WHITE)).strip().lower() or "1"
-        if answer in ("q", "quit"):
-            sys.exit(0)
-        if answer.isdigit() and 1 <= int(answer) <= custom:
-            break
-        print(paint(f"  1 to {custom}, or q", RED))
-    if int(answer) == custom:
+    answer = pick("Which loop", custom, quit=True)
+    if answer == custom:
         figures = [ask("Hours", 1, 0.05, 24), ask("Stop at usage %", MAX_USAGE, 1, 100)]
     else:
-        figures = [f"{x:g}" for x in PRESETS[int(answer) - 1][1:]]
+        figures = [f"{x:g}" for x in PRESETS[answer - 1][1:]]
     print(f"\n  {paint('▶', WHITE)} {describe(*map(float, figures))}\n")
     return figures
+
+
+def notes():
+    """Mike's notes for the Orchestrator: what LOOP-NOTES.md holds under its `---` line ("" when nothing)."""
+    return read(NOTES).partition("\n---\n")[2].strip() if (DIR / NOTES).exists() else ""
+
+
+def set_notes(text):
+    head = read(NOTES).partition("\n---\n")[0] + "\n---\n" if (DIR / NOTES).exists() else NOTES_HEAD
+    write(NOTES, head + (text.strip() + "\n" if text.strip() else ""))
+
+
+def choose_notes():
+    """The last question of the menu: the notes the Orchestrator of every run gets. They are shown because they
+    are kept from the loop before: a forgotten "do not block on questions" would otherwise go on unseen."""
+    print(paint("  Notes for the Orchestrator ", WHITE) + paint(f"({NOTES}; they outrank LOOP.md)", GREY))
+    for line in notes().splitlines() or ["none"]:
+        print(paint(f"    {line}", GREY))
+    answer = input(paint("\n  Enter keeps them, a line of text replaces them, - clears them", WHITE) + paint(": ", WHITE)).strip()
+    if answer:
+        set_notes("" if answer == "-" else answer)
+    print(f"\n  {paint('▶', WHITE)} {paint(notes() or 'no notes', WHITE)}\n")
 
 
 def choose_bookkeeper(default):
@@ -382,16 +452,10 @@ def choose_bookkeeper(default):
     names = list(BOOKKEEPERS)
     for i, name in enumerate(names, 1):
         print(paint(f"  {i}  {name.capitalize():<8}", WHITE) + paint(BOOKKEEPERS[name], GREY))
-    at = names.index(default) + 1
-    while True:
-        answer = input(paint("\n  Which Bookkeeper ", WHITE) + paint(f"[{at}]", GREY) + paint(": ", WHITE)).strip().lower() or str(at)
-        if answer in names:
-            answer = str(names.index(answer) + 1)
-        if answer.isdigit() and 1 <= int(answer) <= len(names):
-            break
-        print(paint(f"  1 to {len(names)}", RED))
-    print(f"\n  {paint('▶', WHITE)} {paint(names[int(answer) - 1], WHITE)}\n")
-    return names[int(answer) - 1]
+    print()
+    chosen = names[pick("Which Bookkeeper", len(names), names.index(default) + 1, names) - 1]
+    print(f"\n  {paint('▶', WHITE)} {paint(chosen, WHITE)}\n")
+    return chosen
 
 
 def main():
@@ -403,6 +467,7 @@ def main():
         try:
             args = choose()
             mode = choose_bookkeeper(mode if mode in BOOKKEEPERS else "agent")
+            choose_notes()
         except (KeyboardInterrupt, EOFError):
             sys.exit("")
     if len(args) not in (1, 2) or mode not in BOOKKEEPERS:
@@ -410,12 +475,15 @@ def main():
     LOCK.parent.mkdir(exist_ok=True)
     lock = open(LOCK, "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if WINDOWS:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         sys.exit("run-loop: another loop is already running on this folder")
     LOGS.mkdir(parents=True, exist_ok=True)
 
-    board.declare("Orchestrator", "sonnet", "medium")
+    board.declare("Orchestrator", ORCHESTRATOR_MODEL, ORCHESTRATOR_EFFORT)
     board.declare("Bookkeeper", "haiku", "low")
     board.hours = float(args[0])
     restore_terminal = hide_ctrl_echo()
@@ -429,7 +497,7 @@ def main():
     stop = threading.Event()
     threading.Thread(target=poll_usage, args=(stop,), daemon=True).start()
     threading.Thread(target=watch_inbox, args=(stop, mode), daemon=True).start()
-    sessions, stamp = [], f"{datetime.now():%m%d-%H%M}"
+    stamp, told = f"{datetime.now():%m%d-%H%M}", ""
     try:
         line = next_line()
         while line.startswith("START"):
@@ -437,16 +505,19 @@ def main():
             board.set_run(n)
             log(line)
             session = str(uuid.uuid4())
-            sessions.append(session)
             before, work = usage_reading(), work_hash()
-            claude(ORCHESTRATOR.format(root=ROOT, n=n), "sonnet", "medium", f"Orchestrator run {n}", session,
+            note = notes()
+            if note != told:
+                told = note
+                log(f"notes for the Orchestrator: {' / '.join(note.splitlines())}" if note else "notes for the Orchestrator cleared")
+            claude(ORCHESTRATOR.format(root=ROOT, n=n) + (ORCHESTRATOR_NOTES + note if note else ""), ORCHESTRATOR_MODEL,
+                   ORCHESTRATOR_EFFORT, f"Orchestrator run {n}", session,
                    LOGS / f"{stamp}-run-{n}.log", RUN_LIMIT, "Orchestrator")
             refresh_usage()
             after = usage_reading()
             figures = [str(x) for x in (before[0], after[0], before[1], after[1])] if before and after else []
-            for s in sessions[-1:]:
-                script("token-usage.py", "--loop", str(board.loop), "--run", str(n),
-                       *(["--usage", *figures] if figures else []), s)
+            script("token-usage.py", "--loop", str(board.loop), "--run", str(n),
+                   *(["--usage", *figures] if figures else []), session)
             line = next_line(n if work_hash() == work else None)
         log(line or "STOP - next-run printed nothing")
     except KeyboardInterrupt:

@@ -1,0 +1,20 @@
+Loop 21, started 2026-10-14 09:35: the console of scripts/run-loop.py, written by the script.
+
+09:35:12 START run 1 at 09:35 - 0:00 of 2 h; 5-hour limit 2% used (no new run from 85%), week 18%
+09:35:18 12 new line(s) in LIVE-NOTES.md; Bookkeeper (agent) starts
+
+Status at 09:35:18 (the loop had not ended: the file is rewritten at every log line):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+LOOP 21 · RUN 1
+  Time    ░░░░░░░░░░░░░░░░░░░░░░░░  1h59m53s left · 0:00 elapsed
+  5h use  ░░░░░░░░░░░░░░░░░░░░░░░░  2.00% · stops at 85%
+  7d use  ████░░░░░░░░░░░░░░░░░░░░  18.00% · stops at 95%
+
+  ● Orchestrator  sonnet/medium      running ⠋
+  ○ Bookkeeper    haiku/low          idle
+  ○ Task agents   none running · 0 done
+
+  Tasks   0 total · 0 done · 0 blocked
+  Goals   1 open · 0 blocked
+  Inbox   2 bugs · 1 observations · 0 agent questions · 9 suggestions
+  Verify  44 fixes pending verification

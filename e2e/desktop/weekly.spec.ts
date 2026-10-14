@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { openApp } from '../helpers';
+import { openApp, taskStrip } from '../helpers';
+import { BREAK_TAG_ID, seedFixture } from '../fake-backend';
 
 test('Go To Current is disabled on the current week and enabled on another', async ({ page }) => {
 	await openApp(page, '/weekly');
@@ -12,8 +13,8 @@ test('Go To Current is disabled on the current week and enabled on another', asy
 });
 
 for (const { route, down, back: backName } of [
-	{ route: '/weekly', down: 'Show statistics', back: 'Show days' },
-	{ route: '/calendar', down: 'Show month summary', back: 'Show calendar' }
+	{ route: '/weekly', down: 'Show Statistics', back: 'Show days' },
+	{ route: '/calendar', down: 'Show Statistics', back: 'Show calendar' }
 ]) {
 	test(`${route}: the back button shows on the second page and returns to the first`, async ({
 		page
@@ -27,3 +28,53 @@ for (const { route, down, back: backName } of [
 		await expect(back).toHaveCount(0);
 	});
 }
+
+test("a past day's breaks are one card, and its view lists every break taken that day", async ({
+	page
+}) => {
+	// A Wednesday, so the Tuesday before is a past day of the same week.
+	const today = '2026-10-14';
+	const past = '2026-10-13';
+	const fixture = seedFixture(today);
+	const brk = (
+		id: string,
+		secs: number,
+		stretches: { start: string; end: string; planEnd?: string }[]
+	) => ({
+		...fixture.tasks[0],
+		id,
+		title: 'Break',
+		date: past,
+		status: 'done' as const,
+		tagIds: [BREAK_TAG_ID],
+		tracked: true,
+		trackedSecs: secs,
+		stretches
+	});
+	const at = (hm: string) => `${past}T${hm}:00`;
+	fixture.tasks.push(
+		brk('b1', 600, [{ start: at('10:00'), end: at('10:10') }]),
+		brk('b2', 300, [{ start: at('14:00'), end: at('14:05') }]),
+		// Never taken: only planned, 0 minutes tracked.
+		brk('b3', 0, [{ start: at('16:00'), end: at('16:00'), planEnd: at('16:15') }]),
+		{ ...brk('b4', 0, []), date: today }
+	);
+	await openApp(page, '/weekly', { fixture, today });
+
+	const tuesday = page.getByRole('region', { name: /^Tuesday/ });
+	await expect(tuesday.getByRole('link', { name: 'Break', exact: true })).toHaveCount(0);
+	const card = tuesday.getByTestId('day-breaks');
+	await expect(card).toHaveCount(1);
+	await expect(card).toContainText('0:15 · 2');
+	// Today's breaks stay their own cards, but one with no time is not shown.
+	const wednesday = page.getByRole('region', { name: /^Wednesday/ });
+	await expect(wednesday.getByTestId('day-breaks')).toHaveCount(0);
+	await expect(wednesday.getByRole('link', { name: 'Break', exact: true })).toHaveCount(1);
+
+	await card.getByRole('link', { name: 'Breaks' }).click();
+	const panel = page.getByLabel('Task', { exact: true });
+	await expect(taskStrip(panel)).toBeVisible();
+	const rows = panel.getByRole('region', { name: 'Tracked' }).getByRole('listitem');
+	await expect(rows).toHaveCount(2);
+	await expect(rows.nth(0)).toContainText('(0:10)');
+});

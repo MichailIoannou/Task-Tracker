@@ -3,7 +3,7 @@
 	import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
 	import { tags } from '$lib/stores/tasks';
 	import { timer } from '$lib/stores/timer';
-	import { countedTasks, roundQuarterHours, secsByTag, sumHours } from '$lib/totals';
+	import { countedTasks, roundMinuteHours, secsByTag, sumHours } from '$lib/totals';
 	import { tagBgClass } from '$lib/tagColors';
 	import { formatDecimalHours } from '$lib/utils';
 	import type { Task } from '$lib/types';
@@ -28,9 +28,9 @@
 	const tagRows = $derived([
 		...$tags
 			.filter((tag) => tagSecs.byTag.has(tag.id))
-			.map((tag) => ({ tag, hours: roundQuarterHours(tagSecs.byTag.get(tag.id) ?? 0) }))
+			.map((tag) => ({ tag, hours: roundMinuteHours(tagSecs.byTag.get(tag.id) ?? 0) }))
 			.sort((a, b) => b.hours - a.hours),
-		...(hasUntagged ? [{ tag: null, hours: roundQuarterHours(tagSecs.untagged) }] : [])
+		...(hasUntagged ? [{ tag: null, hours: roundMinuteHours(tagSecs.untagged) }] : [])
 	]);
 	const maxHours = $derived(Math.max(...tagRows.map((r) => r.hours)));
 

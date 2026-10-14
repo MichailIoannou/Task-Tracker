@@ -57,7 +57,7 @@
 
 		<!-- Two stacked full-height pages: the selected day beside a small calendar, then the month statistics. -->
 		<div class="min-h-0 flex-1">
-			<PagedTab bind:page firstLabel="Show month summary">
+			<PagedTab bind:page>
 				{#snippet first()}
 					<div
 						class="flex h-full min-h-0 flex-col gap-4 overflow-y-auto md:flex-row md:overflow-hidden"
@@ -87,7 +87,10 @@
 					</div>
 				{/snippet}
 				{#snippet second()}
-					<PeriodStats tasks={monthTasks} intro="month:{month.slice(0, 7)}" />
+					<!-- Mounted only while shown, so its count-up starts when the user opens it. -->
+					{#if page === 1}
+						<PeriodStats tasks={monthTasks} intro="month:{month.slice(0, 7)}" />
+					{/if}
 				{/snippet}
 			</PagedTab>
 		</div>

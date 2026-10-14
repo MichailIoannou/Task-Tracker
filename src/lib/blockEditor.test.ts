@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { filterSlashItems, slashItems, tidyMarkdown } from './blockEditor';
+import {
+	filterSlashItems,
+	headingLevel,
+	normalizeLinkHref,
+	slashItems,
+	tidyMarkdown
+} from './blockEditor';
 
 describe('filterSlashItems', () => {
 	it('returns everything for an empty query', () => {
@@ -24,5 +30,21 @@ describe('tidyMarkdown', () => {
 	});
 	it('keeps them inside fenced code', () => {
 		expect(tidyMarkdown('```\nx  \n```\ny  \nz')).toBe('```\nx  \n```\ny\nz');
+	});
+});
+
+describe('normalizeLinkHref', () => {
+	it('trims the address', () => {
+		expect(normalizeLinkHref('  https://a.b/c \n')).toBe('https://a.b/c');
+	});
+	it('gives an empty string for blank input', () => {
+		expect(normalizeLinkHref('   ')).toBe('');
+	});
+});
+
+describe('headingLevel', () => {
+	it('reads the level from the id', () => {
+		expect(headingLevel('h1')).toBe(1);
+		expect(headingLevel('h3')).toBe(3);
 	});
 });

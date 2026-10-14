@@ -6,7 +6,7 @@ const TODAY = '2026-10-07';
 
 test('Stats shows the week, switches to month and moves between periods', async ({ page }) => {
 	await openApp(page, '/stats', { today: TODAY });
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('Oct 5');
+	await expect(page.getByRole('heading', { level: 1 })).toContainText(/5 Oct|Oct 5/);
 	await expect(page.getByTestId('stats-summary')).toContainText('Tracked');
 	await expect(page.getByTestId('stats-day')).toHaveCount(7);
 	await expect(page.getByTestId('stats-tag').first()).toBeVisible();

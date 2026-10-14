@@ -8,15 +8,14 @@
 // unregisterCallback, runCallback, metadata) and `window.__TAURI_EVENT_PLUGIN_INTERNALS__`.
 //
 // It is test support, not a second backend: no persistence (state lives in the page and starts from the fixture).
-// It does keep planned durations to the quarter hour, as Rust's `round_quarter_secs` does, except after a
+// It does keep planned durations to the minute, as Rust's `round_minute_secs` does, except after a
 // timeline edit (Rust's `Task::fit_duration`: the plan stays, raised to the tracked time, exactly, when that
 // grew past it; planned segments never change it).
 //
 // Known differences from the real Rust backend (src-tauri/src/):
 // - The minimum segment is not clamped to 0..=3600 on set (settings.rs `set_min_segment_secs`).
-// - No late-start lead-in: a late first start is not kept for the first task (day.rs `late_secs`).
+// - `add_break_at` does not move the day's start as `applyChanges` does.
 // - `place_task_at` starts no timer and no day, where Rust's `place_task` begins timing when the rules say `running`.
-// - A task's remaining time on `place_task_at` comes from the sum of its stretches, Rust's from `tracked_secs`.
 // - The running block is not derived from the timer: the timed task's last saved stretch stands in for it
 //   (timeline.rs `blocks`).
 // - The window frame follows the setting at once on every platform. Rust does so only where the platform
@@ -26,7 +25,7 @@
 // - No midnight rollover: a timer running past midnight is not split (day.rs `roll_over`).
 // - No normalise pass: timeline edits do join touching stretches (through the shared rules), but other edits do not, and the day start is trimmed but the late-start lead-in (`late_secs`) is not kept
 //   (changes.rs `normalise`, which the Rust `apply` runs after every operation).
-// - No midnight clipping: the timeline's blocks are not clipped to the day's bounds (timeline.rs resize bounds, `day_start` / `day_end`).
+// - `blocksOf` does not cut a stretch crossing midnight at the day's bounds, as Rust's `blocks` does (timeline.rs).
 
 import type { DayTracker, Tag, Task, Timer } from '../src/lib/types';
 import type { EditResult, RuleBlock } from '../src/lib/timelineRules';
@@ -64,11 +63,12 @@ export interface FakeHandle {
 }
 
 export const BREAK_TAG_ID = 'tag-break';
+export const BREAK_TAG_NAME = 'Break';
 
 export function emptyFixture(): Fixture {
 	return {
 		tasks: [],
-		tags: [{ id: BREAK_TAG_ID, name: 'Break', color: 'nord3', track: false }]
+		tags: [{ id: BREAK_TAG_ID, name: BREAK_TAG_NAME, color: 'nord3', track: false }]
 	};
 }
 
@@ -112,7 +112,7 @@ export function seedFixture(today: string): Fixture {
 		'Prepare the quarterly planning review including budget forecasts, hiring plans and the long list of open risks';
 	return {
 		tags: [
-			{ id: BREAK_TAG_ID, name: 'Break', color: 'nord3', track: false },
+			{ id: BREAK_TAG_ID, name: BREAK_TAG_NAME, color: 'nord3', track: false },
 			{ id: 'tag-work', name: 'Work', color: 'nord10', track: true },
 			{ id: 'tag-home', name: 'Home', color: 'nord14', track: true },
 			{ id: 'tag-learn', name: 'Learning', color: 'nord15', track: true }
@@ -167,7 +167,7 @@ export function seedFixture(today: string): Fixture {
 				stretches: [span('08:00', '08:15')]
 			}),
 			task({
-				title: 'Break',
+				title: BREAK_TAG_NAME,
 				status: 'done',
 				duration: 0.25,
 				tagIds: [BREAK_TAG_ID],
@@ -222,6 +222,7 @@ export function installFakeBackend({
 	const now = () => new Date().toISOString();
 	// Same id as BREAK_TAG_ID: this function is serialised into the page, which cannot read the module's constants.
 	const breakTagId = 'tag-break';
+	const breakTagName = 'Break'; // same as BREAK_TAG_NAME, for the same reason
 
 	let minSegmentSecs = 60;
 	let nativeDecorations = true;
@@ -237,9 +238,9 @@ export function installFakeBackend({
 		logs: [] as unknown[],
 		dialog: { open: null, save: null } as { open: string | null; save: string | null }
 	};
-	if (!state.tags.some((t) => t.name === 'Break'))
-		state.tags.unshift({ id: breakTagId, name: 'Break', color: 'nord3', track: false });
-	const breakTag = () => state.tags.find((t) => t.name === 'Break')!;
+	if (!state.tags.some((t) => t.name === breakTagName))
+		state.tags.unshift({ id: breakTagId, name: breakTagName, color: 'nord3', track: false });
+	const breakTag = () => state.tags.find((t) => t.name === breakTagName)!;
 
 	// --- events: the same shape as mockIPC({ shouldMockEvents: true }) ---
 	w.__TAURI_INTERNALS__ ??= {};
@@ -278,17 +279,21 @@ export function installFakeBackend({
 	const today = options.today;
 	// Rust: `short_break_secs` (day.rs), a break under this is handed to the task started next.
 	const SHORT_BREAK_SECS = 450;
-	// Rust: `round_quarter_secs` (timer.rs), durations are kept to the quarter hour.
-	const QUARTER_SECS = 900;
+	// Rust: `round_minute_secs` (timer.rs), durations are kept to the minute.
+	const roundMinuteHours = (secs: number) => Math.round(secs / 60) / 60;
 	// Rust `is_break`: a task carrying the Break tag (the fake has one tag, `breakTagId`).
 	const isBreakTask = (t: Task) => t.tagIds.includes(breakTagId);
 	// Rust: `START_SLACK_SECS` (day.rs), the day's start moves only when a block is further off than this.
 	const DAY_START_SLACK_MS = 1000;
+	/** Local YYYY-MM-DD of a date. */
+	const dateKey = (d: Date) => d.toLocaleDateString('sv-SE');
 	const find = (id: string) => state.tasks.find((t) => t.id === id);
 	/** Index of the task's stretch starting at `stretchStart` (-1 when there is none). */
 	const findStretch = (t: ReturnType<typeof find>, stretchStart: string) =>
 		t?.stretches.findIndex((s) => Date.parse(s.start) === Date.parse(stretchStart)) ?? -1;
-	const ref = (taskId: string, stretchStart: string) => ({ taskId, start: Date.parse(stretchStart) });
+	/** What a timeline command aims at: the blocks of its day and the reference to its block. */
+	const target = ({ taskId, stretchStart }: { taskId: string; stretchStart: string }) =>
+		[blocksOf(stretchStart), { taskId, start: Date.parse(stretchStart) }] as const;
 	/** The seconds of a task timer's session: its elapsed time, less `backdated`, past the task's credited total (`session_secs`). */
 	const sessionSecs = (t: Timer, backdated = 0) =>
 		Math.max(0, t.elapsedSecs - backdated - (find(t.taskId)?.trackedSecs ?? 0));
@@ -324,7 +329,6 @@ export function installFakeBackend({
 		state.day = {
 			date: today,
 			startedAt: now(),
-			frozenSecs: 0,
 			frozenSince: null
 		};
 		announceDay();
@@ -333,7 +337,7 @@ export function installFakeBackend({
 	// `carried`: seconds of a session under the minimum that the break starts with (`begin_break`).
 	function beginBreak(resumeTaskId: string | null, carried = 0) {
 		const brk = createTask({
-			title: 'Break',
+			title: breakTagName,
 			date: today,
 			status: 'in-progress',
 			tagIds: [breakTag().id],
@@ -437,8 +441,7 @@ export function installFakeBackend({
 		for (const [task, secs] of delta) {
 			settle(task, secs);
 		}
-		// The day starts where its first block starts, earlier or later (as Store::trim_day_start does;
-		// the late-start lead-in `late_secs` is not modelled).
+		// The day starts where its first block starts, earlier or later (as Store::trim_day_start does).
 		const first = blocksOf(now())[0];
 		if (
 			state.day &&
@@ -449,29 +452,22 @@ export function installFakeBackend({
 			announceDay();
 		}
 	};
-	const settleTask = (task: Task) => {
+	// After a timeline edit of one task: its tracked time moves by `deltaSecs`, its stretches are sorted.
+	// A timed task keeps its plan and its elapsed time follows the change; a task at rest is re-fitted
+	// (`Task::fit_duration`: it keeps its plan, raised to its tracked time when that grew past it).
+	const settle = (task: Task, deltaSecs: number) => {
+		const timed = state.timer?.taskId === task.id;
+		if (deltaSecs) {
+			task.trackedSecs = Math.max(0, task.trackedSecs + deltaSecs);
+			if (timed) {
+				state.timer!.elapsedSecs = Math.max(0, state.timer!.elapsedSecs + deltaSecs);
+				announceTimer();
+			}
+		}
+		sortStretches(task);
+		if (!timed) task.duration = rules().fitDuration(task.duration, task.trackedSecs);
 		task.updatedAt = now();
 		emit('task-updated', task);
-	};
-	const adjustTracked = (task: Task, deltaSecs: number) => {
-		task.trackedSecs = Math.max(0, task.trackedSecs + deltaSecs);
-		// `settle`: a timed task keeps its plan, and its elapsed time follows the change.
-		if (state.timer?.taskId === task.id) {
-			state.timer.elapsedSecs = Math.max(0, state.timer.elapsedSecs + deltaSecs);
-			announceTimer();
-		}
-	};
-	// `Task::fit_duration`: a task at rest keeps its plan, raised to its tracked time when that grew past it.
-	const fitTask = (task: Task) => {
-		if (state.timer?.taskId !== task.id)
-			task.duration = rules().fitDuration(task.duration, task.trackedSecs);
-	};
-	// After a timeline edit of one task: its tracked time moves by `deltaSecs`, its stretches are sorted, a task at rest is re-fitted.
-	const settle = (task: Task, deltaSecs: number) => {
-		if (deltaSecs) adjustTracked(task, deltaSecs);
-		sortStretches(task);
-		fitTask(task);
-		settleTask(task);
 	};
 
 	const handlers: Record<string, (a: any) => unknown> = {
@@ -591,7 +587,7 @@ export function installFakeBackend({
 			}
 			const timed = goneTimed || (!!timer && timer.taskId === keepId && !timer.isBreak);
 			if (!timed) {
-				if (keep.tracked) keep.duration = Math.round(keep.trackedSecs / QUARTER_SECS) * 0.25;
+				if (keep.tracked) keep.duration = roundMinuteHours(keep.trackedSecs);
 				else keep.duration += gone.duration;
 			}
 			if (timer) announceTimer();
@@ -632,12 +628,12 @@ export function installFakeBackend({
 			if (i < 0) throw `tag ${tag.id} not found`;
 			// Break keeps its name and stays untracked.
 			state.tags[i] =
-				state.tags[i].name === 'Break' ? { ...tag, name: 'Break', track: false } : tag;
+				state.tags[i].name === breakTagName ? { ...tag, name: breakTagName, track: false } : tag;
 			emit('tags-changed');
 			return clone(state.tags[i]);
 		},
 		delete_tag: ({ id }) => {
-			if (state.tags.find((t) => t.id === id)?.name === 'Break')
+			if (state.tags.find((t) => t.id === id)?.name === breakTagName)
 				throw 'The Break tag cannot be deleted';
 			state.tags = state.tags.filter((t) => t.id !== id);
 			for (const t of state.tasks) t.tagIds = t.tagIds.filter((x) => x !== id);
@@ -660,8 +656,7 @@ export function installFakeBackend({
 				prev && !prev.isBreak && prev.taskId !== taskId
 					? sessionSecs(prev, elapsedSecs ?? 0)
 					: null;
-			const micro =
-				session !== null && session < minSegmentSecs && !isBreakTask(task);
+			const micro = session !== null && session < minSegmentSecs && !isBreakTask(task);
 			// A short break is absorbed by the task started next: its card goes and its exact seconds move onto that task (`settle_break`).
 			const extra = short ? prev!.elapsedSecs : micro ? session! : 0;
 			if (short) {
@@ -721,26 +716,18 @@ export function installFakeBackend({
 			announceTimer();
 		},
 
-		resize_stretch: ({ block: { taskId, stretchStart }, edge, to, steal }) =>
-			applyChanges(
-				rules().resizeStretches(
-					blocksOf(stretchStart),
-					ref(taskId, stretchStart),
-					edge,
-					Date.parse(to),
-					Date.now(),
-					steal ?? true
-				)
-			),
-		move_stretch: ({ block: { taskId, stretchStart }, toStart }) =>
-			applyChanges(
-				rules().moveStretch(
-					blocksOf(stretchStart),
-					ref(taskId, stretchStart),
-					Date.parse(toStart),
-					Date.now()
-				)
-			),
+		resize_stretch: ({ block, edge, to, steal }) => {
+			const [blocks, at] = target(block);
+			return applyChanges(
+				rules().resizeStretches(blocks, at, edge, Date.parse(to), Date.now(), steal ?? true)
+			);
+		},
+		move_stretch: ({ block, toStart, steal }) => {
+			const [blocks, at] = target(block);
+			return applyChanges(
+				rules().moveStretch(blocks, at, Date.parse(toStart), Date.now(), steal ?? true)
+			);
+		},
 		delete_stretch: ({ block: { taskId, stretchStart } }) => {
 			const t = find(taskId);
 			const i = findStretch(t, stretchStart);
@@ -753,48 +740,45 @@ export function installFakeBackend({
 			settle(t, -(Date.parse(gone.end) - Date.parse(gone.start)) / 1000);
 		},
 		// Planned time: the planned end follows the shared rules; the other commands are minimal (Rust is the reference).
-		resize_planned_end: ({ block: { taskId, stretchStart }, to }) =>
-			applyChanges(
-				rules().resizePlannedEnd(
-					blocksOf(stretchStart),
-					ref(taskId, stretchStart),
-					Date.parse(to)
-				)
-			),
-		set_stretch_range: ({ block: { taskId, stretchStart }, start, end }) =>
-			applyChanges(
-				rules().setTrackedRange(
-					blocksOf(stretchStart),
-					ref(taskId, stretchStart),
-					Date.parse(start),
-					Date.parse(end),
-					Date.now()
-				)
-			),
-		swap_stretches: ({ a, b }) =>
-			applyChanges(
-				rules().swapStretches(
-					blocksOf(a.stretchStart),
-					ref(a.taskId, a.stretchStart),
-					ref(b.taskId, b.stretchStart),
-					Date.now()
-				)
-			),
+		resize_planned_end: ({ block, to }) => {
+			const [blocks, at] = target(block);
+			return applyChanges(rules().resizePlannedEnd(blocks, at, Date.parse(to)));
+		},
+		set_stretch_range: ({ block, start, end }) => {
+			const [blocks, at] = target(block);
+			return applyChanges(
+				rules().setTrackedRange(blocks, at, Date.parse(start), Date.parse(end), Date.now())
+			);
+		},
 
 		place_task_at: ({ taskId, at }) => {
 			const t = find(taskId);
 			if (!t) throw 'That task no longer exists';
 			const start = Date.parse(at);
-			const done = t.stretches.reduce((n, s) => n + Date.parse(s.end) - Date.parse(s.start), 0);
-			const res = rules().placeTask(
-				blocksOf(at),
-				taskId,
-				Math.round(t.duration * 3600_000) - done,
-				start,
-				Date.now()
-			);
+			const res = rules().placeTask(blocksOf(at), taskId, rules().leftMs(t), start, Date.now());
 			// The placed task keeps its plan (at least its tracked time): the rest stays off the timeline.
 			applyChanges(res);
+		},
+
+		// A click on empty space: a new Break task with one stretch (`addBreak`, Rust's `add_break`); at or after now a fully planned one.
+		add_break_at: ({ at }) => {
+			const start = Date.parse(at);
+			const res = rules().addBreak(blocksOf(at), start, Date.now());
+			if ('error' in res) throw res.error;
+			const stretch = {
+				start: new Date(res.start).toISOString(),
+				end: new Date(res.planned ? res.start : res.end).toISOString(),
+				...(res.planned ? { planEnd: new Date(res.end).toISOString() } : {})
+			};
+			const brk = createTask({
+				title: breakTagName,
+				date: dateKey(new Date(start)),
+				status: 'done',
+				tagIds: [breakTagId],
+				stretches: [stretch]
+			});
+			brk.tracked = !res.planned;
+			settle(brk, res.planned ? 0 : (res.end - res.start) / 1000);
 		},
 
 		get_day: () => clone(state.day),
@@ -814,6 +798,7 @@ export function installFakeBackend({
 
 		// Harmless stubs.
 		show_popup: () => null,
+		get_popup_shortcut: () => null, // as on Linux: no built-in key
 		get_popup_monitors: () => [
 			{ name: 'Fake monitor', width: 1920, height: 1080, primary: true, chosen: true }
 		],

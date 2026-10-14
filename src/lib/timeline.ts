@@ -1,4 +1,4 @@
-import { isBreakTagName } from '$lib/constants';
+import { isBreakTask } from '$lib/constants';
 import { clock } from '$lib/dates';
 import { isTagColor, NEUTRAL_TAG_COLOR, tagColorClass } from '$lib/tagColors';
 import type { Tag, Task, Timer } from '$lib/types';
@@ -6,7 +6,7 @@ import {
 	dayEndOf,
 	dayStartOf,
 	MINUTE,
-	QUARTER,
+	floorToQuarter,
 	TOUCH_GAP_MS,
 	type Edge,
 	type ResizeMode
@@ -34,7 +34,7 @@ export interface TimelineBlock {
 	/** The stretch began on an earlier day: `start` is this day's midnight. Shown, but edited on the day it began. */
 	continued?: boolean;
 	colorClass: string;
-	/** Every tag's colour key, in tag order (empty for a break or no tags): the block is a left-to-right gradient of them. */
+	/** Every tag's colour key, in tag order (absent for a break or no tags): the block is a left-to-right gradient of them (`blockGradient`). */
 	tagColors?: string[];
 	/** Other tracked time (focus mode): several touching blocks of other tasks, drawn muted, with no task. */
 	other?: boolean;
@@ -49,6 +49,15 @@ export interface PlacedBlock extends TimelineBlock {
 	planWidth: number;
 	/** The leading part of the planned part that lies before now (drawn filled; the rest is outlined only) */
 	planFill: number;
+	/** A short break drawn as a small dot instead of a segment (`isBreakDot`): it can be moved, not resized. */
+	dot?: boolean;
+	/** Joined flat to the previous / next block of the same task across a dot break: no gap, square corners there. */
+	joinLeft?: boolean;
+	joinRight?: boolean;
+	/** The joined run (strip px) a block belongs to: its gradient spans the whole run, so the run reads as one bar. */
+	run?: { left: number; width: number };
+	/** A piece of a joined run other than its widest: it draws no title (the run shows it once). */
+	untitled?: boolean;
 }
 
 interface TimelineTick {
@@ -96,10 +105,29 @@ const READING_SLACK_MS = 1500;
 /** A label needs about this much room. */
 const LABEL_PX = 48;
 const MIN_BLOCK_PX = 3;
+/** A break shorter than this, and narrower than `TITLE_MIN_PX`, is drawn as a dot over a continuous task bar. */
+export const BREAK_DOT_MAX_MS = 5 * MINUTE;
+/** A block shows its title once it has this much room; a break this wide is drawn as its own segment. */
+export const TITLE_MIN_PX = 44;
 
-/** The inline gradient of a block with two or more tag colours (none for fewer): fill and outline share it. */
+/**
+ * The inline gradient of a block's tag colours: fill and outline share it. Two or more colours blend left to right;
+ * one blends from a slightly darker version of itself (left) to a slightly lighter one (right), so it sits with its
+ * multi-tag neighbours. None for no colours, or for one that is not a tag colour (the block keeps its plain class colour).
+ *
+ * The black mixed into a one-tag block's left end is `--one-tag-dark`, the white mixed into its right end
+ * `--one-tag-light`: black shifts a pale colour most and white a dark one, so every colour gets a visible sweep.
+ * Both are set per palette beside its tag colours (`app.css` for Nord and the default, `themes/*.css`), chosen at
+ * the default Vibrancy so that each end stays nearer its own tag colour than any other tag's (some are close
+ * neighbours); a lower Vibrancy brings all tag colours closer together and shrinks that margin with them.
+ */
 export function blockGradient(colors?: string[]): string | undefined {
-	if (!colors || colors.length < 2) return undefined;
+	if (!colors || colors.length === 0) return undefined;
+	if (colors.length === 1) {
+		if (!isTagColor(colors[0])) return undefined;
+		const own = `var(--color-${colors[0]})`;
+		return `linear-gradient(to right, color-mix(in oklab, ${own} calc(100% - var(--one-tag-dark)), black), color-mix(in oklab, ${own} calc(100% - var(--one-tag-light)), white))`;
+	}
 	const stops = colors.map((c) =>
 		isTagColor(c) ? `var(--color-${c})` : `var(--color-${NEUTRAL_TAG_COLOR})`
 	);
@@ -163,6 +191,16 @@ export type Span = Pick<
 >;
 
 /**
+ * Where a span of `start..end` starts: at the local midnight it crosses when `start` lies within a
+ * second before it (`day_snapped` in blocks.rs, the owner of the rule). The timer counts whole seconds,
+ * so the task continued after the midnight roll-over starts up to a second before midnight.
+ */
+function daySnapped(start: number, end: number): number {
+	const next = dayEndOf(start);
+	return end >= next && next - start <= TOUCH_GAP_MS ? next : start;
+}
+
+/**
  * Every stretch of `task`, oldest first: the saved ones plus, when it is being timed, the open one
  * derived from the timer (within a second of the last saved stretch it continues that stretch). The
  * open one keeps only its saved plan (as blocks.rs); where the timer reaches its planned time (when that
@@ -199,6 +237,7 @@ export function taskSpans(task: Task, timer: Timer | null, now: number, readAt =
 			});
 		}
 	}
+	for (const s of spans) s.start = daySnapped(s.start, Math.max(s.end, s.planEnd ?? s.end));
 	return spans;
 }
 
@@ -223,9 +262,7 @@ export function buildBlocks(
 
 	for (const task of tasks) {
 		const isTimed = timer?.taskId === task.id;
-		const isBreak =
-			(isTimed && timer.isBreak) ||
-			tags.some((t) => isBreakTagName(t.name) && task.tagIds.includes(t.id));
+		const isBreak = (isTimed && timer.isBreak) || isBreakTask(task, tags);
 		const color = blockColor(task, tags, isBreak);
 		const tagColors = blockTagColors(task, tags, isBreak);
 		const spans = taskSpans(task, timer, now, readAt);
@@ -251,7 +288,7 @@ export function buildBlocks(
 				...(due !== undefined ? { duePlanEnd: Math.min(due, dayEnd) } : {}),
 				...(s.start < dayStart ? { continued: true } : {}),
 				colorClass: color,
-				...(tagColors.length > 1 ? { tagColors } : {})
+				...(tagColors.length > 0 ? { tagColors } : {})
 			});
 		}
 	}
@@ -281,13 +318,16 @@ function durationLabel(ms: number): string {
 }
 
 /**
- * The blocks of the focus mode: those of `focusTaskId` as they are, the rest as muted `other` blocks
+ * The blocks of the focus mode: those of the `focusTaskIds` as they are, the rest as muted `other` blocks
  * with no task, touching ones (within a second) merged into one (a block with a planned part is never merged, its plan is kept). `blocks` are sorted by start.
  */
-export function mergeOthers(blocks: TimelineBlock[], focusTaskId: string): TimelineBlock[] {
+export function mergeOthers(
+	blocks: TimelineBlock[],
+	focusTaskIds: readonly string[]
+): TimelineBlock[] {
 	const out: TimelineBlock[] = [];
 	for (const b of blocks) {
-		if (b.taskId === focusTaskId) {
+		if (focusTaskIds.includes(b.taskId)) {
 			out.push(b);
 			continue;
 		}
@@ -321,13 +361,75 @@ export function mergeOthers(blocks: TimelineBlock[], focusTaskId: string): Timel
 	return out;
 }
 
+/** `Break HH:MM, 1m`: the hover text of a break drawn as a dot. */
+export function breakDotLabel(b: Pick<TimelineBlock, 'start' | 'end'>): string {
+	return `Break ${clock(b.start)}, ${durationLabel(b.end - b.start)}`;
+}
+
+/**
+ * A break is drawn as a dot (not a segment) while it is short (under `BREAK_DOT_MAX_MS`) and narrow on screen
+ * (`widthPx` under `TITLE_MIN_PX`); never the running break or one with a planned part. Visual only.
+ */
+export function isBreakDot(
+	b: Pick<TimelineBlock, 'isBreak' | 'running' | 'planEnd' | 'start' | 'end'>,
+	widthPx: number
+): boolean {
+	return (
+		b.isBreak &&
+		!b.running &&
+		b.planEnd === undefined &&
+		b.end - b.start < BREAK_DOT_MAX_MS &&
+		widthPx < TITLE_MIN_PX
+	);
+}
+
+/**
+ * Turns short breaks into dots (`isBreakDot`): the block before a dot (touching it) is drawn on over the
+ * break's time, so the bar has no hole, and joined flat to the next block when that is the same task (and
+ * touches); a joined run shares one gradient (`run`) and draws its title once, on its widest piece. Mutates `placed` (sorted by start).
+ */
+function drawBreakDots(placed: PlacedBlock[], px: (ms: number) => number) {
+	placed.forEach((b, i) => {
+		if (!isBreakDot(b, px(b.end) - px(b.start))) return;
+		b.dot = true;
+		const prev = placed[i - 1];
+		const next = placed[i + 1];
+		if (!prev || prev.isBreak || prev.width <= 0 || prev.planWidth > 0) return;
+		if (prev.end < b.start - TOUCH_GAP_MS) return;
+		prev.width = Math.max(prev.width, px(b.end) - prev.left);
+		if (
+			next &&
+			!next.isBreak &&
+			next.taskId === prev.taskId &&
+			next.start <= b.end + TOUCH_GAP_MS
+		) {
+			prev.joinRight = true;
+			next.joinLeft = true;
+		}
+	});
+	let group: PlacedBlock[] = [];
+	const flush = () => {
+		if (group.length > 1) {
+			const left = group[0].left;
+			const last = group[group.length - 1];
+			const run = { left, width: last.left + last.width - left };
+			for (const g of group) g.run = run;
+			const widest = group.reduce((w, g) => (g.width > w.width ? g : w));
+			for (const g of group) if (g !== widest) g.untitled = true;
+		}
+		group = [];
+	};
+	for (const b of placed) {
+		if (b.dot) continue;
+		if (!group.at(-1)?.joinRight) flush();
+		group.push(b);
+	}
+	flush();
+}
+
 /** `Other tracked time HH:MM–HH:MM` */
 export function otherLabel(b: TimelineBlock): string {
 	return `Other tracked time ${clock(b.start)}–${clock(b.end)}`;
-}
-
-function floorQuarter(ms: number): number {
-	return Math.floor(ms / QUARTER) * QUARTER;
 }
 
 /**
@@ -335,7 +437,7 @@ function floorQuarter(ms: number): number {
  * Shared by the empty and the non-empty layouts.
  */
 function originAt(ms: number, dayMs: number): number {
-	return Math.max(floorQuarter(ms), dayStartOf(dayMs));
+	return Math.max(floorToQuarter(ms), dayStartOf(dayMs));
 }
 
 /**
@@ -345,7 +447,7 @@ function originAt(ms: number, dayMs: number): number {
  * still-empty future time. Zooming in multiplies the scale (up to `MAX_PX_PER_MIN`, never below fit) and the
  * content gets wider than the viewport. Ticks run to the end of the content. With `showNow` false (a day
  * that is not today) the strip ends at the last block and has no now marker. `range` (a drag held at an
- * edge of the strip, `timelineDrag.svelte.ts`) shows more of the day: the origin goes back to `range.start`
+ * edge of the strip, `timelineEdgeExpand.svelte.ts`) shows more of the day: the origin goes back to `range.start`
  * (floored to the quarter hour, not before the day's midnight) and the strip reaches `range.end` (not past
  * the day's end); it never shows less than without it.
  */
@@ -374,7 +476,7 @@ export function layoutTimeline(
 			nowLeft: null
 		};
 	}
-	const firstQ = floorQuarter(blocks[0].start);
+	const firstQ = floorToQuarter(blocks[0].start);
 	const earlier = range?.start === undefined ? firstQ : originAt(range.start, blocks[0].start);
 	const origin = Math.min(firstQ, earlier);
 	// Where each block's drawn planned part ends: its saved plan, or the running block's due plan cut at
@@ -409,10 +511,11 @@ export function layoutTimeline(
 		const planFill = Math.min(planWidth, Math.max(0, px(Math.min(planEnd ?? 0, now)) - px(b.end)));
 		return { ...b, left, width: tracked ? px(b.end) - left : 0, planWidth, planFill };
 	});
+	drawBreakDots(placed, px);
 
 	// The finest spacing with room for a label; whole hours every 2nd / 3rd / ... hour when crowded.
 	const stepMin = TICK_STEPS.find((m) => m * pxPerMin >= LABEL_PX) ?? 1440;
-	const lastMs = origin + (contentWidth / pxPerMin) * MINUTE;
+	const lastMs = timeOf({ origin, pxPerMin }, contentWidth);
 	const ticks: TimelineTick[] = [];
 	const first = Math.ceil(origin / TICK_GRID) * TICK_GRID;
 	for (let t = first; t <= lastMs; t += TICK_GRID) {
@@ -448,6 +551,14 @@ export function pxOf(layout: Pick<TimelineLayout, 'origin' | 'pxPerMin'>, ms: nu
 	return ((ms - (layout.origin ?? 0)) / MINUTE) * layout.pxPerMin;
 }
 
+/** The time (ms) at a strip position (px): the inverse of `pxOf`. */
+export function timeOf(layout: Pick<TimelineLayout, 'origin' | 'pxPerMin'>, px: number): number {
+	return (layout.origin ?? 0) + (px / layout.pxPerMin) * MINUTE;
+}
+
+/** The latest time the strip shows. */
+export const shownEnd = (lay: TimelineLayout) => timeOf(lay, lay.contentWidth);
+
 /** The position of an interval on the strip (the layout's scale and origin). */
 export function boxOf(
 	layout: Pick<TimelineLayout, 'origin' | 'pxPerMin'>,
@@ -456,11 +567,6 @@ export function boxOf(
 ): { left: number; width: number } {
 	const left = pxOf(layout, start);
 	return { left, width: Math.max(pxOf(layout, end) - left, MIN_BLOCK_PX) };
-}
-
-/** The block `b` is the block starting at `start` of task `taskId` (a block's identity). */
-export function isBlock(b: { taskId: string; start: number }, taskId: string, start: number) {
-	return b.taskId === taskId && b.start === start;
 }
 
 /** The time a resize handle of `b` sits at: the planned end (mode `plan`), or the start / end. */
@@ -479,15 +585,9 @@ export function handleWidth(blockWidth: number): number {
 	return 0;
 }
 
-/** The index of the block (other than `except`) under strip position `x` that can take a swap. */
-export function swapTarget(blocks: PlacedBlock[], x: number, except: number): number | null {
-	const i = blocks.findIndex((b, k) => k !== except && x >= b.left && x < b.left + b.width);
-	return i >= 0 && !blocks[i].running && !blocks[i].continued ? i : null;
-}
-
-/** Classes of a block's tracked part: its colour, the corners (flat where the planned part or the running end joins), the padding and the state rings. */
+/** Classes of a block's tracked part: its colour, the corners (flat where the planned part, the running end or a block joined across a dot break meets it), the padding and the state rings. */
 export function blockClass(
-	b: Pick<PlacedBlock, 'colorClass' | 'running' | 'planWidth' | 'width'>,
+	b: Pick<PlacedBlock, 'colorClass' | 'running' | 'planWidth' | 'width' | 'joinLeft' | 'joinRight'>,
 	titleMinPx: number,
 	isTarget: boolean,
 	isMoving: boolean
@@ -495,9 +595,10 @@ export function blockClass(
 	return [
 		b.colorClass,
 		'flex h-full items-center overflow-hidden',
-		b.running || b.planWidth > 0
-			? 'rounded-l-sm rounded-r-none border-l border-background'
-			: 'rounded-sm border-x border-background',
+		b.joinLeft ? 'rounded-l-none' : 'rounded-l-sm border-l border-background',
+		b.running || b.planWidth > 0 || b.joinRight
+			? 'rounded-r-none'
+			: 'rounded-r-sm border-r border-background',
 		b.width >= titleMinPx ? 'px-1.5' : '',
 		'text-xs outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
 		b.running ? 'brightness-110' : '',

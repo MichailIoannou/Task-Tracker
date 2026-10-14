@@ -1,6 +1,4 @@
 import type { Tag, Task, Timer } from '$lib/types';
-import { QUARTER_SECS } from '$lib/utils';
-
 /** Seconds a task counts for: its tracked time, the timer's live count while it is being timed (see
  * `spentSecs`). The plan (duration) is never counted: a task never tracked counts 0. */
 export function taskSecs(task: Task, timer: Timer | null = null): number {
@@ -12,9 +10,9 @@ export function spentSecs(task: Task, timer: Timer | null): number {
 	return timer && !timer.isBreak && timer.taskId === task.id ? timer.elapsedSecs : task.trackedSecs;
 }
 
-/** Hours rounded to the nearest 15 minutes. */
-export function roundQuarterHours(secs: number): number {
-	return Math.round(secs / QUARTER_SECS) / 4;
+/** Hours rounded to the nearest minute. */
+export function roundMinuteHours(secs: number): number {
+	return Math.round(secs / 60) / 60;
 }
 
 /** The tasks that count: those without a tag whose Track is off (like Break). */
@@ -62,9 +60,9 @@ export function dayHours(
 	return new Map([...byDate].map(([date, list]) => [date, sumHours(list, tags, timer)]));
 }
 
-/** Total hours, the exact times added up first and then rounded to 15 minutes. */
+/** Total hours, the exact times added up first and then rounded to the minute. */
 export function sumHours(tasks: Task[], tags: Tag[], timer: Timer | null = null): number {
-	return roundQuarterHours(sumSecs(tasks, tags, timer));
+	return roundMinuteHours(sumSecs(tasks, tags, timer));
 }
 
 /** Done-list lines: tasks with the same title (trimmed, any letter case) become one line. */
@@ -81,7 +79,7 @@ export function mergeByTitle(
 		groups.set(key, group);
 	}
 	return [...groups.values()]
-		.map(({ secs, ...group }) => ({ ...group, hours: roundQuarterHours(secs) }))
+		.map(({ secs, ...group }) => ({ ...group, hours: roundMinuteHours(secs) }))
 		.sort((a, b) => b.hours - a.hours);
 }
 

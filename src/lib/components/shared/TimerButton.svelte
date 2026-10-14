@@ -3,6 +3,7 @@
 	import { Button, type ButtonProps } from '$lib/components/ui/button';
 	import { timer, runningTaskId } from '$lib/stores/timer';
 	import { pauseTimer, resumeTimer, startTimer } from '$lib/api';
+	import { isPhone } from '$lib/platform';
 	import { currentTimerAction, timerAction } from '$lib/tracking';
 	import TrackingDot from './TrackingDot.svelte';
 	import type { Task } from '$lib/types';
@@ -18,7 +19,7 @@
 		/** Omitted: the button acts on the current timer (pause it, or resume from a break) and hides when there is nothing to resume. */
 		task?: Task;
 		labelled?: boolean;
-		/** Task cards: the record icon is solid red while its task is recording, and red on hover of the button or its card. */
+		/** Task cards: the running task shows the pulsing recording dot (pressing it pauses); the others a record dot of the same size, red on hover of the button or its card. */
 		tinted?: boolean;
 		variant?: ButtonProps['variant'];
 		size?: ButtonProps['size'];
@@ -27,11 +28,21 @@
 
 	const action = $derived(task ? timerAction(task, $timer) : currentTimerAction($timer));
 	// Record (start/resume) hovers red; the pause button hovers yellow.
-	const recordHover = 'hover:bg-nord11 hover:text-swatch-on-nord11';
-	const pauseHover = 'hover:bg-nord13 hover:text-swatch-on';
+	// The `dark:` copies replace the dark-theme hover background of the ghost / outline variants, which
+	// would otherwise win and leave the dark icon on a dark button.
+	const recordHover = 'hover:bg-nord11 dark:hover:bg-nord11 hover:text-swatch-on-nord11';
+	const pauseHover = 'hover:bg-nord13 dark:hover:bg-nord13 hover:text-swatch-on';
 	// The running task's card shows a pulsing green recording dot instead of this button; a card hover turns an idle record button red.
 	const recording = $derived(action === 'pause' && $runningTaskId === task?.id);
-	const tint = $derived(tinted ? 'group-hover:text-nord11 text-muted-foreground' : '');
+	// Desktop cards: the idle record dot is faint until its card is hovered (dark theme: the page's dark
+	// background colour; light theme: a soft grey). The phone has no hover, so its icon stays visible.
+	const tint = $derived(
+		tinted
+			? `group-hover:text-nord11 ${isPhone ? 'text-muted-foreground' : 'text-foreground/20 dark:text-background'}`
+			: ''
+	);
+	// Desktop cards draw the record icon as a dot of the recording dot's size, so every card looks alike.
+	const dot = $derived(tinted && !isPhone);
 
 	// What the one button shows for the current action; null when there is nothing to offer.
 	const spec = $derived.by(() => {
@@ -64,16 +75,13 @@
 </script>
 
 {#if tinted && recording}
-	<!-- Task cards: the running task shows a pulsing green dot (the now-recording icon) instead of a pause button. -->
-	<span
-		role="img"
-		aria-label="Recording"
-		class="flex shrink-0 items-center justify-center {size === 'icon-lg'
-			? 'size-11'
-			: 'size-8'} {className ?? ''}"
-	>
-		<TrackingDot tone="green" decorative />
-	</span>
+	<!-- Task cards: the running task shows the shared pause dot (as the header and popup do), in the box of the
+	     record button of the other cards, so every title starts at the same place. -->
+	<TrackingDot
+		tone="green"
+		pausable
+		class="{size === 'icon-lg' ? 'size-11!' : ''} {className ?? ''}"
+	/>
 {:else if spec}
 	{@const Icon = spec.icon}
 	<Button
@@ -83,7 +91,11 @@
 		class={`${spec.hover} ${tint} ${className ?? ''}`}
 		onclick={spec.onclick}
 	>
-		<Icon {...spec.iconProps} />
+		{#if dot}
+			<span aria-hidden="true" class="size-2.5 rounded-full bg-current"></span>
+		{:else}
+			<Icon {...spec.iconProps} />
+		{/if}
 		{#if labelled}{spec.text}{/if}
 	</Button>
 {/if}

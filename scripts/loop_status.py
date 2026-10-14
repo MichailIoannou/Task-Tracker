@@ -16,7 +16,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from loop import MAX_USAGE, MAX_WEEKLY, entries, used  # the figure `loop.py next-run` decides by
+from loop import DIR, MAX_USAGE, MAX_WEEKLY, STATE, USAGE, WRAPUP, entries, used  # the figure `loop.py next-run` decides by
 
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 ACTIVE = 20  # seconds without a transcript write after which a sub-agent counts as stopped
@@ -28,6 +28,12 @@ MAX_AGE = 330  # seconds a reading may be extrapolated: a little over the poll i
 
 
 COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+if COLOR and os.name == "nt":  # the Windows console obeys ANSI codes only when asked to (flag 4 of its mode)
+    import ctypes
+    import msvcrt
+    _console, _mode = msvcrt.get_osfhandle(sys.stdout.fileno()), ctypes.c_ulong()
+    if ctypes.windll.kernel32.GetConsoleMode(_console, ctypes.byref(_mode)):
+        ctypes.windll.kernel32.SetConsoleMode(_console, _mode.value | 4)
 RED, GREEN, YELLOW, MAGENTA, CYAN, GREY, WHITE = "31", "32", "33", "35", "36", "38;5;250", "97"
 WARN = 15  # points below a usage limit from which its bar is yellow
 ANSI = re.compile(r"\033\[[0-9;]*m")
@@ -157,7 +163,7 @@ class Board:
     def set_run(self, n, hours=None):
         with self.lock:
             try:
-                state = json.loads((self.root / ".claude" / "loop-state.json").read_text())
+                state = json.loads(STATE.read_text(encoding="utf-8"))
                 self.loop, self.started = state.get("loop"), state.get("started", self.started)
                 self.hours = state.get("hours", self.hours)
                 self.max_usage = state.get("max_usage", self.max_usage)
@@ -172,7 +178,7 @@ class Board:
     # --- files --------------------------------------------------------------------------------------------
     def text(self, name):
         """A file of `Project Overview/`, re-read only when it changed."""
-        path = self.root / "Project Overview" / name
+        path = DIR / name
         try:
             mtime = path.stat().st_mtime
             if self.files.get(name, (None,))[0] != mtime:
@@ -218,9 +224,9 @@ class Board:
     # --- usage --------------------------------------------------------------------------------------------
     def read_usage(self):
         """Take a new reading from usage.json (the file `loop.py next-run` reads), if it holds one we have not seen."""
-        path = self.root / ".claude" / "usage.json"
+        path = USAGE
         try:
-            usage = json.loads(path.read_text())
+            usage = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return
         stamp = usage.get("read_at")
@@ -284,7 +290,7 @@ class Board:
             if alive and time.time() - mtime < ACTIVE:
                 if not model:
                     try:
-                        meta = json.loads(jsonl.with_suffix(".meta.json").read_text())
+                        meta = json.loads(jsonl.with_suffix(".meta.json").read_text(encoding="utf-8"))
                         model, effort = meta.get("model"), meta.get("effort")
                     except (OSError, ValueError):
                         pass
@@ -308,7 +314,7 @@ class Board:
             total = (self.hours or 0) * 3600
             left = max(0, int(total - elapsed))
             clock = f"{left // 3600}h{left % 3600 // 60:02d}m{left % 60:02d}s" if left >= 3600 else f"{left // 60:02d}m{left % 60:02d}s"
-            state = (paint(" · wrapping up", YELLOW) if (self.root / ".claude" / "loop-wrapup").exists()
+            state = (paint(" · wrapping up", YELLOW) if WRAPUP.exists()
                      else paint(f" · {self.waiting} {spin}", YELLOW if self.waiting.startswith("stalled") else WHITE)
                      if self.waiting else "")
             out.append(w("━" * WIDTH))

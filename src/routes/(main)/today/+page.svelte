@@ -5,20 +5,23 @@
 	import Timeline from '$lib/components/main/Timeline.svelte';
 	import StatusColumn from '$lib/components/main/StatusColumn.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { STATUSES } from '$lib/constants';
+	import { STATUSES, isBreakTask } from '$lib/constants';
 	import { boardTasks } from '$lib/boardTasks';
-	import { addDays, fromDateKey } from '$lib/dates';
+	import { addDays, clock, fromDateKey } from '$lib/dates';
 	import { todayDay } from '$lib/components/phone/viewState';
 	import { day } from '$lib/stores/day';
-	import { tasks } from '$lib/stores/tasks';
+	import BreakBox from '$lib/components/main/BreakBox.svelte';
+	import { tags, tasks } from '$lib/stores/tasks';
 	import { today } from '$lib/stores/today';
 	import { tooltipProps } from '$lib/tooltip';
 	import { dayRunning } from '$lib/tracking';
+	import PhoneToday from '$lib/components/phone/PhoneToday.svelte';
+	import { isPhone } from '$lib/platform';
 
-	// Weekday as the title, then "10 October 2026" (day, month name, year; no commas).
 	// The day shown; any day but today hides the tracking controls (as on the phone).
 	const date = $derived($todayDay && $todayDay !== $today ? $todayDay : $today);
 	const isToday = $derived(date === $today);
+	// Weekday as the title, then "10 October 2026" (day, month name, year; no commas).
 	const headerDate = $derived(fromDateKey(date));
 	const weekday = $derived(headerDate.toLocaleDateString('en-GB', { weekday: 'long' }));
 	const dateLine = $derived(
@@ -26,9 +29,9 @@
 	);
 
 	const todays = $derived(boardTasks($tasks, date));
+	// Breaks are not listed as tasks; the break box shows them.
+	const listed = $derived(todays.filter((t) => !isBreakTask(t, $tags)));
 	const running = $derived(dayRunning($day));
-	import PhoneToday from '$lib/components/phone/PhoneToday.svelte';
-	import { isPhone } from '$lib/platform';
 </script>
 
 {#if isPhone}
@@ -54,30 +57,39 @@
 					<ChevronRight />
 				</Button>
 			</div>
-			<h1 class="flex shrink-0 items-baseline gap-x-3 text-2xl font-semibold">
-				<span class="inline-block min-w-[10ch]">{weekday}</span>
-				<span class="inline-block min-w-[10.5rem] text-base font-normal text-muted-foreground"
-					>{dateLine}</span
-				>
-			</h1>
+			<!-- Weekday, date and start time sit together and hug their content; CurrentTimer follows at the same gap as its title to its bar. -->
+			<div data-testid="date-group" class="flex shrink-0 items-baseline gap-x-3 whitespace-nowrap">
+				<h1 class="flex items-baseline gap-x-3 text-2xl font-semibold">
+					<span>{weekday}</span>
+					<span class="text-base font-normal text-muted-foreground">{dateLine}</span>
+				</h1>
+				{#if isToday && $day}
+					<span class="text-xs text-muted-foreground/70">
+						Started at {clock(new Date($day.startedAt))}
+					</span>
+				{/if}
+			</div>
 			{#if isToday}
 				<CurrentTimer />
 			{:else}
 				<Button variant="outline" size="sm" onclick={() => ($todayDay = null)}>Today</Button>
 			{/if}
 		</div>
-		<div class="min-h-0 flex-1 overflow-y-auto">
-			<div class="grid grid-cols-2 gap-4 p-1 lg:grid-cols-4">
-				{#each STATUSES as { value } (value)}
-					<StatusColumn
-						status={value}
-						tasks={todays.filter((t) => t.status === value)}
-						date={value === 'todo' && isToday ? null : date}
-						reorder
-						intro="day:{date}:{value}"
-					/>
-				{/each}
+		<div class="relative min-h-0 flex-1">
+			<div class="h-full overflow-y-auto">
+				<div class="grid grid-cols-2 gap-4 p-1 lg:grid-cols-4">
+					{#each STATUSES as { value } (value)}
+						<StatusColumn
+							status={value}
+							tasks={listed.filter((t) => t.status === value)}
+							date={value === 'todo' && isToday ? null : date}
+							reorder
+							intro="day:{date}:{value}"
+						/>
+					{/each}
+				</div>
 			</div>
+			<BreakBox {date} canStart={isToday} />
 		</div>
 		<div
 			class="relative z-[2] flex shrink-0 items-center gap-4 border-t border-border bg-background pt-3"

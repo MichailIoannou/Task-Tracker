@@ -241,7 +241,7 @@ mod tests {
         let (store, oops) = load_with_policy(&path, Local::now(), true);
         assert!(oops.is_none());
         assert_eq!(store.tasks.len(), 1);
-        assert_eq!(store.day.unwrap().frozen_secs, 0);
+        assert_eq!(store.day.unwrap().frozen_since, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

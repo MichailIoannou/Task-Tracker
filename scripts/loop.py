@@ -42,15 +42,27 @@ VERIFY_WORDS = 8  # longest title of a pending-verification note
 CODE_DIRS = ("src", "src-tauri/src", "src-tauri/gen/android/app/src/main", "e2e", "scripts")
 
 
+def retried(action):
+    """`action()`, tried again for a second while Windows refuses it: there a file cannot be replaced while another
+    process has it open (the status block reads GOALS.md and TASKS.md five times a second), nor opened in the
+    moment it is replaced. Linux refuses neither."""
+    for _ in range(20):
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(0.05)
+    return action()
+
+
 def read(name):
-    return (DIR / name).read_text(encoding="utf-8")
+    return retried(lambda: (DIR / name).read_text(encoding="utf-8"))
 
 
 def write(name, text):
     path = DIR / name
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    retried(lambda: os.replace(tmp, path))
 
 
 def take_entry(name, key):
@@ -111,7 +123,7 @@ def eval_state():
 def save_eval(state):
     tmp = EVAL.with_name(EVAL.name + ".tmp")
     tmp.write_text(json.dumps(state), encoding="utf-8")
-    os.replace(tmp, EVAL)
+    retried(lambda: os.replace(tmp, EVAL))
 
 
 def count_for_eval(title):
@@ -129,8 +141,9 @@ def eval_due():
         print(f"NOT DUE - {state['points']} of {EVAL_POINTS} points since the last long-term evaluation")
         return
     root = DIR.parent
-    changed = sorted(str(f.relative_to(root)) for d in CODE_DIRS for f in (root / d).rglob("*")
-                     if f.is_file() and "__pycache__" not in f.parts and f.stat().st_mtime > state["since"])
+    changed = sorted(f.relative_to(root).as_posix() for d in CODE_DIRS for f in (root / d).rglob("*")
+                     if f.is_file() and not {"__pycache__", ".output", "screenshots"} & set(f.parts)
+                     and f.stat().st_mtime > state["since"])
     print(f"DUE - {state['points']} points since {datetime.fromtimestamp(state['since']):%Y-%m-%d %H:%M}"
           f"{' (a big task: the whole codebase)' if any(re.search(r'[(]big', t) for t in state['tasks']) else ''}")
     print("Tasks:\n  " + "\n  ".join(state["tasks"]))
@@ -144,14 +157,24 @@ def eval_done():
 
 def goal_taken(key):
     """A goal that was turned into tasks leaves GOALS.md, so nothing is listed (and counted) as a goal and as tasks.
-    Mike's note lives on in the first task; refused while no task in TASKS.md names the goal."""
+    Mike's note lives on in the first task; refused while no task in TASKS.md names the goal, and while a `>` line
+    of the note is not in TASKS.md word for word (loop 20: a 33-line note condensed to 12, the rest lost)."""
     stamp_tasks()
     entry, rest = take_entry("GOALS.md", key)
     head = entry.partition("\n")[0]
     goal = head[4:].split("] ", 1)[1].split(" ", 1)[0]
-    tasks = len(re.findall(rf"^Goal: .*{re.escape(goal)}\b", read("TASKS.md"), re.M))
+    tasks_text = read("TASKS.md")
+    tasks = len(re.findall(rf"^Goal: .*{re.escape(goal)}\b", tasks_text, re.M))
     if not tasks:
         sys.exit(f"loop: no task in TASKS.md has a `Goal: {goal}` line; write the tasks first")
+    words = lambda line: " ".join(line.lstrip("> ").split())
+    copied = {words(line) for line in tasks_text.splitlines() if line.lstrip().startswith(">")}
+    missing = [line for line in entry.splitlines()[1:] if line.startswith(">") and words(line) and words(line) not in copied]
+    if missing:
+        shown = "\n  ".join(line[:100] for line in missing[:5])
+        sys.exit(f"loop: goal {goal} kept - {len(missing)} line(s) of Mike's note are not in TASKS.md word for word. "
+                 f"Copy every `>` line of the goal into its first task, unchanged and unshortened, then run this "
+                 f"again. Missing:\n  {shown}")
     write("GOALS.md", rest)
     print(f"loop: goal {goal} removed from GOALS.md ({tasks} task(s) carry it)")
 
@@ -222,7 +245,7 @@ def save_state(state):
     STATE.parent.mkdir(exist_ok=True)
     tmp = STATE.with_name(STATE.name + ".tmp")
     tmp.write_text(json.dumps(state), encoding="utf-8")
-    os.replace(tmp, STATE)
+    retried(lambda: os.replace(tmp, STATE))
 
 
 def loop_init(hours, max_usage):
@@ -239,7 +262,7 @@ def loop_start(hours, max_usage):
 
 def entries(name):
     """(open, blocked) entries of GOALS.md / TASKS.md; an entry is blocked when it has a `Status: blocked …` line."""
-    parts = re.split(r"(?m)^(?=### \[)", (DIR / name).read_text(encoding="utf-8"))[1:]
+    parts = re.split(r"(?m)^(?=### \[)", read(name))[1:]
     blocked = sum(1 for p in parts if re.search(r"(?mi)^Status:\s*blocked", p))
     return len(parts) - blocked, blocked
 

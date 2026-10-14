@@ -69,12 +69,12 @@ describe('formatMinSec', () => {
 
 describe('overrunHours', () => {
 	it.each([
-		[1, 0.25],
-		[7 * 60, 0.25],
-		[8 * 60, 0.25],
-		[20 * 60, 0.25],
-		[23 * 60, 0.5],
-		[25 * 60, 0.5]
+		[1, 1 / 60],
+		[29, 1 / 60],
+		[7 * 60, 7 / 60],
+		[8 * 60 + 29, 8 / 60],
+		[20 * 60 + 30, 21 / 60],
+		[45 * 60, 45 / 60]
 	])('%i s overrun gives %f h', (secs, hours) => {
 		expect(overrunHours(secs)).toBe(hours);
 	});

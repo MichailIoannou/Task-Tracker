@@ -2,7 +2,9 @@
 	import Timeline from '$lib/components/main/Timeline.svelte';
 	import { isPhone } from '$lib/platform';
 	import { clock, formatDate, toDateKey } from '$lib/dates';
-	import { tasks } from '$lib/stores/tasks';
+	import { shownTogether } from '$lib/boardTasks';
+	import { isBreakTask } from '$lib/constants';
+	import { tags, tasks } from '$lib/stores/tasks';
 	import { taskSpans } from '$lib/timeline';
 	import { timer } from '$lib/stores/timer';
 	import { formatHM } from '$lib/utils';
@@ -11,17 +13,29 @@
 	/**
 	 * A task's tracked stretches: a timeline strip per day (focused on the task, newest day first, the 7
 	 * latest unless asked for more), and below them the only place start and end times are listed, as text.
+	 * A break shows all the breaks of its day as one (`shownTogether`).
 	 */
 	let { task }: { task: Task } = $props();
 
 	const RECENT_DAYS = 7;
 	let showOlder = $state(false);
 
+	const together = $derived(shownTogether(task, $tasks, $tags));
+	const focusIds = $derived(together.map((t) => t.id));
+	// Breaks under a minute (never taken: only planned, or cut at once) are not listed; one being timed is.
+	const isBreak = $derived(isBreakTask(task, $tags));
+	const listedSpan = (s: { start: number; end: number; running: boolean }) =>
+		!isBreak || s.running || s.end - s.start >= 60_000;
+
 	const days = $derived.by(() => {
 		const now = Date.now();
+		const spans = together
+			.flatMap((t) => taskSpans(t, $timer, now))
+			.filter(listedSpan)
+			.sort((a, b) => a.start - b.start);
 		const out: { key: string; label: string; rows: { text: string; time: string }[] }[] = [];
 		let total = 0;
-		for (const s of taskSpans(task, $timer, now)) {
+		for (const s of spans) {
 			if (!Number.isFinite(s.start) || !Number.isFinite(s.end)) continue;
 			const key = toDateKey(new Date(s.start));
 			let day = out.find((d) => d.key === key);
@@ -51,13 +65,13 @@
 {#if days.out.length > 0}
 	<section aria-label="Timeline" class="flex min-w-0 flex-col gap-4 text-sm">
 		{#each stripsShown as key (key)}
-			<!-- gap-4 (16 px) clears the strip's scroll bar, which hangs 12 px below it (Timeline.svelte's pb-3 and
-				-mb-3): change them together. -->
+			<!-- gap-4 (16 px) clears the strip's scroll bar, which hangs 12 px below it (Timeline.svelte's fixed
+				height h-15 / h-14 and -mb-3): change them together. -->
 			<div class="flex min-w-0 flex-col gap-0.5">
 				<span class="text-xs text-muted-foreground">
 					{formatDate(key, { weekday: 'short', day: 'numeric', month: 'short' })}
 				</span>
-				<Timeline tasks={$tasks} day={key} focusTaskId={task.id} readonly={isPhone} />
+				<Timeline tasks={$tasks} day={key} focusTaskIds={focusIds} readonly={isPhone} />
 			</div>
 		{/each}
 		{#if stripDays.length > RECENT_DAYS}

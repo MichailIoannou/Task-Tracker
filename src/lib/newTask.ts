@@ -19,13 +19,14 @@ export async function startNewTask(title: string, tagIds: string[]): Promise<Tas
 	return task;
 }
 
-/** Submits typed text: nothing for blank text, else `onStart(title)` runs first, then the task is started. */
+/** Submits typed text: nothing for blank text, else `onStart(title)` runs first, then the task is started with `tagIds`. */
 export async function submitNewTask(
 	text: string,
-	onStart?: (title: string) => void
+	onStart?: (title: string) => void,
+	tagIds: string[] = []
 ): Promise<Task | undefined> {
 	const title = text.trim();
 	if (!title) return;
 	onStart?.(title);
-	return startNewTask(title, []);
+	return startNewTask(title, tagIds);
 }

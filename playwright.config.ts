@@ -11,7 +11,8 @@ export default defineConfig({
 	fullyParallel: true,
 	// One run at a time: a second run wipes the shared outputDir (ENOENT on trace files), and a file
 	// saved under src/ during a run reloads the page ("Execution context was destroyed").
-	use: { trace: 'retain-on-failure' },
+	// PW_CHANNEL picks an installed browser (e.g. `msedge`); unset, Playwright's own Chromium runs.
+	use: { trace: 'retain-on-failure', channel: process.env.PW_CHANNEL || undefined },
 	// Own ports: `tauri dev` owns 1420 (strictPort).
 	webServer: [
 		{
@@ -21,7 +22,9 @@ export default defineConfig({
 			timeout: 120_000
 		},
 		{
-			command: 'VITE_PHONE=1 bunx vite dev --port 4311 --strictPort',
+			// `env`, not a `VITE_PHONE=1` prefix: Windows' shell does not know that form.
+			command: 'bunx vite dev --port 4311 --strictPort',
+			env: { VITE_PHONE: '1' },
 			url: 'http://127.0.0.1:4311',
 			reuseExistingServer: true,
 			timeout: 120_000

@@ -1,15 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { layoutTimeline, type TimelineBlock } from '$lib/timeline';
-import { createTimelineDrag, EXPAND_TICK_MS } from './timelineDrag.svelte';
+import { createTimelineDrag } from './timelineDrag.svelte';
+import { EXPAND_TICK_MS } from './timelineEdgeHold';
 
 // A plain function, not a spy: a spy tracks the promise it returned, and a rejected one then counts as unhandled.
 const api = vi.hoisted(() => ({
 	moveStretch: (() => Promise.resolve()) as () => Promise<void>,
 	resizeStretch: (() => Promise.resolve()) as () => Promise<void>,
-	swapStretches: (() => Promise.resolve()) as () => Promise<void>,
 	calls: 0,
-	resizeCalls: 0,
-	swapCalls: 0
+	resizeCalls: 0
 }));
 vi.mock('$lib/api', async (importOriginal) => ({
 	...(await importOriginal<typeof import('$lib/api')>()),
@@ -20,10 +19,6 @@ vi.mock('$lib/api', async (importOriginal) => ({
 	resizeStretch: () => {
 		api.resizeCalls++;
 		return api.resizeStretch();
-	},
-	swapStretches: () => {
-		api.swapCalls++;
-		return api.swapStretches();
 	}
 }));
 
@@ -59,7 +54,6 @@ function setup(blocks: TimelineBlock[]) {
 		layout: () => layoutTimeline(blocks, WIDTH, NOW, 1, true, drag.range),
 		now: () => NOW,
 		focus: () => false,
-		tasks: () => [],
 		strip: () => undefined,
 		viewWidth: () => WIDTH,
 		scrollLeft: () => 0,
@@ -75,10 +69,8 @@ const second = block('b', at(10), at(10, 30));
 beforeEach(() => {
 	api.calls = 0;
 	api.resizeCalls = 0;
-	api.swapCalls = 0;
 	api.moveStretch = () => Promise.resolve();
 	api.resizeStretch = () => Promise.resolve();
-	api.swapStretches = () => Promise.resolve();
 });
 
 describe('resize', () => {
@@ -192,16 +184,46 @@ describe('move', () => {
 		expect(say).toHaveBeenCalledWith(err);
 	});
 
-	it('released over another block swaps the two, not moves one', async () => {
+	it('drags a break block as a task block: a move, and a move over another block', async () => {
+		const brk = { ...second, taskId: 'brk', isBreak: true };
+		const { drag, placed } = setup([first, brk]);
+		drag.startMove(pointer(600, 'pointerdown'), placed()[1]);
+		drag.moveMove(pointer(660));
+		expect(drag.isMoving(placed()[1])).toBe(true);
+		drag.endMove(pointer(660, 'pointerup'));
+		expect(api.calls).toBe(1);
+		await vi.waitFor(() => expect(drag.active).toBe(false));
+		drag.startMove(pointer(600, 'pointerdown'), placed()[1]);
+		drag.moveMove(pointer(100));
+		drag.endMove(pointer(100, 'pointerup'));
+		expect(api.calls).toBe(2);
+		await vi.waitFor(() => expect(drag.active).toBe(false));
+	});
+
+	it('released inside another block moves into it, the other drawn whole under it (a split)', async () => {
 		const { drag, placed, say } = setup([first, second]);
 		drag.startMove(pointer(600, 'pointerdown'), placed()[1]);
-		drag.moveMove(pointer(100)); // over the first block, which spans 0 to 500 px
+		drag.moveMove(pointer(300)); // its start at 09:24, inside the first block (0 to 500 px)
+		expect(drag.label?.text).toBe('09:24–09:54');
 		expect(drag.isTarget(placed()[0])).toBe(true);
-		drag.endMove(pointer(100, 'pointerup'));
-		expect(api.swapCalls).toBe(1);
-		expect(api.calls).toBe(0);
+		expect(placed()[0].left).toBe(0);
+		expect(placed()[0].width).toBeCloseTo(500);
+		drag.endMove(pointer(300, 'pointerup'));
+		expect(api.calls).toBe(1);
 		await vi.waitFor(() => expect(drag.active).toBe(false));
 		expect(say).not.toHaveBeenCalled();
+	});
+
+	it('dragged past the far end of another block, it lands beyond it and does not snap back', () => {
+		const { drag, placed } = setup([first, second]);
+		drag.startMove(pointer(100, 'pointerdown'), placed()[0]);
+		drag.moveMove(pointer(100 + (1500 / 180) * 75)); // its start at 10:15, past the second's start
+		expect(drag.label?.text).toBe('10:15–11:15');
+		// The second block is trimmed to where the moved one begins.
+		expect(placed()[1].width).toBeCloseTo((1500 / 180) * 15);
+		drag.moveMove(pointer(100 + (1500 / 180) * 100)); // past the second's end too
+		expect(drag.label?.text).toBe('10:40–11:40');
+		expect(drag.isTarget(placed()[1])).toBe(false);
 	});
 });
 

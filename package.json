@@ -4,8 +4,8 @@
   "description": "",
   "type": "module",
   "scripts": {
-    "format": "prettier --write src",
-    "format:check": "prettier --check src",
+    "format": "prettier --write src e2e playwright.config.ts",
+    "format:check": "prettier --check src e2e playwright.config.ts",
     "dev": "vite dev",
     "dev:phone": "VITE_PHONE=1 vite dev",
     "build": "vite build",
@@ -17,10 +17,11 @@
     "test:ui": "playwright test",
     "test:ui:desktop": "playwright test --project=desktop",
     "test:ui:phone": "playwright test --project=phone",
+    "test:ui:edge": "PW_CHANNEL=msedge playwright test",
     "tauri": "tauri",
-    "publish:linux": "bash scripts/publish.sh linux",
-    "publish:windows": "bash scripts/publish.sh windows",
-    "publish:android": "bash scripts/publish.sh android"
+    "publish:linux": "bun scripts/publish.mjs linux",
+    "publish:windows": "bun scripts/publish.mjs windows",
+    "publish:android": "bun scripts/publish.mjs android"
   },
   "license": "MIT",
   "dependencies": {

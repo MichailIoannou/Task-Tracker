@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import {
+	addStretch,
 	dragBy,
 	calls,
 	dragHandleBy,
@@ -13,11 +14,9 @@ import {
 } from '../helpers';
 import { seedFixture } from '../fake-backend';
 
-
 test('the task page shows its own blocks in colour and everything else merged in grey', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/task/task-notes');
 	const list = taskStrip(page);
 	await expect(list.getByRole('group')).toHaveText(['Design notes', 'Design notes']);
@@ -43,7 +42,6 @@ test('the task page shows its own blocks in colour and everything else merged in
 test('an edge dragged into a grey neighbour stops at its edge and takes nothing', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/task/task-notes');
 	const list = taskStrip(page);
 	const block = list.getByRole('group', { name: 'Design notes · 08:15–09:00 · 45m' });
@@ -62,13 +60,11 @@ test('an edge dragged into a grey neighbour stops at its edge and takes nothing'
 });
 
 test('a grey block cannot be dragged', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/task/task-notes');
 	const grey = taskStrip(page).getByTestId('timeline-other').nth(1);
 	const b = (await grey.boundingBox())!;
 	await dragBy(page, grey, 40);
 	expect(await calls(page, 'move_stretch')).toHaveLength(0);
-	expect(await calls(page, 'swap_stretches')).toHaveLength(0);
 	expect(await calls(page, 'resize_stretch')).toHaveLength(0);
 	expect((await grey.boundingBox())!.x).toBe(b.x);
 });
@@ -89,7 +85,6 @@ test('a task without stretches has no timeline, and the strips fit a narrow wind
 test('a plain wheel over a task-page strip zooms it around the pointer, and the page does not scroll', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/task/task-notes');
 	const list = taskStrip(page);
 	const box = (await list.boundingBox())!;
@@ -107,7 +102,6 @@ test('a plain wheel over a task-page strip zooms it around the pointer, and the 
 });
 
 test("a task-page strip's zoom leaves the Today strip's zoom alone", async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
 	const todayWidth = (await taskStrip(page).boundingBox())!.width;
@@ -133,13 +127,11 @@ test("a task-page strip's zoom leaves the Today strip's zoom alone", async ({ pa
 test("the task page's strip shows other tasks' planned time and edits its own planned end", async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	const today = localDateKey();
 	const fixture = seedFixture(today);
-	const task = (id: string) => fixture.tasks.find((t) => t.id === id)!;
-	// Another task planned 12:00-13:00, Design notes planned 11:30-12:00 (it may not reach into the other).
-	task('task-1').stretches.push({ start: `${today}T12:00:00`, end: `${today}T12:00:00`, planEnd: `${today}T13:00:00` });
-	task('task-notes').stretches.push({ start: `${today}T11:30:00`, end: `${today}T11:30:00`, planEnd: `${today}T11:45:00` });
+	// Another task planned 12:00-13:00, Design notes planned 11:30-11:45 (it may not reach into the other).
+	addStretch(fixture, today, 'task-1', '12:00', '12:00', '13:00');
+	addStretch(fixture, today, 'task-notes', '11:30', '11:30', '11:45');
 	await openApp(page, '/task/task-notes', { fixture });
 	const list = taskStrip(page);
 	await expect(list.getByTestId('timeline-other-planned')).toHaveCount(1);
@@ -156,8 +148,9 @@ test("the task page's strip shows other tasks' planned time and edits its own pl
 	expect(await calls(page, 'resize_planned_end')).not.toHaveLength(0);
 });
 
-test('the task timeline has no right-click menu and its end edge edits the tracked time directly', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
+test('the task timeline has no right-click menu and its end edge edits the tracked time directly', async ({
+	page
+}) => {
 	await openApp(page, '/task/task-notes');
 	const list = taskStrip(page);
 	const block = list.getByRole('group', { name: 'Design notes · 08:15–09:00 · 45m' });

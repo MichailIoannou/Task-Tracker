@@ -1,19 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
+	blockGradient,
+	blockClass,
 	blockLabel,
+	breakDotLabel,
+	isBreakDot,
 	boxOf,
 	buildBlocks,
 	handleTime,
 	handleWidth,
-	isBlock,
 	layoutTimeline,
 	mergeOthers,
 	otherLabel,
 	readingClock,
 	MAX_PX_PER_MIN,
 	MIN_SPAN_MINUTES,
-	swapTarget,
-	taskSpans
+	pxOf,
+	taskSpans,
+	timeOf
 } from './timeline';
 import { MINUTE } from './timelineRules';
 import type { Tag, Task, Timer } from './types';
@@ -51,6 +55,37 @@ const timer = (taskId: string, elapsedSecs: number, isBreak = false): Timer => (
 	resumeTaskId: null
 });
 
+describe('blockGradient', () => {
+	it('has none without a colour', () => {
+		expect(blockGradient()).toBeUndefined();
+		expect(blockGradient([])).toBeUndefined();
+	});
+
+	it('blends one colour from a slightly darker to a slightly lighter version of itself', () => {
+		expect(blockGradient(['nord8'])).toBe(
+			'linear-gradient(to right, color-mix(in oklab, var(--color-nord8) calc(100% - var(--one-tag-dark)), black), color-mix(in oklab, var(--color-nord8) calc(100% - var(--one-tag-light)), white))'
+		);
+		// Only its own colour: no other tag's variable is in it.
+		expect(blockGradient(['nord8'])!.match(/--color-nord\d+/g)).toEqual([
+			'--color-nord8',
+			'--color-nord8'
+		]);
+	});
+
+	it('leaves one unknown colour to the plain neutral class', () => {
+		expect(blockGradient(['nope'])).toBeUndefined();
+	});
+
+	it('blends two or more colours as they are, neutral for an unknown one', () => {
+		expect(blockGradient(['nord8', 'nord11'])).toBe(
+			'linear-gradient(to right, var(--color-nord8), var(--color-nord11))'
+		);
+		expect(blockGradient(['nord8', 'nope', 'nord14'])).toBe(
+			'linear-gradient(to right, var(--color-nord8), var(--color-nord3), var(--color-nord14))'
+		);
+	});
+});
+
 describe('buildBlocks', () => {
 	it('makes a block per stretch, with a break between, sorted by start', () => {
 		const a = task('a', {
@@ -79,6 +114,17 @@ describe('buildBlocks', () => {
 		expect(buildBlocks([t], tags, null, at(10))[0].colorClass).toContain('bg-nord3');
 	});
 
+	it('carries the tag colours of a tagged task only', () => {
+		const both: Tag[] = [...tags, { id: 'home', name: 'Home', color: 'nord14', track: true }];
+		const s = { stretches: [str(at(8), at(9))] };
+		const colors = (p: Partial<Task>) =>
+			buildBlocks([task('a', { ...s, ...p })], both, null, at(10))[0].tagColors;
+		expect(colors({})).toEqual(['nord10']);
+		expect(colors({ tagIds: ['work', 'home'] })).toEqual(['nord10', 'nord14']);
+		expect(colors({ tagIds: [] })).toBeUndefined();
+		expect(colors({ tagIds: ['brk'] })).toBeUndefined();
+	});
+
 	it('derives the running stretch from the timer', () => {
 		const a = task('a', { trackedSecs: 3600, stretches: [str(at(8), at(9))] });
 		// 600 s into this session, the last saved stretch ended 30 minutes ago
@@ -104,6 +150,22 @@ describe('buildBlocks', () => {
 		expect(spans).toHaveLength(2);
 		expect(spans[0]).toMatchObject({ start: at(9), end: at(9, 30), running: false });
 		expect(spans[1]).toMatchObject({ start: at(8, 30), end: at(9, 30), running: true });
+	});
+
+	it('starts a stretch that began within a second before midnight at midnight (as day_snapped in Rust)', () => {
+		// The task continued after the midnight roll-over: the timer counts whole seconds.
+		const a = task('a', {
+			trackedSecs: 1800,
+			stretches: [str(at(0, 0, 0, 10) - 145, at(0, 30, 0, 10))]
+		});
+		const day = buildBlocks([a], tags, null, at(1, 0, 0, 10));
+		expect(day).toHaveLength(1);
+		expect(day[0]).toMatchObject({ start: at(0, 0, 0, 10), end: at(0, 30, 0, 10) });
+		expect(day[0].continued).toBeUndefined();
+		expect(buildBlocks([a], tags, null, at(1, 0, 0, 10), undefined, at(12))).toEqual([]);
+		// One ending before midnight stays where it is.
+		const b = task('b', { stretches: [str(at(0, 0, 0, 10) - 900, at(0, 0, 0, 10) - 100)] });
+		expect(taskSpans(b, null, at(1, 0, 0, 10))[0].start).toBe(at(0, 0, 0, 10) - 900);
 	});
 
 	it('shows a running task with no saved stretch, and a running break', () => {
@@ -353,11 +415,8 @@ describe('timeline helpers', () => {
 		});
 	});
 
-	it('identifies a block and finds where its handles sit', () => {
+	it('finds where a handle of a block sits', () => {
 		const b = { taskId: 'a', start: 10, end: 20, planEnd: 30 };
-		expect(isBlock(b, 'a', 10)).toBe(true);
-		expect(isBlock(b, 'a', 11)).toBe(false);
-		expect(isBlock(b, 'b', 10)).toBe(false);
 		expect(handleTime(b, 'start', 'edge')).toBe(10);
 		expect(handleTime(b, 'end', 'edge')).toBe(20);
 		expect(handleTime(b, 'end', 'plan')).toBe(30);
@@ -369,27 +428,6 @@ describe('timeline helpers', () => {
 		expect(handleWidth(14)).toBe(6);
 		expect(handleWidth(10)).toBe(3);
 		expect(handleWidth(5)).toBe(0);
-	});
-
-	it('finds the block to swap with, never the running one or itself', () => {
-		const placed = layoutTimeline(
-			buildBlocks(
-				[
-					task('a', { trackedSecs: 900, stretches: [str(at(9), at(9, 15))] }),
-					task('b', { trackedSecs: 900, stretches: [str(at(9, 15), at(9, 30))] }),
-					task('r')
-				],
-				tags,
-				timer('r', 900),
-				at(9, 45)
-			),
-			1000,
-			at(9, 45)
-		).blocks;
-		const mid = (i: number) => placed[i].left + placed[i].width / 2;
-		expect(swapTarget(placed, mid(1), 0)).toBe(1);
-		expect(swapTarget(placed, mid(0), 0)).toBeNull();
-		expect(swapTarget(placed, mid(2), 0)).toBeNull();
 	});
 });
 
@@ -437,7 +475,7 @@ describe('mergeOthers', () => {
 	);
 
 	it('keeps the focused blocks and merges touching other blocks into untitled grey ones', () => {
-		const out = mergeOthers(blocks, 'f');
+		const out = mergeOthers(blocks, ['f']);
 		expect(out.map((b) => [b.taskId, b.start, b.end, !!b.other])).toEqual([
 			['', at(8), at(9), true],
 			['f', at(9), at(9, 20), false],
@@ -462,7 +500,7 @@ describe('mergeOthers', () => {
 					null,
 					at(12)
 				),
-				'f'
+				['f']
 			);
 		expect(t(1)).toHaveLength(1);
 		expect(t(2)).toHaveLength(2);
@@ -490,7 +528,7 @@ describe('mergeOthers', () => {
 				planned('y', at(10), at(10), at(11)),
 				planned('f', at(12), at(12, 30))
 			],
-			'f'
+			['f']
 		);
 		expect(out.map((b) => [b.other, b.start, b.end, b.planEnd])).toEqual([
 			[true, at(9), at(9, 30), undefined],
@@ -628,5 +666,110 @@ describe('planned time', () => {
 			at(9, 30)
 		);
 		expect(next.blocks[0].planWidth).toBeCloseTo(15 * next.pxPerMin);
+	});
+});
+
+describe('short breaks as dots on a continuous bar', () => {
+	// Task a 09:00–11:00 with a break of `mins` minutes at 10:00 (a's second stretch starts after it).
+	const day = (mins: number) =>
+		buildBlocks(
+			[
+				task('a', { stretches: [str(at(9), at(10)), str(at(10, mins), at(11))] }),
+				task('b', { title: 'Break', tagIds: ['brk'], stretches: [str(at(10), at(10, mins))] })
+			],
+			tags,
+			null,
+			at(23)
+		);
+
+	it('draws a break under 5 minutes and narrow on screen as a dot, the task bar joined across it', () => {
+		const l = layoutTimeline(day(1), 1200, at(11)); // 8 px/min
+		const [a1, brk, a2] = l.blocks;
+		expect(brk.dot).toBe(true);
+		expect(a1.dot).toBeUndefined();
+		// The block before reaches over the break's time: no hole in the bar.
+		expect(a1.left + a1.width).toBe(a2.left);
+		expect(a1.joinRight).toBe(true);
+		expect(a2.joinLeft).toBe(true);
+		// One gradient over the whole run.
+		const run = { left: a1.left, width: a2.left + a2.width - a1.left };
+		expect(a1.run).toEqual(run);
+		expect(a2.run).toEqual(run);
+		// Flat where they join: no gap border, square corners.
+		expect(blockClass(a1, 44, false, false)).toContain('rounded-r-none');
+		expect(blockClass(a1, 44, false, false)).not.toContain('border-r');
+		expect(blockClass(a2, 44, false, false)).toContain('rounded-l-none');
+		expect(blockClass(a2, 44, false, false)).not.toContain('border-l');
+		expect(breakDotLabel(brk)).toBe('Break 10:00, 1m');
+	});
+
+	it('keeps a break of 5 minutes or more as its own segment', () => {
+		const l = layoutTimeline(day(5), 1200, at(11));
+		expect(l.blocks.some((b) => b.dot || b.joinLeft || b.joinRight || b.run)).toBe(false);
+	});
+
+	it('makes a short break its own segment once it is wide enough for a label', () => {
+		const fit = layoutTimeline(day(3), 1200, at(11)); // 24 px: a dot
+		expect(fit.blocks[1].dot).toBe(true);
+		const zoomed = layoutTimeline(day(3), 1200, at(11), 2.5); // 20 px/min: 60 px
+		expect(zoomed.blocks[1].dot).toBeUndefined();
+		expect(zoomed.blocks[0].joinRight).toBeUndefined();
+	});
+
+	it('never turns a task, the running break or a planned break into a dot', () => {
+		const brk = { isBreak: true, running: false, start: at(10), end: at(10, 1) };
+		expect(isBreakDot(brk, 8)).toBe(true);
+		expect(isBreakDot({ ...brk, isBreak: false }, 8)).toBe(false);
+		expect(isBreakDot({ ...brk, running: true }, 8)).toBe(false);
+		expect(isBreakDot({ ...brk, planEnd: at(10, 30) }, 8)).toBe(false);
+		expect(isBreakDot(brk, 44)).toBe(false);
+	});
+
+	it('draws the threshold exactly: under 5 minutes and under 44 px', () => {
+		const brk = { isBreak: true, running: false, start: at(10), end: at(10, 5) - 1000 };
+		expect(isBreakDot(brk, 43.9)).toBe(true);
+		expect(isBreakDot({ ...brk, end: at(10, 5) }, 8)).toBe(false);
+		expect(isBreakDot(brk, 44)).toBe(false);
+	});
+});
+
+describe('a long task with 1-minute breaks', () => {
+	it('reads as one bar with one title: the widest piece keeps it', () => {
+		// Task a 08:00–13:00, cut by a 1-minute break at 09:00, 10:00 and 11:00; 11:01–13:00 is the widest piece.
+		const cuts = [9, 10, 11];
+		const pieces = [
+			str(at(8), at(9)),
+			str(at(9, 1), at(10)),
+			str(at(10, 1), at(11)),
+			str(at(11, 1), at(13))
+		];
+		const breaks = cuts.map((h) => str(at(h), at(h, 1)));
+		const blocks = buildBlocks(
+			[
+				task('a', { stretches: pieces }),
+				task('b', { title: 'Break', tagIds: ['brk'], stretches: breaks })
+			],
+			tags,
+			null,
+			at(23)
+		);
+		const l = layoutTimeline(blocks, 1200, at(13));
+		const bars = l.blocks.filter((b) => !b.dot);
+		expect(l.blocks.filter((b) => b.dot)).toHaveLength(3);
+		expect(bars).toHaveLength(4);
+		expect(bars.filter((b) => !b.untitled)).toEqual([bars[3]]);
+		expect(new Set(bars.map((b) => JSON.stringify(b.run))).size).toBe(1);
+	});
+});
+
+describe('timeOf', () => {
+	it('is the inverse of pxOf', () => {
+		const lay = { origin: at(9), pxPerMin: 2.5 };
+		for (const ms of [at(9), at(9, 7), at(13, 45)])
+			expect(timeOf(lay, pxOf(lay, ms))).toBeCloseTo(ms, 3);
+		expect(timeOf(lay, 150)).toBe(at(9) + 60 * MINUTE);
+	});
+	it('counts from 0 without an origin', () => {
+		expect(timeOf({ origin: null, pxPerMin: 1 }, 2)).toBe(2 * MINUTE);
 	});
 });

@@ -1,5 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { ballClips, unscaledRect } from './dragBall';
+import { ballClips, finishFinite, unscaledRect } from './dragBall';
+
+describe('finishFinite', () => {
+	it('finishes finite animations and skips endless ones (finish() throws on them)', () => {
+		const anim = (endTime: number) => {
+			const a = {
+				finished: false,
+				effect: { getComputedTiming: () => ({ endTime }) },
+				finish() {
+					if (endTime === Infinity) throw new Error('InvalidStateError');
+					a.finished = true;
+				}
+			};
+			return a;
+		};
+		const pulse = anim(Infinity);
+		const grow = anim(180);
+		expect(() => finishFinite([pulse, grow])).not.toThrow();
+		expect(grow.finished).toBe(true);
+		expect(pulse.finished).toBe(false);
+	});
+});
 
 describe('ballClips', () => {
 	it('centres both circles on the grab point; the large one reaches the farthest corner', () => {

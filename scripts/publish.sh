@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build a release and copy it to Publish/Task-Tracker-<YYYY-MM-DD-HH-MM>.<ext>
 # Usage: scripts/publish.sh linux|windows|android
+# Run through scripts/publish.mjs (bun run publish:<target>), which calls this on Linux; on a
+# Windows machine it builds the .exe itself instead. `windows` here cross-compiles from Linux.
 #
 # android: needs ANDROID_HOME, NDK_HOME (or an NDK under $ANDROID_HOME/ndk/), JDK 21
 # (JAVA_HOME, or /usr/lib/jvm/java-21-openjdk) and the four Rust Android targets.

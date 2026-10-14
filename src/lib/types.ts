@@ -36,7 +36,7 @@ export interface Task {
 	updatedAt: string;
 	/** Its duration is time actually tracked; starting it again continues from there */
 	tracked: boolean;
-	/** The exact seconds tracked on it; `duration` is this rounded to 15 minutes */
+	/** The exact seconds tracked on it; `duration` is this rounded to the minute */
 	trackedSecs: number;
 	/** The stretches of time it was tracked in, oldest first (older tracked time has none); their sum is at most `trackedSecs` */
 	stretches: Stretch[];
@@ -71,10 +71,8 @@ export interface Timer {
 export interface DayTracker {
 	/** Local YYYY-MM-DD */
 	date: string;
-	/** RFC 3339, rounded down to the quarter hour */
+	/** RFC 3339, rounded down to the minute */
 	startedAt: string;
-	/** Total seconds the day clock was stopped or frozen; not shown anywhere at the moment */
-	frozenSecs: number;
 	/** RFC 3339 while the day is stopped (day button) or frozen (interrupted tracking); null while it runs */
 	frozenSince: string | null;
 }

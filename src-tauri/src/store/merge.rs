@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashMap;
 
 /// What the stretch merge did to one task: `joined` stretches became one, and the tracked time
 /// changed by `d` seconds.
@@ -47,7 +48,7 @@ impl Store {
     /// task named so would have to be merged with. Undated tasks and breaks have none: a day's
     /// names are unique, but several breaks are normal.
     pub fn find_day_twin(&self, id: &str, title: &str) -> Option<&Task> {
-        let me = self.tasks.iter().find(|t| t.id == id)?;
+        let me = self.task(id)?;
         let date = me.date.as_ref()?;
         if self.is_break(me) {
             return None;
@@ -65,19 +66,28 @@ impl Store {
     /// they came about (a move to another day, an import, old data). Returns, per merge, the kept
     /// task and the id of the absorbed one. Run by `changes::normalise`.
     pub fn merge_day_twins(&mut self, timer: &mut Option<Timer>) -> Vec<(Task, String)> {
-        let mut out = vec![];
-        loop {
-            let pair = self.tasks.iter().enumerate().find_map(|(i, t)| {
-                let w = self.find_day_twin(&t.id, &t.title)?;
-                let j = self.tasks.iter().position(|x| x.id == w.id)?;
-                Some((self.tasks[i.min(j)].id.clone(), self.tasks[i.max(j)].id.clone()))
-            });
-            let Some((keep, gone)) = pair else { return out };
-            match self.merge_tasks(&keep, &gone, timer) {
-                Ok(kept) => out.push((kept, gone)),
-                Err(_) => return out,
+        // The first task of each (date, name) stays; every later one is absorbed into it, the
+        // groups in the order of their first task.
+        let mut first: HashMap<(&String, String), usize> = HashMap::new();
+        let mut pairs: Vec<(usize, String, String)> = vec![];
+        for (i, t) in self.tasks.iter().enumerate() {
+            let Some(date) = t.date.as_ref().filter(|_| !self.is_break(t)) else {
+                continue;
+            };
+            let kept = *first.entry((date, t.title.trim().to_lowercase())).or_insert(i);
+            if kept != i {
+                pairs.push((kept, self.tasks[kept].id.clone(), t.id.clone()));
             }
         }
+        pairs.sort_by_key(|p| p.0);
+        let mut out = vec![];
+        for (_, keep, gone) in pairs {
+            match self.merge_tasks(&keep, &gone, timer) {
+                Ok(kept) => out.push((kept, gone)),
+                Err(_) => break,
+            }
+        }
+        out
     }
 
     /// Merges task `absorbed` into `keep` (the one that stays, with its id, title, status and date):
@@ -94,13 +104,7 @@ impl Store {
         if keep_id == absorbed_id {
             return Err("cannot merge a task into itself".into());
         }
-        let pos = |id: &str| {
-            self.tasks
-                .iter()
-                .position(|t| t.id == id)
-                .ok_or_else(|| format!("task not found: {id}"))
-        };
-        let (ki, ai) = (pos(keep_id)?, pos(absorbed_id)?);
+        let (ki, ai) = (self.task_pos(keep_id)?, self.task_pos(absorbed_id)?);
         if self.is_break(&self.tasks[ki]) || self.is_break(&self.tasks[ai]) {
             return Err("breaks cannot be merged".into());
         }

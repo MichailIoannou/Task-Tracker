@@ -24,6 +24,33 @@ pub fn reset_override() {
     OVERRIDE.store(false, Ordering::SeqCst);
 }
 
+/// The global key that shows or hides the popup on Windows, where the app registers it itself.
+/// Elsewhere the key is bound in the desktop's own settings (see `get_popup_shortcut`).
+pub const WINDOWS_SHORTCUT: &str = "Ctrl+Shift+Q";
+
+/// Registers the popup's global key. A key that another program already holds is only logged:
+/// the app still starts, and the header button still opens the popup.
+#[cfg(windows)]
+pub fn register_shortcut(app: &AppHandle) {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+    let result = app
+        .global_shortcut()
+        .on_shortcut(WINDOWS_SHORTCUT, |app, _shortcut, event| {
+            if event.state() == ShortcutState::Pressed {
+                let _ = toggle(app);
+            }
+        });
+    if let Err(e) = result {
+        crate::logs::record(
+            app,
+            "error",
+            "backend",
+            format!("could not register the popup shortcut {WINDOWS_SHORTCUT}: {e}"),
+        );
+    }
+}
+
 #[cfg(desktop)]
 const POPUP_MARGIN: f64 = 16.0;
 #[cfg(desktop)]
@@ -189,4 +216,11 @@ pub fn auto_show_popup(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn dismiss_popup(app: AppHandle) {
     dismiss(&app);
+}
+
+/// The popup's built-in global key, for Settings > Shortcuts. `None` where the app registers no
+/// key itself (Linux: Settings shows the command to bind in the desktop's settings instead).
+#[tauri::command]
+pub fn get_popup_shortcut() -> Option<&'static str> {
+    cfg!(windows).then_some(WINDOWS_SHORTCUT)
 }

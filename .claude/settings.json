@@ -1,6 +1,6 @@
 {
   "statusLine": {
     "type": "command",
-    "command": "python3 /home/mike/Programming/Web/Task-Tracker/scripts/statusline.py"
+    "command": "python \"$(git rev-parse --show-toplevel)/scripts/statusline.py\""
   }
 }

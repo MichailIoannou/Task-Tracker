@@ -1,3 +1,5 @@
+import { QUARTER } from '$lib/timelineRules';
+
 export { cn } from 'cn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,11 +40,11 @@ export function formatMinSec(secs: number): string {
 }
 
 /** Seconds in a quarter hour: the grain of durations and of a break's bar. */
-export const QUARTER_SECS = 900;
+export const QUARTER_SECS = QUARTER / 1000;
 
-/** Hours for the overrun rounded to the nearest quarter hour, at least one quarter. */
+/** Hours for the overrun rounded to the nearest minute, at least one minute. */
 export function overrunHours(overrunSecs: number): number {
-	return Math.max(1, Math.round(overrunSecs / QUARTER_SECS)) * 0.25;
+	return Math.max(1, Math.round(overrunSecs / 60)) / 60;
 }
 
 /** Parses "1:30", "1.5", "1,5" or "90m" into decimal hours; null when unparseable or negative. */

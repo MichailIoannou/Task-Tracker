@@ -2,34 +2,24 @@ use super::*;
 use crate::test_util::{at, new_task, span};
 
 #[test]
-fn quarter_hour_floor() {
-    assert_eq!(floor_quarter_hour(at(10, 8, 2, 30)), at(10, 8, 0, 0));
-    assert_eq!(floor_quarter_hour(at(10, 8, 25, 0)), at(10, 8, 15, 0));
-    assert_eq!(floor_quarter_hour(at(10, 8, 15, 0)), at(10, 8, 15, 0));
-    assert_eq!(floor_quarter_hour(at(10, 8, 59, 59)), at(10, 8, 45, 0));
+fn minute_floor() {
+    assert_eq!(floor_minute(at(10, 8, 2, 30)), at(10, 8, 2, 0));
+    assert_eq!(floor_minute(at(10, 8, 25, 0)), at(10, 8, 25, 0));
+    assert_eq!(floor_minute(at(10, 8, 59, 59)), at(10, 8, 59, 0));
 }
 
 #[test]
-fn late_first_start_goes_to_the_first_task() {
+fn the_day_starts_on_the_minute_and_the_first_task_starts_from_zero() {
     let mut s = Store::default();
-    s.start_day(at(10, 8, 23, 0));
+    s.start_day(at(10, 8, 23, 40));
     let d = s.day("2026-03-10").unwrap();
-    assert_eq!(
-        (d.started_at.clone(), d.frozen_secs, d.late_secs),
-        (at(10, 8, 15, 0).to_rfc3339(), 0, 480)
-    );
+    assert_eq!(d.started_at, at(10, 8, 23, 0).to_rfc3339());
     assert!(s.tasks.is_empty());
     let a = s.create_task(new_task(TaskStatus::Todo)); // planned 1:30
     let start = s.begin_timing(&a.id, 0, 0, "2026-03-10").unwrap();
-    // The 8 minutes count as elapsed and are added to the plan and the duration.
-    assert_eq!((start.planned_secs, start.elapsed_secs), (5400 + 480, 480));
-    assert_eq!(start.task.unwrap().duration, (5400.0 + 480.0) / 3600.0);
-    let b = s.create_task(new_task(TaskStatus::Todo));
-    assert_eq!(s.begin_timing(&b.id, 0, 0, "2026-03-10").unwrap().elapsed_secs, 0);
-
-    let mut s = Store::default();
-    s.start_day(at(10, 8, 15, 0));
-    assert_eq!(s.day("2026-03-10").unwrap().late_secs, 0);
+    assert_eq!((start.planned_secs, start.elapsed_secs), (5400, 0));
+    assert!(start.task.is_none()); // nothing changes on the task
+    assert_eq!(s.tasks[0].duration, 1.5);
 }
 
 #[test]
@@ -37,7 +27,7 @@ fn day_start_break_does_not_pause_the_clock() {
     let mut s = Store::default();
     s.start_day(at(10, 8, 2, 0));
     let d = s.day("2026-03-10").unwrap().clone();
-    assert_eq!(d.started_at, at(10, 8, 0, 0).to_rfc3339());
+    assert_eq!(d.started_at, at(10, 8, 2, 0).to_rfc3339());
 
     s.start_day(at(10, 8, 5, 0)); // already running: no-op
     assert_eq!(s.day("2026-03-10"), Some(&d));
@@ -47,8 +37,8 @@ fn day_start_break_does_not_pause_the_clock() {
     s.end_break(&b.brk.id, 20 * 60, false, at(10, 12, 0, 0));
     let d = s.day("2026-03-10").unwrap();
     // The clock ran through the break, nothing was taken out of it.
-    assert_eq!((d.frozen_secs, d.frozen_since.clone()), (0, None));
-    assert_eq!(d.started_at, at(10, 8, 0, 0).to_rfc3339());
+    assert_eq!(d.frozen_since, None);
+    assert_eq!(d.started_at, at(10, 8, 2, 0).to_rfc3339());
 }
 
 #[test]
@@ -75,9 +65,7 @@ fn a_stopped_day_continues_without_the_time_between() {
     assert!(s.start_day(at(10, 13, 0, 0)));
     let d = s.day("2026-03-10").unwrap();
     assert!(s.day_running("2026-03-10"));
-    // Same start, the hour away is on the books as frozen time.
     assert_eq!(d.started_at, at(10, 8, 0, 0).to_rfc3339());
-    assert_eq!(d.frozen_secs, 3600);
 }
 
 #[test]
@@ -89,29 +77,26 @@ fn old_day_is_ignored_and_replaced() {
     assert!(s.day.as_ref().unwrap().frozen_since.is_none());
     s.start_day(at(10, 9, 7, 0));
     let d = s.day("2026-03-10").unwrap();
-    assert_eq!(d.started_at, at(10, 9, 0, 0).to_rfc3339());
-    assert_eq!(d.frozen_secs, 0);
+    assert_eq!(d.started_at, at(10, 9, 7, 0).to_rfc3339());
 }
 
 #[test]
-fn credit_rounds_to_nearest_quarter_and_marks_tracked() {
+fn credit_rounds_to_nearest_minute_and_marks_tracked() {
     let mut s = Store::default();
     let t = s.create_task(new_task(TaskStatus::InProgress));
     assert!(!t.tracked);
     assert_eq!(
-        s.credit_tracked(&t.id, 14 * 60, at(10, 12, 0, 0))
+        s.credit_tracked(&t.id, 35 * 60 + 29, at(10, 12, 0, 0))
             .unwrap()
             .duration,
-        0.25
+        2100.0 / 3600.0
     );
     assert_eq!(
-        s.credit_tracked(&t.id, 3 * 60, at(10, 12, 0, 0))
-            .unwrap()
-            .duration,
+        s.credit_tracked(&t.id, 29, at(10, 12, 0, 0)).unwrap().duration,
         0.0
     );
-    let credited = s.credit_tracked(&t.id, 53 * 60, at(10, 12, 0, 0)).unwrap();
-    assert_eq!((credited.duration, credited.tracked), (1.0, true));
+    let credited = s.credit_tracked(&t.id, 39 * 60 + 30, at(10, 12, 0, 0)).unwrap();
+    assert_eq!((credited.duration, credited.tracked), (2400.0 / 3600.0, true));
     assert!(s.credit_tracked("nope", 60, at(10, 12, 0, 0)).is_none());
 }
 
@@ -190,8 +175,8 @@ fn resuming_continues_from_the_exact_time() {
     let t = s.create_task(new_task(TaskStatus::Todo));
     s.credit_tracked(&t.id, 14 * 60, at(10, 12, 0, 0));
     let start = s.begin_timing(&t.id, 0, 0, "2026-03-10").unwrap();
-    // Planned 15 minutes past the rounded 0:15; the timer starts at the exact 14:00.
-    assert_eq!((start.planned_secs, start.elapsed_secs), (30 * 60, 14 * 60));
+    // Planned 15 minutes past the rounded 0:14; the timer starts at the exact 14:00.
+    assert_eq!((start.planned_secs, start.elapsed_secs), (29 * 60, 14 * 60));
     assert_eq!(s.tasks[0].tracked_secs, 14 * 60);
 }
 
@@ -208,12 +193,12 @@ fn end_break_into(s: &mut Store, brk: &Task, break_secs: u64, id: &str, secs: u6
 #[test]
 fn a_days_tasks_and_breaks_add_up_to_the_elapsed_time() {
     let mut s = Store::default();
-    s.start_day(at(10, 8, 7, 30)); // day from 8:00, 7:30 of it before the first task
+    s.start_day(at(10, 8, 0, 0));
     let a = s.create_task(new_task(TaskStatus::InProgress));
     let b = s.create_task(new_task(TaskStatus::InProgress));
     let day = 3600 + 450; // the day ends at 9:07:30
-                          // a runs 13:20 (7:30 of the late start counted in), b 2:10, a break of 20:07 goes to a
-                          // task, one of 3:00 ends with no task, a runs on to the end of the day.
+                          // a runs 13:20, b 2:10, a break of 20:07 goes to a task, one of 3:00
+                          // ends with no task, a runs on to the end of the day.
     let start = s.begin_timing(&a.id, 0, 0, "2026-03-10").unwrap();
     s.credit_tracked(&a.id, start.elapsed_secs + 800, at(10, 12, 0, 0));
     track(&mut s, &b.id, 130);
@@ -225,7 +210,7 @@ fn a_days_tasks_and_breaks_add_up_to_the_elapsed_time() {
     track(&mut s, &b.id, day - spent);
     let secs: u64 = s.tasks.iter().filter(|t| t.tracked).map(|t| t.tracked_secs).sum();
     assert_eq!(secs, day);
-    assert_eq!(round_quarter_secs(secs), 4500);
+    assert_eq!(round_minute_secs(secs), 4080);
 }
 
 #[test]
@@ -250,8 +235,11 @@ fn running_break(s: &mut Store) -> (Task, BreakStart) {
 fn break_start_credits_and_creates_a_break_task_without_pausing_the_day() {
     let mut s = Store::default();
     let (work, b) = running_break(&mut s);
-    assert_eq!(b.credited.unwrap().duration, 0.25);
-    assert_eq!(s.tasks.iter().find(|t| t.id == work.id).unwrap().duration, 0.25);
+    assert_eq!(b.credited.unwrap().duration, 840.0 / 3600.0);
+    assert_eq!(
+        s.tasks.iter().find(|t| t.id == work.id).unwrap().duration,
+        840.0 / 3600.0
+    );
     assert_eq!(
         (b.brk.title.as_str(), b.brk.status, b.brk.duration),
         ("Break", TaskStatus::InProgress, 0.0)
@@ -260,23 +248,23 @@ fn break_start_credits_and_creates_a_break_task_without_pausing_the_day() {
     assert_eq!((s.tags[0].name.as_str(), s.tags[0].track), ("Break", false));
     assert!(s.is_break(&b.brk));
     let d = s.day("2026-03-10").unwrap();
-    assert_eq!((d.frozen_since.clone(), d.frozen_secs), (None, 0));
+    assert_eq!(d.frozen_since, None);
 }
 
 #[test]
 fn a_break_ending_on_a_task_keeps_all_its_time_when_it_is_long() {
     let mut s = Store::default();
     let (_, b) = running_break(&mut s);
-    // 8:00 rounds to 0:15, so it stays whole (nothing moves to the next task)
+    // 8:00 is not short, so it stays whole (nothing moves to the next task)
     assert_eq!(short_break_secs(8 * 60), 0);
     let BreakEnd::Done(task) = s.end_break(&b.brk.id, 20 * 60 + 7, true, at(10, 12, 0, 0)) else {
         panic!("expected a Done task");
     };
-    assert_eq!((task.duration, task.tracked_secs), (0.25, 20 * 60 + 7));
+    assert_eq!((task.duration, task.tracked_secs), (1200.0 / 3600.0, 20 * 60 + 7));
     assert_eq!(task.status, TaskStatus::Done);
     assert!(task.completed_at.is_some());
     let d = s.day("2026-03-10").unwrap();
-    assert_eq!((d.frozen_secs, d.frozen_since.clone()), (0, None));
+    assert_eq!(d.frozen_since, None);
     // resuming the day afterwards records no second break
     assert!(!s.start_day(at(10, 9, 21, 0)));
     assert_eq!(s.tasks.iter().filter(|t| t.title == "Break").count(), 1);
@@ -286,7 +274,7 @@ fn a_break_ending_on_a_task_keeps_all_its_time_when_it_is_long() {
 fn a_short_break_hands_its_exact_time_to_the_task_and_is_removed() {
     let mut s = Store::default();
     let (_, b) = running_break(&mut s);
-    // 7:29 rounds to 0:00 (7:30 would round to 0:15)
+    // 7:29 is short (from 7:30 a break is kept)
     assert_eq!(
         (short_break_secs(7 * 60 + 29), short_break_secs(7 * 60 + 30)),
         (449, 0)
@@ -317,15 +305,14 @@ fn a_break_ending_with_no_task_keeps_its_exact_time() {
     let BreakEnd::Done(task) = s.end_break(&b.brk.id, 20 * 60 + 7, false, at(10, 12, 0, 0)) else {
         panic!("expected a Done task");
     };
-    assert_eq!((task.duration, task.tracked_secs), (0.25, 20 * 60 + 7));
-    assert_eq!(s.day("2026-03-10").unwrap().frozen_secs, 0);
+    assert_eq!((task.duration, task.tracked_secs), (1200.0 / 3600.0, 20 * 60 + 7));
 
-    // Even a minute is kept (it shows as 0:00); only no time at all removes the task.
+    // Even a minute is kept; only no time at all removes the task.
     let b = s.start_break(None, at(10, 10, 0, 0));
     let BreakEnd::Done(short) = s.end_break(&b.brk.id, 60, false, at(10, 12, 0, 0)) else {
         panic!("expected a Done task");
     };
-    assert_eq!((short.duration, short.tracked_secs), (0.0, 60));
+    assert_eq!((short.duration, short.tracked_secs), (60.0 / 3600.0, 60));
     let b = s.start_break(None, at(10, 11, 0, 0));
     assert!(matches!(
         s.end_break(&b.brk.id, 0, false, at(10, 12, 0, 0)),
@@ -349,12 +336,12 @@ fn the_rest_of_a_break_starts_the_task_ahead() {
     let start = s.begin_timing(&planned.id, 0, 300, TODAY).unwrap();
     assert_eq!((start.planned_secs, start.elapsed_secs), (35 * 60, 5 * 60));
     assert_eq!(s.tasks[0].duration, 35.0 / 60.0);
-    // A tracked task at 12:00 (duration 0:15) continues at 17:00 and its usual plan grows by 5:00.
+    // A tracked task at 12:00 (duration 0:12) continues at 17:00, planned 15:00 past it plus 5:00.
     let t = s.create_task(new_task(TaskStatus::Todo));
     s.credit_tracked(&t.id, 12 * 60, at(10, 12, 0, 0));
     let start = s.begin_timing(&t.id, 0, 300, TODAY).unwrap();
-    assert_eq!((start.planned_secs, start.elapsed_secs), (35 * 60, 17 * 60));
-    assert_eq!(s.tasks[1].duration, 35.0 / 60.0);
+    assert_eq!((start.planned_secs, start.elapsed_secs), (32 * 60, 17 * 60));
+    assert_eq!(s.tasks[1].duration, 32.0 / 60.0);
     assert_eq!(s.tasks[1].tracked_secs, 12 * 60); // the timer's total is credited on pause
 }
 
@@ -375,7 +362,7 @@ fn deleting_a_task_keeps_its_tracked_time_as_a_break() {
     assert_eq!(s.tasks.len(), 2);
     assert_eq!(s.tasks[0].id, kept.id);
     assert_eq!((kept.title.as_str(), kept.status), ("Break", TaskStatus::Done));
-    assert_eq!((kept.tracked_secs, kept.duration), (14 * 60 + 5, 0.25));
+    assert_eq!((kept.tracked_secs, kept.duration), (14 * 60 + 5, 840.0 / 3600.0));
     assert_eq!(kept.tag_ids, [s.tags[0].id.clone()]);
     assert!(kept.date.is_some()); // the undated task's time lands on today
                                   // deleting the break really drops its time
@@ -394,7 +381,7 @@ fn resuming_a_frozen_day_adds_the_frozen_time_and_creates_no_task() {
     s.start_day(at(10, 8, 0, 0));
     s.day.as_mut().unwrap().frozen_since = Some(at(10, 9, 0, 0).to_rfc3339());
     assert!(s.start_day(at(10, 10, 0, 0)));
-    assert_eq!(s.day("2026-03-10").unwrap().frozen_secs, 3600);
+    assert_eq!(s.day("2026-03-10").unwrap().frozen_since, None);
     assert!(s.tasks.is_empty());
 }
 
@@ -402,7 +389,6 @@ fn resuming_a_frozen_day_adds_the_frozen_time_and_creates_no_task() {
 fn old_data_with_paused_field_names_loads_into_the_frozen_fields() {
     let json = r#"{"date":"2026-03-10","startedAt":"x","pausedSecs":42,"pausedSince":"z"}"#;
     let d: DayTracker = serde_json::from_str(json).unwrap();
-    assert_eq!(d.frozen_secs, 42);
     assert_eq!(d.frozen_since.as_deref(), Some("z"));
 }
 
@@ -410,7 +396,7 @@ fn old_data_with_paused_field_names_loads_into_the_frozen_fields() {
 fn old_data_with_an_idle_since_field_loads() {
     let json = r#"{"date":"2026-03-10","startedAt":"x","pausedSecs":0,"pausedSince":null,"idleSince":"y"}"#;
     let d: DayTracker = serde_json::from_str(json).unwrap();
-    assert_eq!(d.frozen_secs, 0);
+    assert_eq!(d.frozen_since, None);
 }
 
 fn tracked_since(s: &mut Store, planned: u64) -> Timer {
@@ -452,10 +438,7 @@ fn roll_over_splits_the_timer_at_midnight() {
         (1800, 600, r.created.id.as_str())
     );
     let d = s.day("2026-03-11").unwrap();
-    assert_eq!(
-        (d.started_at.clone(), d.frozen_secs),
-        (at(11, 0, 0, 0).to_rfc3339(), 0)
-    );
+    assert_eq!(d.started_at, at(11, 0, 0, 0).to_rfc3339());
     assert_eq!(s.tasks.len(), 2);
 }
 
@@ -471,7 +454,7 @@ fn roll_over_gives_at_least_a_quarter_hour_and_covers_the_new_time() {
     t.elapsed_secs = 1500;
     t.planned_secs = 1800;
     let r = s.roll_over(&t, at(11, 0, 20, 0)).unwrap(); // 5 min before, 20 after
-    assert_eq!(r.timer.planned_secs, 1800);
+    assert_eq!(r.timer.planned_secs, 1500);
 }
 
 #[test]
@@ -526,7 +509,6 @@ fn ending_a_break_leaves_the_day_clock_alone() {
         s.day("2026-03-10").unwrap().frozen_since,
         Some(at(10, 9, 0, 0).to_rfc3339())
     );
-    assert_eq!(s.day("2026-03-10").unwrap().frozen_secs, 0);
 }
 
 #[test]
@@ -609,6 +591,52 @@ fn crediting_records_a_stretch_and_the_next_one_joins_it_when_it_starts_where_it
 }
 
 #[test]
+fn a_session_a_few_seconds_after_the_last_stretch_continues_it_and_the_gap_counts() {
+    let mut s = Store::default();
+    let a = s.create_task(new_task(TaskStatus::Todo));
+    // 9:00:00-9:10:00, then the day is stopped and started again at once, and A goes on: the
+    // timer ticked 600 more seconds by 9:20:03, so counted back the session starts at 9:10:03.
+    s.credit_tracked(&a.id, 600, at(10, 9, 10, 0));
+    let credited = s.credit_tracked(&a.id, 1200, at(10, 9, 20, 3)).unwrap();
+    assert_eq!(stretches_of(&s, &a.id), [span(at(10, 9, 0, 0), at(10, 9, 20, 3))]);
+    // The three seconds of the gap count: the tracked time stays the stretch sum.
+    assert_eq!(credited.tracked_secs, 1203);
+    assert_eq!(credited.tracked_secs as i64, s.tasks[0].stretch_secs());
+
+    // The limit is five seconds: a session that starts later than that is a stretch of its own.
+    s.credit_tracked(&a.id, 1203 + 600, at(10, 9, 30, 9));
+    assert_eq!(
+        stretches_of(&s, &a.id),
+        [
+            span(at(10, 9, 0, 0), at(10, 9, 20, 3)),
+            span(at(10, 9, 20, 9), at(10, 9, 30, 9))
+        ]
+    );
+    assert_eq!(s.tasks[0].tracked_secs, 1803);
+    s.assert_stretches_disjoint();
+}
+
+#[test]
+fn a_session_does_not_continue_a_stretch_across_another_tasks_time() {
+    let mut s = Store::default();
+    let a = s.create_task(new_task(TaskStatus::Todo));
+    let b = s.create_task(new_task(TaskStatus::Todo));
+    // A 9:00:00-9:10:00, B 9:10:00-9:10:03 (the minimum segment is off), then A again.
+    s.credit_tracked(&a.id, 600, at(10, 9, 10, 0));
+    s.credit_tracked(&b.id, 3, at(10, 9, 10, 3));
+    s.credit_tracked(&a.id, 1200, at(10, 9, 20, 3));
+    assert_eq!(
+        stretches_of(&s, &a.id),
+        [
+            span(at(10, 9, 0, 0), at(10, 9, 10, 0)),
+            span(at(10, 9, 10, 3), at(10, 9, 20, 3))
+        ]
+    );
+    assert_eq!(s.tasks[0].tracked_secs, 1200);
+    s.assert_stretches_disjoint();
+}
+
+#[test]
 fn a_break_task_gets_stretches_and_a_short_break_hands_its_start_to_the_task() {
     let mut s = Store::default();
     s.start_day(at(10, 9, 0, 0));
@@ -644,16 +672,16 @@ fn a_break_task_gets_stretches_and_a_short_break_hands_its_start_to_the_task() {
 #[test]
 fn a_late_first_start_and_a_back_dated_start_have_exact_stretches() {
     let mut s = Store::default();
-    // day 8:15, first task at 8:23: it takes the 8 minutes
+    // day and first task at 8:23
     s.start_day(at(10, 8, 23, 0));
     let a = s.create_task(new_task(TaskStatus::Todo));
     let start = s.begin_timing(&a.id, 0, 0, "2026-03-10").unwrap();
-    assert_eq!(start.elapsed_secs, 480);
+    assert_eq!(start.elapsed_secs, 0);
     // B is started at 8:58 back-dated 2 minutes: A, worked on from 8:23, ends at 8:56
-    s.credit_tracked(&a.id, 480 + 33 * 60, at(10, 8, 56, 0));
+    s.credit_tracked(&a.id, 33 * 60, at(10, 8, 56, 0));
     assert_eq!(
         stretches_of(&s, &a.id),
-        [span(at(10, 8, 15, 0), at(10, 8, 56, 0))]
+        [span(at(10, 8, 23, 0), at(10, 8, 56, 0))]
     );
     let b = s.create_task(new_task(TaskStatus::Todo));
     let start = s.begin_timing(&b.id, 120, 0, "2026-03-10").unwrap();
@@ -795,22 +823,21 @@ fn day_starts_at_its_first_stretch() {
 }
 
 #[test]
-fn trimming_the_day_start_keeps_a_late_first_start_and_other_days() {
+fn trimming_the_day_start_follows_the_first_stretch_and_leaves_other_days() {
     let mut s = Store::default();
-    s.start_day(at(10, 8, 23, 0)); // starts 08:15, 480 s late
+    s.start_day(at(10, 8, 23, 0)); // starts 08:23
     tracked_task(&mut s, 23, 40); // the break or task started at 08:23
     assert!(!s.trim_day_start(&None, at(10, 12, 0, 0)));
     assert_eq!(
         s.day("2026-03-10").unwrap().started_at,
-        at(10, 8, 15, 0).to_rfc3339()
+        at(10, 8, 23, 0).to_rfc3339()
     );
-    // A stretch starting later than the late lead-in trims it, and the lead-in is gone.
+    // A first stretch starting later trims the start to it.
     s.tasks[0].stretches[0].start = at(10, 8, 30, 0).to_rfc3339();
     assert!(s.trim_day_start(&None, at(10, 12, 0, 0)));
-    let d = s.day("2026-03-10").unwrap();
     assert_eq!(
-        (d.started_at.clone(), d.late_secs),
-        (at(10, 8, 30, 0).to_rfc3339(), 0)
+        s.day("2026-03-10").unwrap().started_at,
+        at(10, 8, 30, 0).to_rfc3339()
     );
     // Another date's tracker is not touched.
     assert!(!s.trim_day_start(&None, at(11, 12, 0, 0)));
@@ -824,10 +851,9 @@ fn day_start_follows_the_first_stretch_earlier() {
     tracked_task(&mut s, 60, 90); // 09:00-09:30
     s.tasks[0].stretches[0].start = at(10, 8, 0, 0).to_rfc3339();
     assert!(s.trim_day_start(&None, now));
-    let d = s.day("2026-03-10").unwrap();
     assert_eq!(
-        (d.started_at.clone(), d.late_secs),
-        (at(10, 8, 0, 0).to_rfc3339(), 0)
+        s.day("2026-03-10").unwrap().started_at,
+        at(10, 8, 0, 0).to_rfc3339()
     );
     assert!(!s.trim_day_start(&None, now));
 }

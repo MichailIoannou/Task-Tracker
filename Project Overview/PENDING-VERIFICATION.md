@@ -4,7 +4,7 @@ Fixes and features that Claude could **not check** and is not sure really work â
 
 **How to use this file (keep this section unchanged):**
 - **You (Mike):** try what a note describes. If it works, **delete the note** (or say so in `LIVE-NOTES.md`; the Bookkeeper then deletes it). If it does not, write what you saw on a line under its details (rough wording is fine) and leave it â€” during a loop the Bookkeeper turns it into a bug goal in `GOALS.md` and removes the note.
-- **Adding a note (Orchestrator):** `python3 scripts/loop.py verify "<title>" "<what changed>" "<what to try>"`, only for doubted fixes, one note per thing to check (two fixes â†’ two calls; a title over 8 words or with a comma is refused). The title is what Mike should check, in a few words he can take in at a glance ("Check the circle overlapping other elements again"); the details go on the two indented lines under it (name the APK file when one is needed):
+- **Adding a note (Orchestrator):** `python scripts/loop.py verify "<title>" "<what changed>" "<what to try>"`, only for doubted fixes, one note per thing to check (two fixes â†’ two calls; a title over 8 words or with a comma is refused). The title is what Mike should check, in a few words he can take in at a glance ("Check the circle overlapping other elements again"); the details go on the two indented lines under it (name the APK file when one is needed):
   ```
   - **Title** (YYYY-MM-DD HH:MM)
     Changed: what was changed and why it could not be checked, one sentence
@@ -85,3 +85,111 @@ Fixes and features that Claude could **not check** and is not sure really work â
 - **Title bar close hover color** (2026-10-12 12:00)
   Changed: hover text now swatch-on-nord11 instead of white
   Try: Hover the close button in Nord, Catppuccin, Islands, light and dark
+
+- **Date row layout and new e2e checks** (2026-10-13 12:45)
+  Changed: Date group fixed at 28rem on Today page; two new checks in daily-days.spec.ts never executed
+  Try: Run daily-days.spec.ts via Edge; step through long/short dates and check nothing clips and the timer stays put
+
+- **Custom title bar look and drag** (2026-10-13 12:50)
+  Changed: Header moved into TitleBar when native decorations off
+  Try: Turn off native decorations: check tabs in bar, gap before minimize, empty space drags, narrow width
+
+- **Past task suggestions layout** (2026-10-13 12:50)
+  Changed: Suggestions in popup (pills) and TaskQuickAdd dropdown
+  Try: Type part of an old name in popup and day/status column; check fit and tags copied
+
+- **Dot look in 3 places** (2026-10-13 13:02)
+  Changed: Unified pausable tracking dot
+  Try: Hover/focus look in header, list, popup; break dot red without hover; dark and islands themes
+
+- **Timeline right-click menu** (2026-10-13 13:02)
+  Changed: Add task / Add break on empty strip spot
+  Try: Add break past/before block/future; Add task panel near edges; Escape then same-spot right-click
+
+- **Rust cases test runs on Linux** (2026-10-13 13:09)
+  Changed: addedBreakMs assert and QUARTER_SECS refactor; cargo test exe cannot launch on Windows
+  Try: Run cargo test on Linux; the_shared_cases and day tests should pass
+
+- **Break box in the real app** (2026-10-13 15:13)
+  Changed: BreakBox added bottom-left above the timeline
+  Try: Start break with day not started, with a timed task, and scroll the columns; phone layout not checked
+
+- **Add task status rule on timeline** (2026-10-13 15:30)
+  Changed: Timeline-created task is In Progress if clicked in the past, else To Do
+  Try: Add tasks in past and future on the timeline; confirm the statuses; run cargo test a_break_with_under_a_minute_free on Linux
+
+- **Delete debug spec zz-debug** (2026-10-13 15:30)
+  Changed: Found e2e/desktop/zz-debug.spec.ts dated 15:01, before this run; left in place
+  Try: Delete it if it is not yours to keep
+
+- **Android build after notify.rs split** (2026-10-13 16:33)
+  Changed: notify.rs was split into notify.rs (hook, mobile worker) and notify/plan.rs (pure plan); the cfg(mobile) and android-only code was checked by reading only, the Windows machine has no Android target
+  Try: Build the Android app once (or cargo check --target aarch64-linux-android) and look at the ongoing and Time is up notifications on the phone
+
+- **Timeline edits in the real app** (2026-10-13 17:35)
+  Changed: The stretch rules in timeline.rs were reordered and partly reshaped (edge_stops, carve_before, time_of, block_at); the Rust side could only be checked by tests and reading, the UI tests run the TS copy
+  Try: On Today: drag a block's end across two neighbours, a start edge leftwards, the running block's start earlier, swap two blocks, drop a card in the past and after now, add a break from the empty-space menu
+
+- **One-tag blend by eye** (2026-10-13 17:49)
+  Changed: One-tag timeline blocks now run from slightly darker (left) to slightly lighter (right); amounts are --one-tag-dark / --one-tag-light per palette in app.css and themes/*.css. Only blue, green and purple tags were seen in screenshots
+  Try: On Today in your scheme: a one-tag block beside a two-tag one; two tags with close colours side by side (Nord: the two light blues); several blocks of the same tag in a row (a small step shows where they meet); change the two variables if it is too much or too little
+
+- **Popup dot gap on break and idle** (2026-10-13 20:04)
+  Changed: dot margin only when pausable
+  Try: look at popup during a break and with no task
+
+- **Show Statistics on Weekly and Calendar** (2026-10-13 20:04)
+  Changed: read Daily/Monthly as Weekly/Calendar; stats mount on click
+  Try: open both tabs, click Show Statistics; tell me if another tab was meant
+
+- **Stuck circles when dropping running task** (2026-10-13 20:08)
+  Changed: dragBall skips infinite animations
+  Try: with a task running drag its card to another column and back into its own; no circle should stay
+
+- **Break box look on Today tab** (2026-10-13 20:18)
+  Changed: whole box is the button
+  Try: check size/icon position, hover, dimmed during break
+
+- **Timeline stable when zooming (Linux)** (2026-10-13 20:18)
+  Changed: scroller fixed height
+  Try: zoom in/fit on Today and a task page; check labels not clipped by thick scrollbar on WebKitGTK
+
+- **Resume task from break box** (2026-10-13 20:28)
+  Changed: Play icon and click resumes
+  Try: track a task, press break, press box again; task continues
+
+- **Break block dragging** (2026-10-13 20:28)
+  Changed: tests only; already draggable
+  Try: drag a break block with mouse and touch; say if you meant dragging from the break box onto the timeline instead
+
+- **Break dot look in light themes** (2026-10-13 21:09)
+  Changed: Break dots verified only in dark theme
+  Try: Check the grey dot is visible on light/catppuccin bars; drag a real dot; zoom step by step
+
+- **Dragging a block over other blocks** (2026-10-14 02:12)
+  Changed: Dragged block follows pointer, splits/trims/consumes what it lands on
+  Try: Drag a task into another's middle (splits), past its far end, toward the running block
+
+- **UI Kit showcase run by hand** (2026-10-14 02:31)
+  Changed: New sibling project Task-Tracker-UI-Kit
+  Try: bun run dev there; change a colour, Save; try bun run tauri dev
+
+- **UI Kit import and export in browser** (2026-10-14 03:34)
+  Changed: Kit export, import to kits/slug, fallbacks, safety switch built and unit tested
+  Try: In bun run dev import fixtures/incomplete.kit.json and broken.kit.json; check rows, Copy default, Safe controls, Delete
+
+- **Nord themes look unchanged** (2026-10-14 03:39)
+  Changed: app.css colour variables restructured
+  Try: Flip Nord light/dark and contrast slider 0/50/100; surfaces and text should look as before
+
+- **Placing a task up to now** (2026-10-14 04:12)
+  Changed: place_task_with starts the day, logs started time tracking
+  Try: Drop a task on the past of an unstarted day so it reaches now: day starts, task runs
+
+- **run-loop.py menus after pick() refactor** (2026-10-14 04:12)
+  Changed: choose/choose_bookkeeper merged into pick()
+  Try: Start run-loop.py with no args: preset, Custom, q, Bookkeeper by number and name
+
+- **Theme colours unchanged after token refactor** (2026-10-14 04:12)
+  Changed: Catppuccin and Islands inherit color-mix from app.css
+  Try: Switch Nord, Catppuccin, Islands in light and dark: card text, popover text, input borders as before

@@ -13,14 +13,23 @@
 	 * It opens for the element under the pointer (`data-task-id`); elsewhere nothing opens. Delete on a block
 	 * (`data-block-start`) removes only that stretch; on a column task it deletes the task. `enabled` false
 	 * (the phone, the task page's strips) shows the list as is.
+	 * With `empty` (the Today strip) a right-click on the list's own empty space opens "Add task" / "Add break"
+	 * for the time under the pointer (`empty.timeAt`) instead; a click on a block's other parts (handles,
+	 * planned part) still opens nothing.
 	 */
 	let {
 		tasks,
 		enabled = true,
+		empty,
 		children
 	}: {
 		tasks: Task[];
 		enabled?: boolean;
+		empty?: {
+			timeAt: (clientX: number) => number | null;
+			addTask: (at: number, x: number, y: number) => void;
+			addBreak: (at: number) => void;
+		};
 		children: Snippet<[Record<string, unknown>]>;
 	} = $props();
 
@@ -30,6 +39,8 @@
 	let menuLink: HTMLElement | null = null;
 	// The start (RFC 3339) of the right-clicked block's stretch; null for a task of a column.
 	let menuBlock: string | null = $state(null);
+	// The time under the pointer of a right-click on empty space (epoch ms), with the pointer's place; null for a block.
+	let emptySpot: { at: number; x: number; y: number } | null = $state(null);
 	const task = $derived(menuId === null ? undefined : tasks.find((t) => t.id === menuId));
 	let menuOpen = $state(false);
 	let renameOpen = $state(false);
@@ -41,7 +52,7 @@
 		if (!task) {
 			renameOpen = false;
 			deleteOpen = false;
-			menuOpen = false;
+			if (!emptySpot) menuOpen = false;
 		}
 	});
 
@@ -54,9 +65,19 @@
 		const link = (e.target as Element).closest<HTMLElement>('[data-task-id]');
 		const id = link?.dataset.taskId;
 		if (link && id !== undefined) {
+			emptySpot = null;
 			menuId = id;
 			menuLink = link;
 			menuBlock = link.dataset.blockStart ?? null;
+			return;
+		}
+		// The list's own empty space (not a block's handle or planned part, which sit inside an <li>).
+		const at = empty && !(e.target as Element).closest('li') ? empty.timeAt(e.clientX) : null;
+		if (empty && at !== null) {
+			menuId = null;
+			menuLink = null;
+			menuBlock = null;
+			emptySpot = { at, x: e.clientX, y: e.clientY };
 			return;
 		}
 		e.stopPropagation();
@@ -87,7 +108,22 @@
 			{/snippet}
 		</ContextMenu.Trigger>
 		<ContextMenu.Portal>
-			{#if task}
+			{#if !task && emptySpot && empty}
+				<ContextMenu.Content
+					onCloseAutoFocus={closeFocus}
+					class="z-50 min-w-36 rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden"
+				>
+					<ContextMenu.Item
+						class={item}
+						onSelect={() => emptySpot && empty.addTask(emptySpot.at, emptySpot.x, emptySpot.y)}
+					>
+						Add task
+					</ContextMenu.Item>
+					<ContextMenu.Item class={item} onSelect={() => emptySpot && empty.addBreak(emptySpot.at)}>
+						Add break
+					</ContextMenu.Item>
+				</ContextMenu.Content>
+			{:else if task}
 				<ContextMenu.Content
 					onCloseAutoFocus={closeFocus}
 					class="z-50 min-w-36 rounded-lg bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden"

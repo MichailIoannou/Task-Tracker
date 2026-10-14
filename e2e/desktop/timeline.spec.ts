@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import {
 	dragBy,
 	dragHandleBy,
-	notesStretch,
+	addStretch,
+	trackedTask,
 	pxPerMin,
 	calls,
 	emitTick,
@@ -16,7 +17,6 @@ import {
 import { seedFixture } from '../fake-backend';
 
 test('the timeline shows a block per stretch of today', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	await expect(strip).toBeVisible();
@@ -40,7 +40,6 @@ test('the timeline does not overflow a narrow window', async ({ page }) => {
 });
 
 test('dragging a right handle left shortens the block and the task', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	// Design notes 08:15–09:00 (45m); the next block, Break 09:00–09:15, stays put.
@@ -62,7 +61,6 @@ test('dragging a right handle left shortens the block and the task', async ({ pa
 test("a resized block's task keeps its plan, raised to its tracked time when that grows past it", async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	// Buy groceries 10:30–11:00 (0:30 / 0:30), free time after it; now is 11:30.
@@ -93,7 +91,6 @@ test("a resized block's task keeps its plan, raised to its tracked time when tha
 });
 
 test("the first block's start can go earlier, and the block follows", async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	// Design notes 08:15–09:00 is the first block of the day: nothing stops its start on the left.
@@ -102,10 +99,9 @@ test("the first block's start can go earlier, and the block follows", async ({ p
 	await expect(strip.getByRole('link', { name: /^Design notes · 08:14–09:00/ })).toBeVisible();
 });
 
-test("a dragged start stays inside the strip, and holding it at the left edge expands the day", async ({
+test('a dragged start stays inside the strip, and holding it at the left edge expands the day', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	const block = strip.getByRole('link', { name: /^Design notes · 08:15–09:00/ });
@@ -122,7 +118,9 @@ test("a dragged start stays inside the strip, and holding it at the left edge ex
 		.poll(async () => (held = (await label.textContent())!), { timeout: 15_000 })
 		.not.toBe('08:15');
 	expect(held).toMatch(/^0[0-8]:(00|15|30|45)$/);
-	await expect.poll(async () => (await label.textContent())! < held, { timeout: 15_000 }).toBe(true);
+	await expect
+		.poll(async () => (await label.textContent())! < held, { timeout: 15_000 })
+		.toBe(true);
 	await page.mouse.up();
 	const start = await strip
 		.getByRole('link', { name: /^Design notes · / })
@@ -134,8 +132,7 @@ test("a dragged start stays inside the strip, and holding it at the left edge ex
 test("holding a dragged planned end at the strip's right edge expands the day past its end", async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	await openApp(page, '/today', { fixture: plannedFixture() });
+	await openApp(page, '/today', { fixture: plannedFixture('12:00', '12:00', '13:00') });
 	const strip = timelineStrip(page);
 	const planned = strip.getByTestId('timeline-planned');
 	// Planned 12:00–13:00, the last thing on the strip: its end is the strip's.
@@ -154,15 +151,19 @@ test("holding a dragged planned end at the strip's right edge expands the day pa
 });
 
 test('a dragged edge snaps to the minute', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	const block = strip.getByRole('link', { name: 'Design notes · 08:15–09:00 · 45m' });
 	const ppm = await pxPerMin(block, 45);
 	await block.hover();
 	// 7.4 minutes left is 08:52:36, which snaps to 08:53.
-	await dragHandleBy(page, strip
-		.getByRole('separator', { name: 'End of Design notes, 09:00' }), -7.4, ppm, { release: false });
+	await dragHandleBy(
+		page,
+		strip.getByRole('separator', { name: 'End of Design notes, 09:00' }),
+		-7.4,
+		ppm,
+		{ release: false }
+	);
 	await expect(page.getByTestId('timeline-drag-label')).toHaveText('08:53');
 	await page.mouse.up();
 	await expect(strip.getByRole('link', { name: 'Design notes · 08:15–08:53 · 38m' })).toBeVisible();
@@ -171,7 +172,6 @@ test('a dragged edge snaps to the minute', async ({ page }) => {
 test('dragging a block into free time moves it, keeping its length and tracked time', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	// Buy groceries 10:30–11:00 has free time after it, up to now.
@@ -190,8 +190,9 @@ test('dragging a block into free time moves it, keeping its length and tracked t
 	expect(await tracked()).toBe(before);
 });
 
-test('dragging a block onto another switches their places', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
+test('dragging a block into the middle of another splits it, never switches places', async ({
+	page
+}) => {
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	// Morning email triage 08:00–08:15 and Design notes 08:15–09:00 are neighbours.
@@ -199,18 +200,46 @@ test('dragging a block onto another switches their places', async ({ page }) => 
 	const second = strip.getByRole('link', { name: /^Design notes · 08:15–09:00/ });
 	const a = (await first.boundingBox())!;
 	const b = (await second.boundingBox())!;
+	const tracked = async () => (await fakeTask(page, 'Design notes')).trackedSecs;
+	const before = await tracked();
 	await dragBy(page, first, b.x + b.width / 2 - (a.x + a.width / 2), { steps: 8 });
 	await expect(page).toHaveURL(/\/today/);
-	// Design notes (45m) now comes first, the triage (15m) after it.
-	await expect(strip.getByRole('link', { name: /^Design notes · 08:00–08:45/ })).toBeVisible();
 	await expect(
-		strip.getByRole('link', { name: /^Morning email triage · 08:45–09:00/ })
+		strip.getByRole('link', { name: /^Morning email triage · 08:30–08:45/ })
 	).toBeVisible();
+	await expect(strip.getByRole('link', { name: /^Design notes · 08:15–08:30/ })).toBeVisible();
+	await expect(strip.getByRole('link', { name: /^Design notes · 08:45–09:00/ })).toBeVisible();
+	// Design notes gives up the quarter hour the triage took.
+	expect(await tracked()).toBe(before - 900);
+});
+
+test('a break block drags like a task: into a block it splits it, past its end it lands there', async ({
+	page
+}) => {
+	await openApp(page, '/today');
+	const strip = timelineStrip(page);
+	// Design notes 08:15–09:00 is followed by Break 09:00–09:15.
+	const brk = strip.getByRole('link', { name: /^Break · 09:00–09:15/ });
+	const notes = strip.getByRole('link', { name: /^Design notes · 08:15–09:00/ });
+	const a = (await brk.boundingBox())!;
+	const b = (await notes.boundingBox())!;
+	const ppm = a.width / 15;
+	await dragBy(page, brk, b.x + b.width / 2 - (a.x + a.width / 2), { steps: 8 });
+	await expect(page).toHaveURL(/\/today/);
+	const moved = strip.getByRole('link', { name: /^Break · 08:30–08:45/ });
+	await expect(moved).toBeVisible();
+	await expect(strip.getByRole('link', { name: /^Design notes · 08:15–08:30/ })).toBeVisible();
+	await expect(strip.getByRole('link', { name: /^Design notes · 08:45–09:00/ })).toBeVisible();
+	// Dragged on past the far end of Design notes' tail, it lands where it is dropped (no snapping
+	// back), trimming the start of the next Design notes stretch (09:15–09:45).
+	await dragBy(page, moved, 40 * ppm, { steps: 12 });
+	await expect(strip.getByRole('link', { name: /^Break · 09:10–09:25/ })).toBeVisible();
+	await expect(strip.getByRole('link', { name: /^Design notes · 08:45–09:00/ })).toBeVisible();
+	await expect(strip.getByRole('link', { name: /^Design notes · 09:25–09:45/ })).toBeVisible();
 });
 
 const scrollerOf = (page: Page) =>
-	timelineStrip(page)
-		.locator('xpath=ancestor::div[contains(@class,"overflow-x-auto")][1]');
+	timelineStrip(page).locator('xpath=ancestor::div[contains(@class,"overflow-x-auto")][1]');
 const metrics = (page: Page) =>
 	scrollerOf(page).evaluate((el) => ({
 		scrollWidth: el.scrollWidth,
@@ -221,7 +250,6 @@ const metrics = (page: Page) =>
 test('at fit the day fills the strip, "+" zooms in and scrolls inside it, "fit" restores', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	const scroller = scrollerOf(page);
@@ -233,6 +261,7 @@ test('at fit the day fills the strip, "+" zooms in and scrolls inside it, "fit" 
 	expect(box.x + box.width - (now.x + now.width / 2)).toBeLessThan(3);
 	let m = await metrics(page);
 	expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth);
+	const fitBox = (await strip.boundingBox())!;
 
 	await page.getByRole('button', { name: 'Zoom in' }).click();
 	m = await metrics(page);
@@ -240,16 +269,19 @@ test('at fit the day fills the strip, "+" zooms in and scrolls inside it, "fit" 
 	await expectNoHorizontalOverflow(page);
 	// "now" stays in view at the right end
 	expect(m.scrollLeft + m.clientWidth).toBeGreaterThanOrEqual(m.scrollWidth - 2);
+	// the scroll bar's space is reserved: the strip and the scroller do not move or grow when it appears
+	expect((await strip.boundingBox())!.y).toBe(fitBox.y);
+	expect((await scroller.boundingBox())!.height).toBe(box.height);
 
 	await page.getByRole('button', { name: 'Fit the day' }).click();
 	m = await metrics(page);
 	expect(m.scrollWidth).toBeLessThanOrEqual(m.clientWidth);
 	await expectNoHorizontalOverflow(page);
+	expect((await strip.boundingBox())!.y).toBe(fitBox.y);
 });
 
 for (const ctrl of [true, false]) {
 	test(`${ctrl ? 'Ctrl + wheel' : 'wheel'} zooms around the pointer`, async ({ page }) => {
-		await page.setViewportSize({ width: 1280, height: 800 });
 		await openApp(page, '/today');
 		const strip = timelineStrip(page);
 		const block = strip.getByRole('link', { name: /^Design notes · 08:15–09:00/ });
@@ -276,7 +308,6 @@ for (const ctrl of [true, false]) {
 test('a horizontal wheel or Shift + wheel scrolls the zoomed strip, and the page never scrolls under it', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
@@ -308,7 +339,6 @@ test('a horizontal wheel or Shift + wheel scrolls the zoomed strip, and the page
 });
 
 test('resizing works while zoomed in and scrolled', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
@@ -326,7 +356,6 @@ test('resizing works while zoomed in and scrolled', async ({ page }) => {
 });
 
 test('dragging an end across a whole neighbour consumes it', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
 	await expect(strip.getByRole('link')).toHaveCount(6);
@@ -361,11 +390,7 @@ test('dragging an end across a whole neighbour consumes it', async ({ page }) =>
 test('a planned segment shows outlined after the tracked blocks and stretches the strip', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	const today = localDateKey();
-	const fixture = seedFixture(today);
-	notesStretch(fixture, today, '13:00', '13:00', '14:00');
-	await openApp(page, '/today', { fixture });
+	await openApp(page, '/today', { fixture: plannedFixture('13:00', '13:00', '14:00') });
 	const strip = timelineStrip(page);
 	const planned = strip.getByTestId('timeline-planned');
 	await expect(planned).toHaveCount(1);
@@ -379,7 +404,6 @@ test('a planned segment shows outlined after the tracked blocks and stretches th
 test("the running task's time still to go is outlined after now and the strip reaches its planned end", async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
 	const fixture = seedFixture(localDateKey());
 	const tracked = fixture.tasks.find((t) => t.id === 'task-1')!.trackedSecs;
 	await openApp(page, '/today', { fixture });
@@ -408,8 +432,9 @@ test("the running task's time still to go is outlined after now and the strip re
 	await shot(page, 'timeline-running-planned');
 });
 
-test("the running block's start keeps following a slow drag while the timer ticks", async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
+test("the running block's start keeps following a slow drag while the timer ticks", async ({
+	page
+}) => {
 	const fixture = seedFixture(localDateKey());
 	const tracked = fixture.tasks.find((t) => t.id === 'task-1')!.trackedSecs;
 	await openApp(page, '/today', { fixture });
@@ -440,8 +465,7 @@ test("the running block's start keeps following a slow drag while the timer tick
 test("the running task's time still to go stops at a planned segment after it", async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	const fixture = plannedFixture();
+	const fixture = plannedFixture('12:00', '12:00', '13:00');
 	const tracked = fixture.tasks.find((t) => t.id === 'task-1')!.trackedSecs;
 	await openApp(page, '/today', { fixture });
 	// Due at 12:20, with Design notes planned 12:00-13:00.
@@ -462,19 +486,18 @@ test("the running task's time still to go stops at a planned segment after it", 
 	await shot(page, 'timeline-running-planned-next');
 });
 
-/** Today with Design notes planned 12:00-13:00 (after the clock's 11:30): a fully planned segment. */
-function plannedFixture() {
+/** Today with Design notes given a stretch `start`-`end` planned on to `planEnd` (the clock is at 11:30). */
+function plannedFixture(start: string, end: string, planEnd: string) {
 	const today = localDateKey();
 	const fixture = seedFixture(today);
-	notesStretch(fixture, today, '12:00', '12:00', '13:00');
+	addStretch(fixture, today, 'task-notes', start, end, planEnd);
 	return fixture;
 }
 
 test('the right edge of a planned segment moves only the planned end, by drag and by keyboard', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	await openApp(page, '/today', { fixture: plannedFixture() });
+	await openApp(page, '/today', { fixture: plannedFixture('12:00', '12:00', '13:00') });
 	const strip = timelineStrip(page);
 	const planned = strip.getByTestId('timeline-planned');
 	await expect(planned).toHaveAccessibleName(/^Design notes · 12:00–13:00/);
@@ -484,8 +507,13 @@ test('the right edge of a planned segment moves only the planned end, by drag an
 	);
 	const ppm = await pxPerMin(planned, 60);
 	await planned.hover();
-	await dragHandleBy(page, strip
-		.getByRole('separator', { name: 'Planned end of Design notes, 13:00' }), -30, ppm, { release: false });
+	await dragHandleBy(
+		page,
+		strip.getByRole('separator', { name: 'Planned end of Design notes, 13:00' }),
+		-30,
+		ppm,
+		{ release: false }
+	);
 	await expect(page.getByTestId('timeline-drag-label')).toHaveText('12:30');
 	await page.mouse.up();
 	await expect(planned).toHaveAccessibleName(/^Design notes · 12:00–12:30/);
@@ -502,12 +530,8 @@ test('the right edge of a planned segment moves only the planned end, by drag an
 test('the left edge of a block with a planned part moves the tracked start and keeps the plan', async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	const today = localDateKey();
-	const fixture = seedFixture(today);
 	// A tracked stretch 11:00-11:15 with the plan running on to 12:00.
-	notesStretch(fixture, today, '11:00', '11:15', '12:00');
-	await openApp(page, '/today', { fixture });
+	await openApp(page, '/today', { fixture: plannedFixture('11:00', '11:15', '12:00') });
 	const strip = timelineStrip(page);
 	await strip.getByRole('separator', { name: 'Start of Design notes, 11:00' }).focus();
 	await page.keyboard.press('ArrowLeft');
@@ -516,32 +540,25 @@ test('the left edge of a block with a planned part moves the tracked start and k
 });
 
 test('a planned part starting before now has a stronger fill up to now', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	const today = localDateKey();
-	const fixture = seedFixture(today);
 	// Planned 11:05-12:00, the clock being at 11:30.
-	notesStretch(fixture, today, '11:05', '11:05', '12:00');
-	await openApp(page, '/today', { fixture });
+	await openApp(page, '/today', { fixture: plannedFixture('11:05', '11:05', '12:00') });
 	const planned = timelineStrip(page).getByTestId('timeline-planned');
 	await expect(planned.getByTestId('timeline-planned-past')).toHaveCount(1);
 });
 
 test('a fully planned segment in the future has no tracked end handle', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	await openApp(page, '/today', { fixture: plannedFixture() });
+	await openApp(page, '/today', { fixture: plannedFixture('12:00', '12:00', '13:00') });
 	const strip = timelineStrip(page);
 	await expect(strip.getByRole('separator', { name: /^End of Design notes, 12:00/ })).toHaveCount(
 		0
 	);
 });
 
-test('the end of a fully planned segment started in the past adds tracked time, no lock needed', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	const today = localDateKey();
-	const fixture = seedFixture(today);
+test('the end of a fully planned segment started in the past adds tracked time, no lock needed', async ({
+	page
+}) => {
 	// Planned 11:05-12:00, the clock being at 11:30.
-	notesStretch(fixture, today, '11:05', '11:05', '12:00');
-	await openApp(page, '/today', { fixture });
+	await openApp(page, '/today', { fixture: plannedFixture('11:05', '11:05', '12:00') });
 	const strip = timelineStrip(page);
 	await strip.getByRole('separator', { name: 'End of Design notes, 11:05' }).focus();
 	await page.keyboard.press('ArrowRight');
@@ -552,12 +569,8 @@ test('the end of a fully planned segment started in the past adds tracked time, 
 test("a past fully planned segment's tracked end handle does not cover the previous block's end handle", async ({
 	page
 }) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	const today = localDateKey();
-	const fixture = seedFixture(today);
 	// Buy groceries is tracked 10:30-11:00; Design notes planned 11:00-12:00 right after it, the clock at 11:30.
-	notesStretch(fixture, today, '11:00', '11:00', '12:00');
-	await openApp(page, '/today', { fixture });
+	await openApp(page, '/today', { fixture: plannedFixture('11:00', '11:00', '12:00') });
 	const strip = timelineStrip(page);
 	const prev = strip.getByRole('separator', { name: 'End of Buy groceries, 11:00' });
 	const own = strip.getByRole('separator', { name: 'End of Design notes, 11:00' });
@@ -567,8 +580,72 @@ test("a past fully planned segment's tracked end handle does not cover the previ
 	expect(o.x).toBeGreaterThanOrEqual(p.x + p.width - 0.5);
 	// The press at the previous handle's middle reaches that handle.
 	const hit = await page.evaluate(
-		([x, y]) => document.elementFromPoint(x, y)?.closest('[role=separator]')?.getAttribute('aria-label'),
+		([x, y]) =>
+			document.elementFromPoint(x, y)?.closest('[role=separator]')?.getAttribute('aria-label'),
 		[p.x + p.width / 2, p.y + p.height / 2]
 	);
 	expect(hit).toBe('End of Buy groceries, 11:00');
+});
+
+test('a one-tag block blends from a darker to a lighter version of its own colour, beside a two-tag blend', async ({
+	page
+}) => {
+	const today = localDateKey();
+	const fixture = seedFixture(today);
+	const breakTag = fixture.tags.find((t) => t.name === 'Break')!.id;
+	const block = (id: string, tagIds: string[], from: string, to: string) =>
+		trackedTask(fixture, today, { id, title: id, tagIds, spans: [[from, to]] });
+	// Its own day: one tag, two tags, one tag, a break, no tag.
+	fixture.tasks = [
+		block('one-work', ['tag-work'], '07:00', '08:00'),
+		block('two-tags', ['tag-work', 'tag-home'], '08:00', '09:00'),
+		block('one-learn', ['tag-learn'], '09:00', '10:00'),
+		block('a-break', [breakTag], '10:00', '10:30'),
+		block('no-tag', [], '10:30', '11:30')
+	];
+	await openApp(page, '/today', { fixture });
+	const strip = timelineStrip(page);
+	const image = (id: string) =>
+		strip
+			.locator(`[data-task-id="${id}"]`)
+			.evaluate((el) => (el as HTMLElement).style.backgroundImage);
+	const vars = (css: string) => css.match(/--color-nord\d+/g) ?? [];
+
+	const one = await image('one-work');
+	expect(one.match(/color-mix/g)).toHaveLength(2);
+	expect(new Set(vars(one))).toEqual(new Set(['--color-nord10']));
+	const two = await image('two-tags');
+	expect(vars(two)).toEqual(['--color-nord10', '--color-nord14']);
+	expect(two).not.toContain('color-mix');
+	expect(await image('a-break')).toBe('');
+	expect(await image('no-tag')).toBe('');
+
+	// Both ends are painted: three different colours (the darker end, the tag's own, the lighter end).
+	const ends = await page.evaluate(() => {
+		const probe = document.createElement('div');
+		document.body.append(probe);
+		const read = (c: string) => (
+			(probe.style.backgroundColor = c),
+			getComputedStyle(probe).backgroundColor
+		);
+		const own = 'var(--color-nord10)';
+		const out = [
+			read(`color-mix(in oklab, ${own} calc(100% - var(--one-tag-dark)), black)`),
+			read(own),
+			read(`color-mix(in oklab, ${own} calc(100% - var(--one-tag-light)), white)`)
+		];
+		probe.remove();
+		return out;
+	});
+	expect(ends.every((c) => c !== '' && c !== 'rgba(0, 0, 0, 0)')).toBe(true);
+	expect(new Set(ends).size).toBe(3);
+
+	await page.waitForTimeout(500);
+	await shot(strip, 'timeline-one-tag-blend');
+	await page.evaluate(() => (document.documentElement.dataset.scheme = 'catppuccin'));
+	await page.waitForTimeout(500); // let the colour transitions finish
+	await shot(strip, 'timeline-one-tag-blend-catppuccin');
+	await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
+	await page.waitForTimeout(500);
+	await shot(strip, 'timeline-one-tag-blend-catppuccin-light');
 });

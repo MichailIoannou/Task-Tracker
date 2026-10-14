@@ -1,27 +1,31 @@
 //! Time tracking rules: the workday tracker, breaks and the midnight rollover.
 
-use crate::store::{now, round_secs, NewTask, Store, Stretch, Task, TaskStatus, BREAK_NAME};
-use crate::timer::{round_quarter_secs, Timer};
+use crate::blocks::local_date;
+use crate::store::{
+    fmt_time, now, parse_time, round_secs, NewTask, Store, Stretch, Task, TaskStatus, BREAK_NAME,
+    SESSION_GAP_MS, TOUCH_GAP_MS,
+};
+use crate::timer::{round_minute_secs, Timer, QUARTER_SECS};
 use chrono::{DateTime, Duration, Local, NaiveDate, Timelike};
 use serde::{Deserialize, Serialize};
 
-/// How far the day's start may differ from a stretch's start: the start is on the quarter hour, the
+/// How far the day's start may differ from a stretch's start: the start is on the minute, the
 /// stretches on the second, and the open block's start comes from the timer, a second off either way.
 const START_SLACK_SECS: i64 = 1;
+
+/// The plan of a timer on a task with no duration: 25 minutes.
+const DEFAULT_PLAN_SECS: u64 = 25 * 60;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct DayTracker {
     /// Local YYYY-MM-DD
     pub date: String,
-    /// RFC 3339: rounded down to the quarter hour when the day starts, then kept at the start of
+    /// RFC 3339: rounded down to the minute when the day starts, then kept at the start of
     /// the day's earliest tracked stretch (`Store::trim_day_start`)
     pub started_at: String,
-    /// Total seconds the day clock was stopped (the day button's Stop) or frozen (tracking
-    /// interrupted for over an hour) and then resumed; nothing reads it since the day bar was
-    /// removed. Only counts time already resumed: the running stop / freeze is in `frozen_since`.
-    #[serde(default, alias = "pausedSecs")]
-    pub frozen_secs: u64,
+    // Older files may carry `frozenSecs` / `pausedSecs` (the seconds the clock was halted, which
+    // nothing read); serde ignores them.
     /// When the day clock stopped; None while it runs. One field, two meanings:
     /// - **stopped** by the user (`Store::stop_day`, the day button), at the moment of the click;
     /// - **frozen** by start-up (`Store::freeze_day_at`), at the moment the app stopped running,
@@ -29,14 +33,11 @@ pub struct DayTracker {
     ///
     /// Nothing saved tells them apart: a frozen day is the one with a pending
     /// `Oops::InterruptedTracking` (see `Store::day_frozen`). Either way `Store::start_day` resumes
-    /// it, adding the time since to `frozen_secs`; "Extend to now" undoes a freeze without
-    /// counting that time (`Store::unfreeze_day_at`).
+    /// it; "Extend to now" undoes a freeze (`Store::unfreeze_day` with `only_at`).
     #[serde(default, alias = "pausedSince")]
     pub frozen_since: Option<String>,
-    /// Seconds of a late first start that are less than a quarter hour: the first task started
-    /// takes them.
-    #[serde(default)]
-    pub late_secs: u64,
+    // Older files may carry `lateSecs` (the odd minutes of a late first start, from when the day
+    // started on the quarter hour); serde ignores it.
 }
 
 /// The `YYYY-MM-DD` format of a task's `date`.
@@ -47,11 +48,9 @@ pub fn date_key(t: DateTime<Local>) -> String {
     t.format(DATE_FMT).to_string()
 }
 
-/// Rounds down to the previous quarter hour (8:25 -> 8:15).
-pub fn floor_quarter_hour(t: DateTime<Local>) -> DateTime<Local> {
-    t - Duration::minutes(i64::from(t.minute() % 15))
-        - Duration::seconds(i64::from(t.second()))
-        - Duration::nanoseconds(i64::from(t.nanosecond()))
+/// Rounds down to the whole minute (8:25:40 -> 8:25).
+pub fn floor_minute(t: DateTime<Local>) -> DateTime<Local> {
+    t - Duration::seconds(i64::from(t.second())) - Duration::nanoseconds(i64::from(t.nanosecond()))
 }
 
 /// The timer figures for starting a task.
@@ -94,10 +93,10 @@ pub struct Rollover {
     pub timer: Timer,
 }
 
-/// The exact time of a break that rounds to 0:00 on the quarter hour (under 7.5 minutes), which
-/// starting a task moves onto that task; 0 for a longer break.
+/// The exact time of a short break (under 7.5 minutes, half a quarter hour), which starting a task
+/// moves onto that task; 0 for a longer break.
 pub fn short_break_secs(secs: u64) -> u64 {
-    if round_quarter_secs(secs) == 0 {
+    if secs < QUARTER_SECS / 2 {
         secs
     } else {
         0
@@ -105,6 +104,15 @@ pub fn short_break_secs(secs: u64) -> u64 {
 }
 
 impl DayTracker {
+    /// A running tracker for `date` that started at `started_at`.
+    fn starting(date: String, started_at: DateTime<Local>) -> DayTracker {
+        DayTracker {
+            date,
+            started_at: started_at.to_rfc3339(),
+            frozen_since: None,
+        }
+    }
+
     /// The clock is not running: the day was stopped or frozen (see `frozen_since`).
     pub fn is_halted(&self) -> bool {
         self.frozen_since.is_some()
@@ -123,18 +131,61 @@ impl Store {
         self.day.as_mut().filter(|d| d.date == today)
     }
 
+    /// Whether the session being credited to task `i` (`delta` seconds that ended at `at`)
+    /// continues the task's last stretch across a gap: counted back from `at`, it starts more
+    /// than a second (closer than that, `Task::add_stretch` joins the two anyway) and at most
+    /// `SESSION_GAP_MS` after that stretch ended, on the same local day, and no other task has
+    /// tracked time in the gap. That is a task picked up again at once: after a short break or a
+    /// short session of another task that was handed to it, or after the day was stopped and
+    /// started again straight away.
+    fn continued_stretch(&self, i: usize, delta: u64, at: DateTime<Local>) -> bool {
+        let Some(last_end) = self.tasks[i].stretches.last().and_then(|s| parse_time(&s.end)) else {
+            return false;
+        };
+        let start = at.fixed_offset() - Duration::seconds(delta as i64);
+        let gap = (start - last_end).num_milliseconds();
+        if delta == 0 || gap <= TOUCH_GAP_MS || gap > SESSION_GAP_MS {
+            return false;
+        }
+        if local_date(last_end) != local_date(start) {
+            return false;
+        }
+        let in_gap = |s: &Stretch| {
+            matches!(
+                (parse_time(&s.start), parse_time(&s.end)),
+                (Some(a), Some(b)) if a < start && b > last_end
+            )
+        };
+        !self
+            .tasks
+            .iter()
+            .enumerate()
+            .any(|(k, t)| k != i && t.stretches.iter().any(in_gap))
+    }
+
     /// Sets the task's exact tracked time to `secs` (a timer on it starts from that time, so this
-    /// is the total, not an addition), its duration to that rounded to the nearest quarter hour,
+    /// is the total, not an addition), its duration to that rounded to the nearest minute,
     /// and marks it tracked. The seconds added since its previous total were tracked until `at`
     /// and are recorded as a stretch (`Task::add_stretch`), so all tracked time passes through here
-    /// (and `end_break`). None if the task no longer exists.
+    /// (and `end_break`). A session that continues the task's last stretch across a gap of a few
+    /// seconds (`continued_stretch`) extends that stretch to `at` instead, and the gap counts as
+    /// tracked: the total is then `secs` plus the gap. None if the task no longer exists.
     pub fn credit_tracked(&mut self, id: &str, secs: u64, at: DateTime<Local>) -> Option<Task> {
-        let task = self.tasks.iter_mut().find(|t| t.id == id)?;
-        task.add_stretch(secs.saturating_sub(task.tracked_secs), at);
-        task.tracked_secs = secs;
-        task.trim_stretches(secs);
-        task.set_duration_from_secs(secs);
-        task.tracked = true;
+        let i = self.task_pos(id).ok()?;
+        let delta = secs.saturating_sub(self.tasks[i].tracked_secs);
+        let continued = self.continued_stretch(i, delta, at);
+        let task = &mut self.tasks[i];
+        match task.stretches.last_mut().filter(|_| continued) {
+            Some(last) => {
+                let before = last.secs();
+                last.end = fmt_time(at.fixed_offset());
+                // The gap is already in the stretch, so recording the new total adds none.
+                let total = task.tracked_secs + (last.secs() - before).max(0) as u64;
+                task.tracked_secs = total;
+                task.record_tracked(total, at);
+            }
+            None => task.record_tracked(secs, at),
+        }
         task.updated_at = now();
         Some(task.clone())
     }
@@ -142,8 +193,7 @@ impl Store {
     /// Figures for a timer on the task, which also gets `today` as its date if it has none. A
     /// tracked task continues from its exact time, planned 15 minutes past its duration; otherwise
     /// it starts at `backdated_secs` of its planned duration, 25 minutes if it has none.
-    /// `extra_secs` (the rest of a break that ended by starting this task, and the odd minutes of a
-    /// late first start) count as elapsed at once and are added to the plan, and so to the duration,
+    /// `extra_secs` (the rest of a break that ended by starting this task) count as elapsed at once and are added to the plan, and so to the duration,
     /// so the time remaining is unchanged.
     pub fn begin_timing(
         &mut self,
@@ -152,17 +202,7 @@ impl Store {
         extra_secs: u64,
         today: &str,
     ) -> Result<TimerStart, String> {
-        let i = self
-            .tasks
-            .iter()
-            .position(|t| t.id == id)
-            .ok_or_else(|| format!("task not found: {id}"))?;
-        let late = self
-            .day
-            .as_mut()
-            .filter(|d| d.date == today)
-            .map_or(0, |d| std::mem::take(&mut d.late_secs));
-        let extra = extra_secs + late;
+        let i = self.task_pos(id)?;
         let task = &mut self.tasks[i];
         let dated = task.date.is_none();
         if dated {
@@ -170,16 +210,16 @@ impl Store {
         }
         let secs = round_secs(task.duration);
         let (planned_secs, elapsed_secs) = if task.tracked {
-            (secs + 900 + extra, task.tracked_secs + extra)
+            (secs + QUARTER_SECS + extra_secs, task.tracked_secs + extra_secs)
         } else {
             (
-                if secs > 0 { secs } else { 25 * 60 } + extra,
-                backdated_secs + extra,
+                if secs > 0 { secs } else { DEFAULT_PLAN_SECS } + extra_secs,
+                backdated_secs + extra_secs,
             )
         };
-        let changed = dated || task.tracked || extra > 0;
-        let prior_duration = (!task.tracked && extra > 0).then_some(task.duration);
-        if task.tracked || extra > 0 {
+        let changed = dated || task.tracked || extra_secs > 0;
+        let prior_duration = (!task.tracked && extra_secs > 0).then_some(task.duration);
+        if task.tracked || extra_secs > 0 {
             task.duration = planned_secs as f64 / 3600.0;
         }
         if changed {
@@ -200,7 +240,7 @@ impl Store {
     /// untracked one gets `prior` back, unless the duration was edited meanwhile (it no longer
     /// equals the timer's plan). The date a first start gave stays. None if the task is gone.
     pub fn discard_session(&mut self, id: &str, prior: Option<f64>, planned_secs: u64) -> Option<Task> {
-        let task = self.tasks.iter_mut().find(|t| t.id == id)?;
+        let task = self.task_mut(id)?;
         if task.tracked {
             task.rederive_duration();
         } else if let Some(prior) = prior.filter(|_| round_secs(task.duration) == planned_secs) {
@@ -210,26 +250,15 @@ impl Store {
         Some(task.clone())
     }
 
-    /// Starts today's tracker, or resumes it if frozen (the frozen time is added to
-    /// `frozen_secs`). The minutes between the quarter hour the day starts on and a late first
-    /// start stay on the clock and are kept in `late_secs` for the first task (always under 15
-    /// minutes, so there is never a whole quarter hour to record as a break). False when the
-    /// day was already running and nothing changed.
+    /// Starts today's tracker, or resumes it if frozen. The day starts on the minute it is started (no quarter-hour rounding, so
+    /// no late minutes to hand to the first task). False when the day was already running and
+    /// nothing changed.
     pub fn start_day(&mut self, now: DateTime<Local>) -> bool {
         if let Some(changed) = self.day_mut(now).map(|d| d.frozen_since.is_some()) {
-            self.unfreeze_day(now);
+            self.unfreeze_day(None, now);
             return changed;
         }
-        let today = date_key(now);
-        let started_at = floor_quarter_hour(now);
-        let late_secs = (now - started_at).num_seconds().max(0) as u64;
-        self.day = Some(DayTracker {
-            date: today,
-            started_at: started_at.to_rfc3339(),
-            frozen_secs: 0,
-            frozen_since: None,
-            late_secs,
-        });
+        self.day = Some(DayTracker::starting(date_key(now), floor_minute(now)));
         true
     }
 
@@ -237,8 +266,7 @@ impl Store {
     /// the stretches at the start of the day are deleted or cut away, the start moves to the next
     /// one; when the first one is resized or moved (or back-dated) to before the start, the start
     /// follows it earlier. It leaves the start when nothing is tracked yet (the next change
-    /// trims it). A late first start (`late_secs`) is the lead-in the first task takes, so it is
-    /// kept. Run after every change by `changes::normalise` (from `changes::apply`). True when the start moved.
+    /// trims it). Run after every change by `changes::normalise` (from `changes::apply`). True when the start moved.
     pub fn trim_day_start(&mut self, timer: &Option<Timer>, now: DateTime<Local>) -> bool {
         let Some(day) = self.day(&date_key(now)) else {
             return false;
@@ -249,33 +277,34 @@ impl Store {
         let Ok(date) = NaiveDate::parse_from_str(&day.date, DATE_FMT) else {
             return false;
         };
-        let lead = Duration::seconds(day.late_secs as i64 + START_SLACK_SECS);
         let Some(first) = crate::blocks::first_start(self, timer, now, date) else {
             return false;
         };
-        // Earlier by more than the slack.
-        let earlier = started - first > Duration::seconds(START_SLACK_SECS);
-        if !earlier && first - started <= lead {
+        if (first - started).abs() <= Duration::seconds(START_SLACK_SECS) {
             return false;
         }
         if let Some(d) = self.day_mut(now) {
             d.started_at = first.to_rfc3339();
-            d.late_secs = 0;
         }
         true
     }
 
-    /// A Done break task that holds `secs` of exact time.
-    fn record_break(&mut self, date: Option<String>, secs: u64, stretches: Vec<Stretch>) -> Task {
+    /// Creates a task titled and tagged "Break".
+    pub(crate) fn new_break_task(&mut self, date: Option<String>, duration: f64, status: TaskStatus) -> Task {
         // The Break tag is on every loaded store; the fallback is for a bare `Store::default()`.
         let tag = self.break_tag_id().unwrap_or_else(|| self.ensure_break_tag());
         self.create_task(NewTask {
             title: BREAK_NAME.to_string(),
             date,
-            duration: round_quarter_secs(secs) as f64 / 3600.0,
-            status: TaskStatus::Done,
+            duration,
+            status,
             tag_ids: vec![tag],
-        });
+        })
+    }
+
+    /// A Done break task that holds `secs` of exact time.
+    fn record_break(&mut self, date: Option<String>, secs: u64, stretches: Vec<Stretch>) -> Task {
+        self.new_break_task(date, round_minute_secs(secs) as f64 / 3600.0, TaskStatus::Done);
         let task = self.tasks.last_mut().expect("just created");
         task.tracked = true;
         task.tracked_secs = secs;
@@ -288,7 +317,7 @@ impl Store {
     /// adds up; the new task is returned. A task never tracked, and a break (the way to
     /// drop that time on purpose), leave nothing.
     pub fn delete_task_keeping_time(&mut self, id: &str, keep_time: bool) -> Result<Option<Task>, String> {
-        let at = self.tasks.iter().position(|t| t.id == id);
+        let at = self.task_pos(id).ok();
         let task = at.map(|i| self.tasks[i].clone());
         self.delete_task(id)?;
         let (Some(at), Some(task)) = (at, task) else {
@@ -298,8 +327,9 @@ impl Store {
             return Ok(None);
         }
         let kept = self.record_break(task.date, task.tracked_secs, task.stretches);
-        let moved = self.tasks.pop().expect("just created");
-        self.tasks.insert(at.min(self.tasks.len()), moved);
+        // The new task was appended: move it to the deleted task's place.
+        let last = self.tasks.len() - 1;
+        self.tasks[at.min(last)..].rotate_right(1);
         Ok(Some(kept))
     }
 
@@ -308,15 +338,7 @@ impl Store {
     /// break runs on. The day clock keeps running.
     pub fn start_break(&mut self, tracked: Option<(&str, u64)>, now: DateTime<Local>) -> BreakStart {
         let credited = tracked.and_then(|(id, secs)| self.credit_tracked(id, secs, now));
-        // As in `record_break`: the tag is always there on a loaded store.
-        let tag = self.break_tag_id().unwrap_or_else(|| self.ensure_break_tag());
-        let brk = self.create_task(NewTask {
-            title: BREAK_NAME.to_string(),
-            date: Some(date_key(now)),
-            duration: 0.0,
-            status: TaskStatus::InProgress,
-            tag_ids: vec![tag],
-        });
+        let brk = self.new_break_task(Some(date_key(now)), 0.0, TaskStatus::InProgress);
         BreakStart { credited, brk }
     }
 
@@ -327,7 +349,7 @@ impl Store {
         let source = self.credit_tracked(id, secs, now);
         let mut started = self.start_break(None, now);
         if let Some(source) = source {
-            if let Some(brk) = self.tasks.iter_mut().find(|t| t.id == started.brk.id) {
+            if let Some(brk) = self.task_mut(&started.brk.id) {
                 brk.tracked_secs = source.tracked_secs;
                 brk.stretches = source.stretches;
                 started.brk = brk.clone();
@@ -340,11 +362,8 @@ impl Store {
     /// In Progress again, dated `today` if it had no date. Its exact time is the break's start
     /// (`Timer::elapsed_secs`); `end_break` writes it back.
     pub fn resume_break_task(&mut self, id: &str, today: &str) -> Result<Task, String> {
-        let task = self
-            .tasks
-            .iter_mut()
-            .find(|t| t.id == id)
-            .ok_or_else(|| format!("task not found: {id}"))?;
+        let i = self.task_pos(id)?;
+        let task = &mut self.tasks[i];
         task.status = TaskStatus::InProgress;
         task.completed_at = None;
         task.date.get_or_insert_with(|| today.to_string());
@@ -363,26 +382,14 @@ impl Store {
         }
     }
 
-    /// Undoes `freeze_day_at` without adding the frozen time to `frozen_secs`.
-    pub fn unfreeze_day_at(&mut self, at: &str, now: DateTime<Local>) {
+    /// Resumes a stopped or frozen day clock. With `only_at`, only a freeze at exactly that moment
+    /// (undoing `freeze_day_at`) is lifted.
+    pub fn unfreeze_day(&mut self, only_at: Option<&str>, now: DateTime<Local>) {
         if let Some(d) = self
             .day_mut(now)
-            .filter(|d| d.frozen_since.as_deref() == Some(at))
+            .filter(|d| only_at.is_none() || d.frozen_since.as_deref() == only_at)
         {
             d.frozen_since = None;
-        }
-    }
-
-    /// Resumes a stopped or frozen day clock, adding the time it was halted to `frozen_secs`.
-    pub fn unfreeze_day(&mut self, now: DateTime<Local>) {
-        if let Some(d) = self.day_mut(now) {
-            if let Some(since) = d
-                .frozen_since
-                .take()
-                .and_then(|s| DateTime::parse_from_rfc3339(&s).ok())
-            {
-                d.frozen_secs += (now.fixed_offset() - since).num_seconds().max(0) as u64;
-            }
         }
     }
 
@@ -392,7 +399,7 @@ impl Store {
     /// as it has nothing left; a longer one keeps all its time. The time added since the break task's
     /// previous total was tracked until `at` (see `credit_tracked`). The day clock is not touched.
     pub fn end_break(&mut self, break_id: &str, secs: u64, to_task: bool, at: DateTime<Local>) -> BreakEnd {
-        let Some(i) = self.tasks.iter().position(|t| t.id == break_id) else {
+        let Ok(i) = self.task_pos(break_id) else {
             return BreakEnd::Gone;
         };
         let kept = if to_task {
@@ -405,14 +412,10 @@ impl Store {
             return BreakEnd::Removed;
         }
         let task = &mut self.tasks[i];
-        task.set_duration_from_secs(kept);
-        task.tracked = true;
-        task.add_stretch(kept.saturating_sub(task.tracked_secs), at);
-        task.tracked_secs = kept;
-        task.trim_stretches(kept);
+        task.record_tracked(kept, at);
         task.status = TaskStatus::Done;
-        task.completed_at = Some(crate::store::now());
-        task.updated_at = crate::store::now();
+        task.completed_at = Some(now());
+        task.updated_at = now();
         BreakEnd::Done(Box::new(task.clone()))
     }
 
@@ -427,12 +430,8 @@ impl Store {
         if self.day.as_ref().is_none_or(|d| d.date >= today) {
             return None;
         }
-        let task = self.tasks.iter().find(|t| t.id == timer.task_id)?.clone();
-        let midnight = now
-            .date_naive()
-            .and_time(chrono::NaiveTime::MIN)
-            .and_local_timezone(Local)
-            .earliest()?;
+        let task = self.task(&timer.task_id)?.clone();
+        let midnight = crate::blocks::midnight(now.date_naive())?.with_timezone(&Local);
         let after = (now - midnight).num_seconds().max(0) as u64;
         let before = timer.elapsed_secs.saturating_sub(after);
         let (old, removed_id, mut copy, new_timer) = if timer.is_break {
@@ -446,8 +445,8 @@ impl Store {
             (old, removed_id, task, brk)
         } else {
             let old = self.credit_tracked(&task.id, before, midnight);
-            let remaining = round_quarter_secs(timer.planned_secs.saturating_sub(before));
-            let planned = remaining.max(after.div_ceil(900) * 900).max(900);
+            let remaining = round_minute_secs(timer.planned_secs.saturating_sub(before));
+            let planned = remaining.max(after.div_ceil(60) * 60).max(QUARTER_SECS);
             (old, None, task, Timer::new(String::new(), planned, after))
         };
         let stamp = crate::store::now();
@@ -468,13 +467,7 @@ impl Store {
         let mut timer = new_timer;
         timer.task_id = copy.id.clone();
         self.tasks.push(copy.clone());
-        self.day = Some(DayTracker {
-            date: today,
-            started_at: midnight.to_rfc3339(),
-            frozen_secs: 0,
-            frozen_since: None,
-            late_secs: 0,
-        });
+        self.day = Some(DayTracker::starting(today, midnight));
         Some(Rollover {
             old,
             removed_id,
@@ -489,7 +482,7 @@ impl Store {
     }
 
     /// The day button's Stop: stops today's day clock at `now`; the time until `start_day` is not
-    /// counted (it is added to `frozen_secs` then). False when there is no running day. Independent
+    /// counted. False when there is no running day. Independent
     /// of ending a break, in either order.
     pub fn stop_day(&mut self, now: DateTime<Local>) -> bool {
         self.freeze_day_at(now, now)

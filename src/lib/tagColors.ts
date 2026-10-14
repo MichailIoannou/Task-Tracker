@@ -1,6 +1,6 @@
 // No imports: the e2e fake backend loads this under Node, where @lucide/svelte cannot be imported.
 
-/** The colours new tags cycle through, in the backend's order (`TAG_COLORS` in store.rs). */
+/** The colours new tags cycle through, in the backend's order (`TAG_COLORS` in store/task.rs). */
 export const NEW_TAG_COLORS = [
 	'nord11',
 	'nord13',

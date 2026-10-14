@@ -4,43 +4,86 @@ Tasks moved here from `TASKS.md` once they are done and checked, newest at the b
 
 ---
 
-### [2026-10-12 11:57:57] UI consistency sweep: colors (low priority) (medium)
-Completed 2026-10-12 12:00.
-Goal: G-1012-0307
-> Only if out of tasks, make an overview search of the entire ui design, try to find inconsistencies to fix (colors, placements, animations). Use playwright to confirm things are correct
+### [2026-10-14 09:35:49] UI Kit A: audit, kit format and default kit (big)
+Completed 2026-10-14 09:52.
+Goal: G-1014-0839
 
-Survey the colors used across all views (Calendar, Weekly, Daily, Stats, Task page, Settings, popup) in the three colour schemes (Nord, Catppuccin, Islands): hard-coded colors that bypass the theme variables, the same kind of element coloured differently in different views. Fix the inconsistencies (do not touch the timeline's behaviour or look: report anything there instead). Confirm with Playwright (`python3 scripts/test.py ui <specs>`) that nothing broke. Acceptance: a list of what was found and fixed in the report; fast tests pass.
-- **Outcome:** Grep found no hard-coded palette colors outside theme files; fixed TitleBar close-button hover text to swatch-on-nord11. Overlay opacity difference left as design call.
+Work in `../Task-Tracker-UI-Kit` (next to this repo); this repo is not changed. Check what exists there first; keep what works. Audit the existing kit against every point of the note below and list what is missing in the report. Then define the kit format (components folder, fonts and colors as plain values in their own folder, one element-name list), the default kit that an import can never delete/overwrite, and the per-element fallback loader (missing or failing component -> default, error recorded, no crash). Acceptance: every element of this app (fonts, colors/themes, buttons, panels, timeline, progress bar) exists as a standalone component or value in the default kit; the saved kit, the export and what the app will read are the same format.
 
-### [2026-10-12 11:57:57] UI consistency sweep: placements and animations (low priority) (medium)
-Completed 2026-10-12 12:01.
-Goal: G-1012-0307
-Same survey for placements (position/order/spacing of equivalent controls such as headers, buttons, add/close actions across views) and animations (transitions/durations/easing that differ between equivalent elements). Fix the inconsistencies, leave the timeline strip alone (report only). Do this after the colors task (same files may be touched). Acceptance: list of found/fixed items in the report; fast tests and the relevant UI specs pass.
-- **Outcome:** Swept placements and animations: no clear inconsistencies (durations consistent; Stats title placement deliberate). No files changed.
+> Added again: the first implementation (loop 20, tasks "UI Kit 1/4" to "UI Kit 4/4", in ../Task-Tracker-UI-Kit) was incomplete; it was built from a shortened copy of this note. Check every point below against what exists there, complete what is missing (keep what already works), and see every tab in a browser before it is done.
+> Big task (do last): UI Kit project
+> Goal: one source of truth for all visual elements, so they are consistent and reusable, and can be inspected, tuned and referenced in isolation.
+> Deliverable: a second project in the folder `Task-Tracker-UI-Kit` right next to this repo (not inside it), on the same stack (tauri+svelte+shadcn) so elements render the same as in this app. It holds a component library (the source of truth) and a showcase app that displays it.
+> Copy, don't move: every visual element of this app is copied there as a small standalone component. This app is not changed by this task.
+> Elements to cover: fonts (and sizes), colors/themes, buttons, panels, special components (timeline, progress bar).
+> Row layout: one row per element, 4 columns:
+> a. showcase: the live component
+> b. name: a unique name
+> c. description: what it does and where it is used
+> d. controls: state (percentage filled, active/selected/hovered/dragged, etc.) and design (size, color, speed, animation easing, etc.)
+> Layout and presentation of the showcase app:
+> a. Not one long page: one tab per category (Fonts, Colors, Buttons, Panels, Special components), each tab lists only its own rows. A search box finds an element by name across all tabs.
+> b. Built from its own library: every control in the showcase is a kit component. A color is edited with the kit's color picker, a boolean (selected/unselected) with the kit's toggle, a number (size, speed, percentage) with the kit's slider and number field, a choice (easing, variant) with the kit's dropdown. Controls that this app does not have yet (e.g. a color picker) are added to the kit as new components with their own row.
+> c. Light/dark switch for the whole showcase, plus a choice of the background the component sits on (page, panel, timeline), so it is seen on the surface it is really used on.
+> d. Fonts tab: each font and size shown with sample text, as a scale from smallest to largest. Colors tab: swatches grouped by role (background, text, accent, task colors), each showing its value and its contrast against the text drawn on it, with a warning when the text is hard to read.
+> e. States side by side: besides the live component, a row can expand to show all its states at once (normal, hovered, active, selected, disabled, dragged) so they can be compared without clicking through the controls.
+> f. Animated components get a replay button, and the speed control can slow them down to inspect them.
+> g. Unsaved changes: a changed value is marked in its row, with "reset" (back to the saved value) and "save" per row, and a "save all" for the tab. Nothing is written until save is pressed.
+> h. The description column lists the files of this app where the element is used, and the name can be copied with one click.
+> Saving: design changes made with the controls can be saved from the showcase app, they are written back to the library's files. Once this app uses the library, a saved change should show up in it with no build/export step if possible, otherwise after one build/export.
+> Export and import (important): the entire kit (components, fonts, colors) can be exported as one unit, and a different kit can be imported in its place, so more than one kit can be worked on in the project. The components/fonts/colors that live in the project are themselves just one kit in the export format, not something separate from it: what is saved, what is exported and what this app will later read are the same thing.
+> What a kit contains: code and values. Complex elements (buttons, panels, timeline, progress bar, anything with animation) are component files with their code; fonts and colors are plain values in their own folder (rule b). Importing values should need no build; importing component files may need a rebuild (or the dev server's reload), that is accepted.
+> Missing elements in an imported kit (fallbacks):
+> a. The project ships with one complete default kit (the copy of this app's elements) that an import can never delete or overwrite.
+> b. Every kit is checked against the same list of element names. Anything the imported kit does not define is taken from the default kit, per element: a missing color gets the default value, a missing color picker gets the default color picker. This also covers the controls the showcase itself is built from.
+> c. Never silent: a fallen-back row is marked "not in this kit, using default" with a button to copy it into the kit so it can be edited, and the import ends with a summary of what was missing.
+> d. A component that is present but fails to load (broken or incompatible code) is treated as missing: default is used and the row shows the error, the showcase does not crash.
+> e. Safety switch: the showcase's own controls can be drawn with the loaded kit or with the default kit, so a kit with a broken toggle or unreadable colors can still be fixed from inside the showcase.
+> Rules:
+> a. Complex components may be shown with reduced behavior (e.g. the timeline without real task dragging or a tracked task as its source).
+> b. Fonts and colors get a showcase row but are exported as plain values in their own folder, only complex elements get a component file. No full component for a font or a color.
+> c. Content that changes is not a visual component: the title "Monday" turning to "Tuesday" is just text, its font is the visual element.
+> Not part of this task (separate task, wait for my confirmation after I am satisfied with the showcase): migrating this app to take all its visual elements from the library, with no option to use a visual element that does not come from it.
+- **Outcome:** Kit audited; format, default kit, fallback loader in place; 18 missing elements and font weights copied (93 elements); KIT.md written. Not yet seen in a browser (task F).
 
-### [2026-10-12 12:01:34] Complexity overview of the largest components (medium)
-Completed 2026-10-12 12:02.
-Goal: G-1012-0307a
-> Only if out of tasks and the ui design evaluation is completed, make an overview of the largest and most complex components, evaluate if the complexity can be simplified without causing issues or better if issues can be fixed by a rework (make sure functionality is not lost)
+### [2026-10-14 09:35:49] UI Kit B: showcase shell and kit-built controls (big)
+Completed 2026-10-14 10:07.
+Goal: G-1014-0839
 
-Analysis only, edit no source file: find the largest / most complex `.svelte` / `.ts` / `.rs` files (line counts, function size, nesting, duplicated logic) and report, per file, whether it can be simplified or reworked without losing functionality, with a concrete proposal, risk and rough size (small / medium / big). Report in the final message (top ~8 files); the Orchestrator turns the proposals into tasks.
-Acceptance: ranked list with file, why complex, proposal, risk, size.
-- **Outcome:** Evaluated: largest non-test file is store.rs (868 lines); timeline.rs/timelineRules.ts duplicate rules (big, high risk); low-risk splits proposed (store.rs, notify.rs, BlockEditor, settings page). Proposals filed as a suggestion in LIVE-NOTES.
+Work in `../Task-Tracker-UI-Kit` (next to this repo); this repo is not changed. Check what exists there first; keep what works. Showcase app: one tab per category (Fonts, Colors, Buttons, Panels, Special components), search across all tabs, 4-column rows (showcase, name with one-click copy, description with files of this app that use it, controls), light/dark switch and background choice (page, panel, timeline). All controls are kit components: color picker, toggle, slider, number field, dropdown (new kit components with their own rows). Safety switch: draw the showcase's controls with the loaded or the default kit. Depends on UI Kit A. Check every tab in a browser.
 
-### [2026-10-12 12:04:41] Evaluation: one quarter-hour constant, shared running-duration helper (low priority) (medium)
-Completed 2026-10-12 12:09.
-Goal: evaluation
-Replace the raw quarter-hour numbers (tracking.ts:63, :100; utils.ts:42; totals.ts:16; DurationStep.svelte:34/:38 labels; timelineRules.ts QUARTER) with one exported constant. Share the running task's duration-button code among CurrentTimer.svelte, phone/TimerCard.svelte, popup/TimerPopup.svelte (helper `setRunningDuration` or a wrapper); CurrentTimer uses `canAdjustDuration`. In tracking.ts use `timer.isBreak` in currentTimerAction and `isBreakTagName` in recentTags. Behaviour unchanged. Acceptance: tests pass, PROJECT.md notes the constant.
-- **Outcome:** QUARTER_SECS constant, setRunningDuration shared by three views, isBreak helpers; accepted
-
-### [2026-10-12 12:04:41] Evaluation: Rust store.rs/startup.rs duplicates, generic commands (low priority) (small)
-Completed 2026-10-12 12:09.
-Goal: evaluation
-store.rs:331-337 use `Stretch::spanning`; store.rs:261/:268 use `fmt_time`; startup.rs:329 `span` imports test_util's. Saved fields unchanged. Optional: make timeline/commands.rs commands generic over Runtime and drop the `*_with` wrappers if `generate_handler!` still compiles. Acceptance: cargo test passes.
-- **Outcome:** Stretch::spanning, fmt_time, shared test span; commands.rs generics skipped (callers in tracking/tests.rs); accepted
-
-### [2026-10-12 12:04:41] Evaluation: timelineDrag commit helper, Timeline.svelte block class, small cleanups, PROJECT.md (low priority) (medium)
-Completed 2026-10-12 12:09.
-Goal: evaluation
-Timeline-behaviour-neutral refactor (deep-evaluator): one `commit(call, d?)` helper in timelineDrag.svelte.ts (lines ~325, 381, 492, 499); `blockClass` in timeline.ts for Timeline.svelte:380-391; check whether the planned-part snippet (:405-441) exists. Remove `const strip = taskStrip` in e2e/desktop/task-timeline.spec.ts:16; single element for SpentTime in TaskCard.svelte:43. PROJECT.md: command list only on commands.rs line, add timeline/tests.rs line, one shared-rules list.
-- **Outcome:** commit helper, blockClass, e2e/TaskCard cleanups, PROJECT.md; deep-evaluator accepted, UI specs pass
+> Added again: the first implementation (loop 20, tasks "UI Kit 1/4" to "UI Kit 4/4", in ../Task-Tracker-UI-Kit) was incomplete; it was built from a shortened copy of this note. Check every point below against what exists there, complete what is missing (keep what already works), and see every tab in a browser before it is done.
+> Big task (do last): UI Kit project
+> Goal: one source of truth for all visual elements, so they are consistent and reusable, and can be inspected, tuned and referenced in isolation.
+> Deliverable: a second project in the folder `Task-Tracker-UI-Kit` right next to this repo (not inside it), on the same stack (tauri+svelte+shadcn) so elements render the same as in this app. It holds a component library (the source of truth) and a showcase app that displays it.
+> Copy, don't move: every visual element of this app is copied there as a small standalone component. This app is not changed by this task.
+> Elements to cover: fonts (and sizes), colors/themes, buttons, panels, special components (timeline, progress bar).
+> Row layout: one row per element, 4 columns:
+> a. showcase: the live component
+> b. name: a unique name
+> c. description: what it does and where it is used
+> d. controls: state (percentage filled, active/selected/hovered/dragged, etc.) and design (size, color, speed, animation easing, etc.)
+> Layout and presentation of the showcase app:
+> a. Not one long page: one tab per category (Fonts, Colors, Buttons, Panels, Special components), each tab lists only its own rows. A search box finds an element by name across all tabs.
+> b. Built from its own library: every control in the showcase is a kit component. A color is edited with the kit's color picker, a boolean (selected/unselected) with the kit's toggle, a number (size, speed, percentage) with the kit's slider and number field, a choice (easing, variant) with the kit's dropdown. Controls that this app does not have yet (e.g. a color picker) are added to the kit as new components with their own row.
+> c. Light/dark switch for the whole showcase, plus a choice of the background the component sits on (page, panel, timeline), so it is seen on the surface it is really used on.
+> d. Fonts tab: each font and size shown with sample text, as a scale from smallest to largest. Colors tab: swatches grouped by role (background, text, accent, task colors), each showing its value and its contrast against the text drawn on it, with a warning when the text is hard to read.
+> e. States side by side: besides the live component, a row can expand to show all its states at once (normal, hovered, active, selected, disabled, dragged) so they can be compared without clicking through the controls.
+> f. Animated components get a replay button, and the speed control can slow them down to inspect them.
+> g. Unsaved changes: a changed value is marked in its row, with "reset" (back to the saved value) and "save" per row, and a "save all" for the tab. Nothing is written until save is pressed.
+> h. The description column lists the files of this app where the element is used, and the name can be copied with one click.
+> Saving: design changes made with the controls can be saved from the showcase app, they are written back to the library's files. Once this app uses the library, a saved change should show up in it with no build/export step if possible, otherwise after one build/export.
+> Export and import (important): the entire kit (components, fonts, colors) can be exported as one unit, and a different kit can be imported in its place, so more than one kit can be worked on in the project. The components/fonts/colors that live in the project are themselves just one kit in the export format, not something separate from it: what is saved, what is exported and what this app will later read are the same thing.
+> What a kit contains: code and values. Complex elements (buttons, panels, timeline, progress bar, anything with animation) are component files with their code; fonts and colors are plain values in their own folder (rule b). Importing values should need no build; importing component files may need a rebuild (or the dev server's reload), that is accepted.
+> Missing elements in an imported kit (fallbacks):
+> a. The project ships with one complete default kit (the copy of this app's elements) that an import can never delete or overwrite.
+> b. Every kit is checked against the same list of element names. Anything the imported kit does not define is taken from the default kit, per element: a missing color gets the default value, a missing color picker gets the default color picker. This also covers the controls the showcase itself is built from.
+> c. Never silent: a fallen-back row is marked "not in this kit, using default" with a button to copy it into the kit so it can be edited, and the import ends with a summary of what was missing.
+> d. A component that is present but fails to load (broken or incompatible code) is treated as missing: default is used and the row shows the error, the showcase does not crash.
+> e. Safety switch: the showcase's own controls can be drawn with the loaded kit or with the default kit, so a kit with a broken toggle or unreadable colors can still be fixed from inside the showcase.
+> Rules:
+> a. Complex components may be shown with reduced behavior (e.g. the timeline without real task dragging or a tracked task as its source).
+> b. Fonts and colors get a showcase row but are exported as plain values in their own folder, only complex elements get a component file. No full component for a font or a color.
+> c. Content that changes is not a visual component: the title "Monday" turning to "Tuesday" is just text, its font is the visual element.
+> Not part of this task (separate task, wait for my confirmation after I am satisfied with the showcase): migrating this app to take all its visual elements from the library, with no option to use a visual element that does not come from it.
+- **Outcome:** Showcase shell: tabs, search, 4-column rows, theme/background switch; every control is a kit component; safety switch rescues broken kits (scoped default colours). Seen in a browser.

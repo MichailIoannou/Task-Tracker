@@ -248,7 +248,7 @@ pub(crate) fn notify_current<R: Runtime>(app: &AppHandle<R>, timer: &Option<Time
     };
     let title = timer
         .as_ref()
-        .and_then(|t| store.tasks.iter().find(|k| k.id == t.task_id))
+        .and_then(|t| store.task(&t.task_id))
         .map(|k| k.title.as_str());
     let running = store.day_running(&today_key());
     notify::tracking_changed(app, timer.as_ref(), title, running);

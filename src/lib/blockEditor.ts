@@ -38,3 +38,13 @@ export function tidyMarkdown(markdown: string): string {
 		})
 		.join('\n');
 }
+
+/** The address typed in the link bar, trimmed; an empty result means "remove the link". */
+export function normalizeLinkHref(raw: string): string {
+	return raw.trim();
+}
+
+/** The heading level of a slash-menu / toolbar id ('h1'..'h3'). */
+export function headingLevel(id: string): 1 | 2 | 3 {
+	return Number(id[1]) as 1 | 2 | 3;
+}

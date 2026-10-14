@@ -5,7 +5,18 @@ import type { DayTracker, Tag, Task, Timer } from '$lib/types';
 import { overrunHours, QUARTER_SECS } from '$lib/utils';
 
 /** The step of the quick duration buttons (also the shortest duration), in hours. */
-export const DURATION_STEP = 0.25;
+export const DURATION_STEP = QUARTER_SECS / 3600;
+
+export type BreakBoxAction = 'resume' | 'start-day' | 'pause' | 'add-break' | 'none';
+
+/** What a click on the break box does. During a break with a task to return to: resume it; with none: nothing (the box is disabled). Not started: Start day (begins with a break). Timing a task: pause it into a break. Else add a break now. */
+export function breakBoxAction(timer: Timer | null, running: boolean): BreakBoxAction {
+	if (canResume(timer)) return 'resume';
+	if (timer?.isBreak) return 'none';
+	if (!running) return 'start-day';
+	if (timer) return 'pause';
+	return 'add-break';
+}
 
 /** The duration steppers show for a running task, including one past its planned time (overtime); not on a break or without a timer. */
 export function canAdjustDuration(view: TimerView): boolean {
@@ -29,10 +40,7 @@ export function timerAction(
 	task: Pick<Task, 'id' | 'status'>,
 	timer: Timer | null
 ): TimerAction | null {
-	if (timer?.taskId === task.id) {
-		if (!timer.isBreak) return 'pause';
-		return canResume(timer) ? 'resume' : null;
-	}
+	if (timer?.taskId === task.id) return currentTimerAction(timer);
 	return task.status !== 'done' ? 'start' : null;
 }
 
@@ -103,7 +111,7 @@ export function newTaskTiming(timer: Timer | null): { overrunSecs: number; durat
 		timer && !timer.isBreak && timer.elapsedSecs > timer.plannedSecs
 			? timer.elapsedSecs - timer.plannedSecs
 			: 0;
-	return { overrunSecs, duration: overrunSecs ? overrunHours(overrunSecs) : 0.25 };
+	return { overrunSecs, duration: overrunSecs ? overrunHours(overrunSecs) : DURATION_STEP };
 }
 
 /** The tags of the most recently used tasks (newest first, no duplicates, never the Break tag), at most `limit`: the popup's quick picks. */

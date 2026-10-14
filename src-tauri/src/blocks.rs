@@ -5,7 +5,7 @@
 //! start within `TOUCH_GAP_MS` after its end, or inside it) is part of it. `src/lib/timeline.ts`
 //! (`taskSpans`) and the e2e fake backend follow the same rule.
 
-use crate::store::{parse_time as parse, Store, Time, TOUCH_GAP_MS};
+use crate::store::{parse_time as parse, touches, Store, Time, TOUCH_GAP_MS};
 use crate::timer::Timer;
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 
@@ -48,6 +48,15 @@ pub(crate) fn midnight(day: NaiveDate) -> Option<Time> {
         .map(|t| t.fixed_offset())
 }
 
+/// Where a block of `start..end` starts: at the local midnight it crosses when `start` lies within
+/// `TOUCH_GAP_MS` before it, otherwise at `start`. The timer counts whole seconds, so the task that
+/// continues after the midnight roll-over (`Store::roll_over`) starts up to a second before midnight;
+/// its block belongs to the new day, whole. `taskSpans` in `src/lib/timeline.ts` has the same rule.
+pub(crate) fn day_snapped(start: Time, end: Time) -> Time {
+    let next = local_date(start).succ_opt().and_then(midnight);
+    next.filter(|&m| end >= m && touches(start, m)).unwrap_or(start)
+}
+
 pub(crate) fn all_blocks(store: &Store, timer: &Option<Timer>, now: Time) -> Vec<Block> {
     let mut out = vec![];
     for (ti, t) in store.tasks.iter().enumerate() {
@@ -73,7 +82,7 @@ pub(crate) fn all_blocks(store: &Store, timer: &Option<Timer>, now: Time) -> Vec
                     task: ti,
                     saved: Some(si),
                     open: false,
-                    start: a,
+                    start: day_snapped(a, p),
                     end: b,
                     plan_end: p,
                     solid_end: b,
@@ -85,7 +94,7 @@ pub(crate) fn all_blocks(store: &Store, timer: &Option<Timer>, now: Time) -> Vec
                 task: ti,
                 saved: Some(i),
                 open: true,
-                start: a,
+                start: day_snapped(a, now),
                 end: now,
                 plan_end: t.stretches[i].planned_end().map_or(now, |p| p.max(now)),
                 solid_end: b,
@@ -94,7 +103,7 @@ pub(crate) fn all_blocks(store: &Store, timer: &Option<Timer>, now: Time) -> Vec
                 task: ti,
                 saved: None,
                 open: true,
-                start: os,
+                start: day_snapped(os, now),
                 end: now,
                 plan_end: now,
                 solid_end: now,

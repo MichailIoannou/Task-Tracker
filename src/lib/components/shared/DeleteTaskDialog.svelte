@@ -2,7 +2,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { deleteTask } from '$lib/api';
-	import { isBreakTagName } from '$lib/constants';
+	import { isBreakTask } from '$lib/constants';
 	import { tags } from '$lib/stores/tasks';
 	import { timer } from '$lib/stores/timer';
 	import type { Task } from '$lib/types';
@@ -10,7 +10,7 @@
 	let { task, open = $bindable(false) }: { task: Task; open: boolean } = $props();
 
 	// Tracked time stays behind as a break (a task carrying the Break tag is a break and leaves nothing).
-	const isBreak = $derived($tags.some((t) => isBreakTagName(t.name) && task.tagIds.includes(t.id)));
+	const isBreak = $derived(isBreakTask(task, $tags));
 	const keepsTime = $derived(
 		!isBreak && (task.trackedSecs > 0 || ($timer?.taskId === task.id && !$timer.isBreak))
 	);

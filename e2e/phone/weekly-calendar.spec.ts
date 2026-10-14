@@ -35,10 +35,12 @@ test('weekly: the strip picks the day shown below it', async ({ page }) => {
 test('calendar: tapping a date shows its tasks below the grid', async ({ page }) => {
 	await openApp(page, '/calendar', { today: TODAY });
 	await expect(page.getByRole('link', { name: 'Review pull requests' })).toBeVisible();
-	await page.getByRole('button', { name: /Thursday, October 8, 2026/ }).click();
+	await page.getByRole('button', { name: /Thursday,? (8 October|October 8),? 2026/ }).click();
 	await expect(page.getByRole('link', { name: 'Dentist' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Review pull requests' })).toHaveCount(0);
-	await expect(page.getByRole('heading', { level: 2, name: /Thursday, October 8/ })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { level: 2, name: /Thursday,? (8 October|October 8)/ })
+	).toBeVisible();
 	await expectNoHorizontalOverflow(page);
 	await shot(page, 'calendar-thursday');
 });
@@ -46,7 +48,9 @@ test('calendar: tapping a date shows its tasks below the grid', async ({ page })
 test('calendar: month cells are at least 44x44', async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 740 });
 	await openApp(page, '/calendar', { today: TODAY });
-	const box = await page.getByRole('button', { name: /Thursday, October 8, 2026/ }).boundingBox();
+	const box = await page
+		.getByRole('button', { name: /Thursday,? (8 October|October 8),? 2026/ })
+		.boundingBox();
 	expect(box!.width).toBeGreaterThanOrEqual(43.5);
 	expect(box!.height).toBeGreaterThanOrEqual(43.5);
 });

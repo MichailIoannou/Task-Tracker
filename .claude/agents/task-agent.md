@@ -1,6 +1,6 @@
 ---
 name: task-agent
-description: Medium loop tasks (a feature inside one view or backend module). Several may run at once on different files (up to four Sonnet agents in all). Not for big tasks or changes to how the timeline behaves or looks: those go to big-task-agent.
+description: "Medium loop tasks (a feature inside one view or backend module). Several may run at once on different files (up to four Sonnet agents in all). Not for big tasks or changes to how the timeline behaves or looks: those go to big-task-agent."
 model: sonnet
 effort: medium
 tools: Read, Edit, Write, Bash, Grep, Glob

@@ -4,13 +4,11 @@
 	import { listen } from '@tauri-apps/api/event';
 	import { toast } from 'svelte-sonner';
 	import { Toaster } from '$lib/components/ui/sonner';
-	import TitleBar from '$lib/components/layout/TitleBar.svelte';
 	import {
 		loadNativeDecorations,
 		loadSkipRecentAnimations,
 		loadWheelEffect,
-		loadDragAsText,
-		windowDecorated
+		loadDragAsText
 	} from '$lib/stores/settings';
 	import AppHeader from '$lib/components/layout/AppHeader.svelte';
 	import PhoneShell from '$lib/components/phone/PhoneShell.svelte';
@@ -57,7 +55,6 @@
 {:else}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class="flex h-screen flex-col bg-background text-foreground" {onclick}>
-		{#if !$windowDecorated}<TitleBar />{/if}
 		<AppHeader />
 		<main class="flex-1 overflow-y-auto p-4 md:p-6">
 			{@render children()}

@@ -159,9 +159,17 @@ test('Settings: turning native decorations off shows the own title bar, on remov
 	for (const name of ['Minimize', 'Maximize', 'Close']) {
 		await expect(bar.getByRole('button', { name })).toBeVisible();
 	}
-	await expect.poll(async () => (await calls(page, 'set_native_decorations')).at(-1)?.args).toEqual({ on: false });
+	// The bar holds the whole header: tabs and settings button, no app name.
+	await expect(bar.getByRole('link', { name: 'Settings' })).toBeVisible();
+	await expect(bar.getByRole('navigation', { name: 'Main' })).toBeVisible();
+	await expect(bar.getByText('Task Tracker')).toHaveCount(0);
+	await expect
+		.poll(async () => (await calls(page, 'set_native_decorations')).at(-1)?.args)
+		.toEqual({ on: false });
 
 	await toggle.click();
 	await expect(bar).toHaveCount(0);
-	await expect.poll(async () => (await calls(page, 'set_native_decorations')).at(-1)?.args).toEqual({ on: true });
+	await expect
+		.poll(async () => (await calls(page, 'set_native_decorations')).at(-1)?.args)
+		.toEqual({ on: true });
 });

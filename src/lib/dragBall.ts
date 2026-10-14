@@ -1,6 +1,7 @@
 // The pick-up animation of a dragged task card: a solid ball of the card's highlight colour shrinks out of the card centred on the
 // pointer and follows it (`startBall`); on a desktop drop that moved or created a task the ball flies to it and expands there, else in place (`end(true, id)`).
 // The card itself stays where it is, with a dashed outline (`data-drag-source`, styled in app.css).
+// A dragged break box (`draggableBreak` in `dnd.ts`) has no task yet: its ball flies to the block the drop added (`end(true, find)`).
 // Only the desktop (`dnd.ts`) flies the ball to the task on a drop; the phone (`holdDrag.ts`) only ever calls `end(false)`, so its ball is just removed.
 
 import { prefersReducedMotion } from '$lib/motion';
@@ -32,6 +33,18 @@ export function unscaledRect(rect: Rect, width: number, height: number): Rect {
 	const cx = rect.left + rect.width / 2;
 	const cy = rect.top + rect.height / 2;
 	return { left: cx - width / 2, top: cy - height / 2, width, height };
+}
+
+type Finishable = Pick<Animation, 'finish'> & {
+	effect: { getComputedTiming(): { endTime?: number | CSSNumberish } } | null;
+};
+
+/**
+ * Finishes the running animations of a target the ball is about to reveal. An endless one (the running task's
+ * pulsing tracking dot) is left alone: `finish()` throws on it, which stopped the flight and left the ball stuck.
+ */
+export function finishFinite(animations: Finishable[]) {
+	for (const a of animations) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
 }
 
 /** The elements showing task `id` (cards and timeline blocks). */
@@ -80,11 +93,14 @@ function createGhost(rect: Rect, ball: string) {
 	return ghost;
 }
 
+/** What a drop's ball flies to: the shown elements of a task (its id), or the elements a function finds. */
+export type BallTarget = string | (() => HTMLElement[]);
+
 /**
  * Puts a solid ball (the colour of a highlighted task card) over `node` and shrinks it into a ball under
- * the pointer (`x`, `y`). `move` follows the pointer; `end(expand, taskId)` removes the ball. On a drop
- * (`expand`) the ball first flies to a card or timeline block of `taskId` that the drop created or moved
- * and expands there, revealing it; with none it expands in place.
+ * the pointer (`x`, `y`). `move` follows the pointer; `end(expand, target)` removes the ball. On a drop
+ * (`expand`) the ball first flies to a card or timeline block of `target` (a task id, or what a function
+ * finds) that the drop created or moved and expands there, revealing it; with none it expands in place.
  */
 export function startBall(
 	node: HTMLElement,
@@ -108,8 +124,7 @@ export function startBall(
 	// The ball's offset from where it was picked up.
 	let tx = 0;
 	let ty = 0;
-	let ownId: string | undefined;
-	const ownIds = () => (ownId ? shownIds(ownId) : []);
+	let ownIds: () => HTMLElement[] = () => [];
 	const place = () => (ghost.style.transform = `translate(${tx}px, ${ty}px)`);
 	const revealInPlace = () =>
 		reveal(new DOMRect(rect.left + tx, rect.top + ty, rect.width, rect.height), grab);
@@ -148,7 +163,7 @@ export function startBall(
 	function flyTo(found: HTMLElement) {
 		let el = found;
 		const hide = (e: HTMLElement) => {
-			e.getAnimations?.({ subtree: true }).forEach((a) => a.finish());
+			finishFinite(e.getAnimations?.({ subtree: true }) ?? []);
 			e.style.visibility = 'hidden';
 		};
 		hide(el);
@@ -183,7 +198,14 @@ export function startBall(
 		const fly = (e: HTMLElement) => {
 			flying = true;
 			observer.disconnect();
-			flyTo(e);
+			try {
+				flyTo(e);
+			} catch (err) {
+				// Whatever goes wrong, the ball must not stay on screen.
+				e.style.visibility = '';
+				ghost.remove();
+				throw err;
+			}
 		};
 		// Watching the DOM hides a new card before it is ever painted, so it shows only when the ball arrives.
 		const observer = new MutationObserver(() => {
@@ -212,10 +234,11 @@ export function startBall(
 			place();
 		},
 		/** `sameZone`: the drop was in the list the card came from, so the task keeps its card (or just moves in the list). */
-		end(expand: boolean, taskId?: string, sameZone = false) {
+		end(expand: boolean, target?: BallTarget, sameZone = false) {
 			node.removeAttribute('data-drag-source');
 			if (!expand || still()) return ghost.remove();
-			ownId = taskId;
+			if (typeof target === 'function') ownIds = target;
+			else if (target) ownIds = () => shownIds(target);
 			flyToResult(sameZone);
 		}
 	};

@@ -21,7 +21,11 @@ test('while tracking, the second line is -15m, +15m, then the Start new task inp
 	await expect(input).toBeVisible();
 
 	// Left to right: -15m, +15m, then the input.
-	const [m, p, i] = [await minus.boundingBox(), await plus.boundingBox(), await input.boundingBox()];
+	const [m, p, i] = [
+		await minus.boundingBox(),
+		await plus.boundingBox(),
+		await input.boundingBox()
+	];
 	expect(m!.x).toBeLessThan(p!.x);
 	expect(p!.x).toBeLessThan(i!.x);
 });

@@ -5,7 +5,7 @@ You are the Bookkeeper (Haiku) of the development loop. `scripts/run-loop.py` st
 For each change:
 - **Adding a goal — always with the command, never with `Edit`:**
   ```
-  python3 scripts/loop.py goal-add <bug|observation|answer> "<short title>" <<'EOF'
+  python scripts/loop.py goal-add <bug|observation|answer> "<short title>" <<'EOF'
   > the note, every line of Mike's as he wrote it
   EOF
   ```

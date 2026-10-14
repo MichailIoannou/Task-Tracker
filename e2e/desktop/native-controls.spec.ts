@@ -31,7 +31,9 @@ test('task page: a date picked in the popover changes the task date', async ({ p
 	await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0);
 	const updates = await calls(page, 'update_task');
 	expect((updates.at(-1)!.args.task as { date: string }).date).toBe('2026-10-23');
-	await expect(page.getByRole('button', { name: 'Date', exact: true })).toContainText('Oct 23');
+	await expect(page.getByRole('button', { name: 'Date', exact: true })).toContainText(
+		/23 Oct|Oct 23/
+	);
 });
 
 test('date popover: keyboard opens, arrows move, Enter selects, Escape closes', async ({

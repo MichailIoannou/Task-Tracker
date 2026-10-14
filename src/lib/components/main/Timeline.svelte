@@ -1,19 +1,9 @@
-<script module lang="ts">
-	// The Today strip's zoom (1 = fit) is view state: it outlives the tab but is not saved. Focus-mode
-	// strips keep their own, per instance.
-	let todayZoom = $state(1);
-</script>
-
 <script lang="ts">
 	const NOTICE_FADE_MS = 400;
 	const NOTICE_MS = 4000;
 	// Blocks fade in one after another when the strip is drawn.
 	const BLOCK_FADE_MS = 900;
 	const BLOCK_FADE_STAGGER_MS = 160;
-	// A block shows its title once it has this much room.
-	const TITLE_MIN_PX = 44;
-	// How much one "+" / "−" press zooms
-	const ZOOM_STEP = 1.5;
 	// The grab width (px) of the end handle of a fully planned block.
 	const PLANNED_HANDLE_PX = 6;
 	/** Width of the outline around a block's planned part (the `inset-0.5` of its fill). */
@@ -21,10 +11,11 @@
 
 	import { taskHref } from '$lib/taskPanel';
 	import { Maximize, Minus, Plus } from '@lucide/svelte';
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { Button } from '$lib/components/ui/button';
 	import TimelineMenu from './TimelineMenu.svelte';
+	import TimelineAddTask from './TimelineAddTask.svelte';
 	import { clock, formatDate, fromDateKey, toDateKey } from '$lib/dates';
 	import { tags } from '$lib/stores/tasks';
 	import { timer } from '$lib/stores/timer';
@@ -32,6 +23,7 @@
 		blockClass,
 		blockGradient,
 		blockLabel,
+		breakDotLabel,
 		mergeOthers,
 		otherLabel,
 		buildBlocks,
@@ -39,17 +31,21 @@
 		handleWidth,
 		layoutTimeline,
 		readingClock,
+		TITLE_MIN_PX,
 		type PlacedBlock
 	} from '$lib/timeline';
-	import { MINUTE, type Edge, type ResizeMode } from '$lib/timelineRules';
+	import type { Edge, ResizeMode } from '$lib/timelineRules';
 	import { createCountUp } from '$lib/countUp.svelte';
 	import { createTimelineDrag } from './timelineDrag.svelte';
+	import { createTimelinePlace } from './timelinePlace.svelte';
+	import { createTimelineScroll } from './timelineScroll';
+	import { createTimelineZoom } from './timelineZoom.svelte';
 	import { tooltipProps } from '$lib/tooltip';
 	import type { Task } from '$lib/types';
 
 	/**
-	 * `day` is the date key to show (default today). With `focusTaskId` the strip is in focus mode: only
-	 * that task's blocks are live (colour, title, handles, move; they never steal from a neighbour and do
+	 * `day` is the date key to show (default today). With `focusTaskIds` the strip is in focus mode: only
+	 * those tasks' blocks are live (colour, title, handles, move; they never steal from a neighbour and do
 	 * not link anywhere), the rest of the day is muted grey, untitled and untouchable.
 	 * `readonly` (the phone): always the fit scale; no zoom buttons, wheel, resize handles or moving;
 	 * blocks still open their task. A day without blocks draws nothing.
@@ -57,13 +53,13 @@
 	let {
 		tasks,
 		day,
-		focusTaskId,
+		focusTaskIds,
 		readonly = false,
 		intro
 	}: {
 		tasks: Task[];
 		day?: string;
-		focusTaskId?: string;
+		focusTaskIds?: string[];
 		readonly?: boolean;
 		/** Opening animation key (the Today tab); none: no animation. */
 		intro?: string;
@@ -74,20 +70,12 @@
 	const count = createCountUp(() => intro);
 	const wipe = $derived(count.value);
 	const wipeClip = (p: number) => (p >= 1 ? undefined : `inset(0 ${(1 - p) * 100}% 0 0)`);
-	const focus = $derived(focusTaskId !== undefined);
-	let ownZoom = $state(1);
-	const zoom = $derived(readonly ? 1 : focus ? ownZoom : todayZoom);
-	function setZoom(z: number) {
-		if (focus) ownZoom = z;
-		else todayZoom = z;
-	}
+	const focus = $derived(focusTaskIds !== undefined);
 
 	// The viewport (the scrolling box); `strip` is the content inside it, `contentWidth` wide.
 	let width = $state(0);
 	let scroller: HTMLElement | undefined = $state();
 	let strip: HTMLElement | undefined = $state();
-	// Not scrolled away from the right end: "now" stays in view as time passes.
-	let pinned = true;
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	// The timer store ticks once a second while something is timed; the beat keeps "now" moving otherwise.
@@ -114,8 +102,8 @@
 	const isToday = $derived(toDateKey(new Date(dayMs)) === toDateKey(new Date(now)));
 	// The blocks the rules work on (all of the day) and the ones drawn (focus mode merges the others).
 	const blocks = $derived(buildBlocks(tasks, $tags, $timer, now, readingAt($timer, now), dayMs));
-	const drawn = $derived(focusTaskId === undefined ? blocks : mergeOthers(blocks, focusTaskId));
-	// The drag (resize / move / swap) reads everything lazily; the layout takes what a held drag adds to the strip.
+	const drawn = $derived(focusTaskIds === undefined ? blocks : mergeOthers(blocks, focusTaskIds));
+	// The drag (resize / move) reads everything lazily; the layout takes what a held drag adds to the strip.
 	const drag = createTimelineDrag({
 		blocks: () => blocks,
 		layout: () => layout,
@@ -128,10 +116,67 @@
 		scrollTo: (left) => {
 			if (scroller) scroller.scrollLeft = left;
 		},
-		say,
-		tasks: () => tasks
+		say
 	});
-	const layout = $derived(layoutTimeline(drawn, width, now, zoom, isToday, drag.range));
+	// A task card dragged over the strip and dropped, and the empty-space menu's time and break.
+	const place = createTimelinePlace({
+		blocks: () => blocks,
+		layout: () => layout,
+		now: () => now,
+		focus: () => focus,
+		strip: () => strip,
+		tasks: () => tasks,
+		say
+	});
+	// How the strip scrolls in its viewport (staying at "now"), and its zoom (view state, the buttons, the wheel).
+	const scroll = createTimelineScroll({
+		scroller: () => scroller,
+		layout: () => layout,
+		busy: () => drag.active,
+		retime: () => drag.retime()
+	});
+	const zoom = createTimelineZoom({
+		readonly: () => readonly,
+		focus: () => focus,
+		layout: () => layout,
+		scroller: () => scroller,
+		width: () => width,
+		busy: () => drag.active,
+		scroll
+	});
+	// The "Add task" panel of a right-click on empty space (the Today strip): the time and the pointer's
+	// place; `n` counts the openings, so each one mounts a fresh panel.
+	let adding: { at: number; x: number; y: number; n: number } | null = $state(null);
+	let addings = 0;
+	const layout = $derived(layoutTimeline(drawn, width, now, zoom.value, isToday, drag.range));
+
+	/** A block's `li` placement on the strip. */
+	function blockLiStyle(block: PlacedBlock): string {
+		return `left: ${block.left}px; width: ${block.width}px;`;
+	}
+
+	/** The props of a block's link (a plain group in focus mode): its task, its tooltip, the move drag. */
+	function blockLinkProps(block: PlacedBlock, label: string) {
+		return {
+			href: focus ? undefined : taskHref(block.taskId),
+			role: focus ? 'group' : undefined,
+			'data-task-id': block.taskId,
+			'data-block-start': new Date(block.start).toISOString(),
+			draggable: 'false' as const,
+			'aria-label': label,
+			...tooltipProps(label),
+			onpointerdown: readonly ? undefined : (e: PointerEvent) => drag.startMove(e, block),
+			onpointermove: readonly ? undefined : drag.moveMove,
+			onpointerup: readonly ? undefined : drag.endMove,
+			onpointercancel: readonly ? undefined : drag.endMove,
+			onclick: (e: MouseEvent) => {
+				if (drag.swallowClick) e.preventDefault();
+			},
+			ondragstart: (e: DragEvent) => e.preventDefault()
+		};
+	}
+	// The label over the strip: a task card's placement while one is dragged over, else the dragged edge's.
+	const label = $derived(place.label ?? drag.label);
 	const listLabel = $derived(
 		day
 			? `Timeline of ${formatDate(day, { weekday: 'long', day: 'numeric', month: 'long' })}`
@@ -144,81 +189,18 @@
 		noticeTimer = setTimeout(() => (notice = ''), NOTICE_MS);
 	}
 
-	/** Zooms by `factor`, keeping the time at viewport x `anchorX` where it is (or, with `keepEnd`, the right end when it was in view). */
-	async function zoomBy(factor: number, anchorX: number, keepEnd = false) {
-		if (drag.active || !scroller || layout.origin === null) return;
-		const next = Math.min(Math.max(layout.zoom * factor, 1), layout.maxZoom);
-		if (next === layout.zoom) return;
-		const minutes = (scroller.scrollLeft + anchorX) / layout.pxPerMin;
-		// The buttons keep "now" in view when the strip was at its right end.
-		const toEnd = keepEnd && pinned;
-		pinned = toEnd;
-		setZoom(next);
-		await tick();
-		if (toEnd) return;
-		if (scroller) scroller.scrollLeft = minutes * layout.fitPxPerMin * next - anchorX;
-	}
-
-	function fit() {
-		pinned = true;
-		setZoom(1);
-		if (scroller) scroller.scrollLeft = 0;
-	}
-
-	function onScroll() {
-		if (scroller) pinned = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2;
-		// The strip moved under a held pointer: the dragged time follows.
-		drag.retime();
-	}
-
 	// Keep "now" in view while pinned to the right end.
-	$effect(() => {
-		void layout.contentWidth;
-		void layout.nowLeft;
-		if (!drag.active && pinned && scroller) scroller.scrollLeft = scroller.scrollWidth;
-	});
+	$effect(() => scroll.keepEnd());
 
-	// The origin moves when the first block starts earlier, and the scale can change with it. Keep the
-	// same time under the left edge: convert the offset at the old scale and origin to the new one. Not during
-	// a drag: held at an edge it expands the strip under the pointer and scrolls it itself.
-	let seen: { origin: number | null; pxPerMin: number } | null = null;
-	$effect(() => {
-		const { origin, pxPerMin } = layout;
-		const prev = seen;
-		seen = { origin, pxPerMin };
-		if (
-			drag.active ||
-			!prev ||
-			pinned ||
-			!scroller ||
-			origin === null ||
-			prev.origin === null ||
-			origin === prev.origin
-		)
-			return;
-		const minutes = scroller.scrollLeft / prev.pxPerMin + (prev.origin - origin) / MINUTE;
-		scroller.scrollLeft = minutes * pxPerMin;
-	});
+	// When the strip's origin moves, the time under the left edge is kept.
+	$effect(() => scroll.keepOrigin());
 
-	// The wheel over the strip: up / down zooms around the pointer (Ctrl or not); a horizontal wheel, a
-	// swipe, or Shift + wheel scrolls the zoomed strip sideways. The page never scrolls under it.
+	// The wheel over the strip zooms or scrolls it (`zoom.wheel`); the page never scrolls under it.
 	// (Added by hand: the listener must be non-passive to cancel the page's own zoom / scroll.)
 	$effect(() => {
 		const el = scroller;
 		if (!el || readonly) return;
-		const onWheel = (e: WheelEvent) => {
-			e.preventDefault();
-			// Wheel deltas come in lines or pages in some browsers; turn them into pixels.
-			const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1;
-			const dx = e.deltaX * unit;
-			const dy = e.deltaY * unit;
-			const horizontal = !e.ctrlKey && (e.shiftKey || Math.abs(dx) > Math.abs(dy));
-			if (horizontal) {
-				el.scrollLeft += Math.abs(dx) > Math.abs(dy) ? dx : dy;
-			} else {
-				void zoomBy(Math.exp(-dy * 0.0025), e.clientX - el.getBoundingClientRect().left);
-			}
-		};
+		const onWheel = (e: WheelEvent) => zoom.wheel(e, el);
 		el.addEventListener('wheel', onWheel, { passive: false });
 		return () => el.removeEventListener('wheel', onWheel);
 	});
@@ -287,15 +269,17 @@
 				{notice}
 			</p>
 		{/if}
-		<!-- The 12 px under the scroller (pb-3) hold its horizontal scroll bar; the negative margin (-mb-3) cancels
-			them. The gap-4 between strips in TrackedTimes.svelte is sized to clear that bar: change them together. -->
+		<!-- The scroller's fixed height is its content (strip h-8 / h-7 + labels h-4) plus 12 px that hold its
+			horizontal scroll bar, so the timeline does not move when the bar appears or goes (zoom); the negative
+			margin (-mb-3) cancels those 12 px. The gap-4 between strips in TrackedTimes.svelte is sized to clear
+			that bar: change them together. -->
 		<div
 			bind:this={scroller}
 			bind:clientWidth={width}
-			onscroll={onScroll}
-			class="-mb-3 min-w-0 flex-1 [scrollbar-width:thin] pb-3 {readonly
-				? 'touch-pan-y overflow-hidden'
-				: 'overflow-x-auto overflow-y-hidden'}"
+			onscroll={scroll.onScroll}
+			class="-mb-3 min-w-0 flex-1 [scrollbar-width:thin] {readonly
+				? 'h-14 touch-pan-y overflow-hidden'
+				: 'h-15 overflow-x-auto overflow-y-hidden'}"
 		>
 			<div bind:this={strip} style:width="{layout.contentWidth}px">
 				<div
@@ -316,12 +300,20 @@
 					<div
 						class="absolute inset-0"
 						style:clip-path={wipeClip(Math.max(0, (wipe - 0.25) / 0.75))}
-						ondragenter={drag.placeOver}
-						ondragover={drag.placeOver}
-						ondragleave={drag.placeLeave}
-						ondrop={drag.placeDrop}
+						ondragenter={place.over}
+						ondragover={place.over}
+						ondragleave={place.leave}
+						ondrop={place.drop}
 					>
-						<TimelineMenu {tasks} enabled={!readonly && !focus}>
+						<TimelineMenu
+							{tasks}
+							enabled={!readonly && !focus}
+							empty={{
+								timeAt: place.timeAtX,
+								addTask: (at, x, y) => (adding = { at, x, y, n: ++addings }),
+								addBreak: place.addBreakHere
+							}}
+						>
 							{#snippet children(props)}
 								<ul {...props} aria-label={listLabel} class="absolute inset-0">
 									{#each drag.shown as block, i (block.running ? `${block.taskId}:running` : `${block.taskId}:${block.start}`)}
@@ -352,42 +344,46 @@
 													></div>
 												{/if}
 											</li>
+										{:else if block.dot}
+											<!-- A short break: a small grey dot over the continuous bar (smaller than the tracking dot); moved, never resized. -->
+											{@const label = breakDotLabel(block)}
+											<li
+												data-testid="timeline-break-dot"
+												in:fade={{ duration: BLOCK_FADE_MS, delay: i * BLOCK_FADE_STAGGER_MS }}
+												class="absolute inset-y-0 {drag.isMoving(block) ? 'z-20' : 'z-[15]'}"
+												style={blockLiStyle(block)}
+											>
+												<svelte:element
+													this={focus ? 'div' : 'a'}
+													{...blockLinkProps(block, label)}
+													class="absolute top-1/2 left-1/2 flex size-2.5 -translate-1/2 items-center justify-center rounded-full outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
+												>
+													<span
+														class="size-1.5 rounded-full bg-muted-foreground/80 ring-1 ring-background"
+													></span>
+												</svelte:element>
+											</li>
 										{:else}
 											{@const label = blockLabel(block)}
 											{@const hw = handleWidth(block.width)}
 											{@const gradient = blockGradient(block.tagColors)}
-											{@const offset = drag.offsetOf(block)}
 											{@const joined = block.width > 0}
 											<li
 												in:fade={{ duration: BLOCK_FADE_MS, delay: i * BLOCK_FADE_STAGGER_MS }}
 												class="group absolute inset-y-0 {drag.isMoving(block) ? 'z-20' : ''}"
-												style:left="{block.left}px"
-												style:width="{block.width}px"
-												style:transform={offset !== undefined
-													? `translateX(${offset}px)`
-													: undefined}
+												style={blockLiStyle(block)}
 											>
 												{#if block.width > 0}
 													<svelte:element
 														this={focus ? 'div' : 'a'}
-														href={focus ? undefined : taskHref(block.taskId)}
-														role={focus ? 'group' : undefined}
-														data-task-id={block.taskId}
-														data-block-start={new Date(block.start).toISOString()}
-														draggable="false"
-														aria-label={label}
-														{...tooltipProps(label)}
-														onpointerdown={readonly
-															? undefined
-															: (e: PointerEvent) => drag.startMove(e, block)}
-														onpointermove={readonly ? undefined : drag.moveMove}
-														onpointerup={readonly ? undefined : drag.endMove}
-														onpointercancel={readonly ? undefined : drag.endMove}
-														onclick={(e: MouseEvent) => {
-															if (drag.swallowClick) e.preventDefault();
-														}}
-														ondragstart={(e: DragEvent) => e.preventDefault()}
+														{...blockLinkProps(block, label)}
 														style:background-image={gradient}
+														style:background-size={gradient && block.run
+															? `${block.run.width}px 100%`
+															: undefined}
+														style:background-position={gradient && block.run
+															? `${block.run.left - block.left}px 0`
+															: undefined}
 														class={blockClass(
 															block,
 															TITLE_MIN_PX,
@@ -395,7 +391,7 @@
 															drag.isMoving(block)
 														)}
 													>
-														{#if block.width >= TITLE_MIN_PX}
+														{#if block.width >= TITLE_MIN_PX && !block.untitled}
 															<span class="min-w-0 truncate">{block.title}</span>
 														{/if}
 													</svelte:element>
@@ -465,13 +461,13 @@
 								</ul>
 							{/snippet}
 						</TimelineMenu>
-						{#if drag.placePreview}
+						{#if place.preview}
 							<div
 								aria-hidden="true"
 								data-testid="timeline-place-preview"
 								class="pointer-events-none absolute inset-y-0 z-20 rounded-sm bg-primary/60 ring-2 ring-ring ring-inset"
-								style:left="{drag.placePreview.left}px"
-								style:width="{drag.placePreview.width}px"
+								style:left="{place.preview.left}px"
+								style:width="{place.preview.width}px"
 							></div>
 						{/if}
 					</div>
@@ -495,18 +491,34 @@
 							</span>
 						{/if}
 					{/each}
-					{#if drag.label}
+					{#if label}
 						<span
 							data-testid="timeline-drag-label"
 							class="absolute top-0 z-10 -translate-x-1/2 rounded bg-popover px-1 leading-4 font-medium text-popover-foreground shadow ring-1 ring-foreground/10"
-							style:left="{drag.label.left}px"
+							style:left="{label.left}px"
 						>
-							{drag.label.text}
+							{label.text}
 						</span>
 					{/if}
 				</div>
 			</div>
 		</div>
+		{#if adding}
+			{#key adding.n}
+				{@const n = adding.n}
+				<TimelineAddTask
+					at={adding.at}
+					x={adding.x}
+					y={adding.y}
+					date={toDateKey(new Date(dayMs))}
+					{say}
+					onclose={() => {
+						// A newer panel may be open by now: only close this one.
+						if (adding?.n === n) adding = null;
+					}}
+				/>
+			{/key}
+		{/if}
 		{#if !readonly}
 			<div class="flex shrink-0 items-center gap-0.5">
 				<Button
@@ -515,7 +527,7 @@
 					aria-label="Zoom out"
 					disabled={layout.zoom <= 1}
 					{...tooltipProps('Zoom out')}
-					onclick={() => zoomBy(1 / ZOOM_STEP, width / 2, true)}
+					onclick={zoom.zoomOut}
 				>
 					<Minus />
 				</Button>
@@ -525,7 +537,7 @@
 					aria-label="Zoom in"
 					disabled={layout.zoom >= layout.maxZoom}
 					{...tooltipProps('Zoom in')}
-					onclick={() => zoomBy(ZOOM_STEP, width / 2, true)}
+					onclick={zoom.zoomIn}
 				>
 					<Plus />
 				</Button>
@@ -535,7 +547,7 @@
 					aria-label="Fit the day"
 					disabled={layout.zoom <= 1}
 					{...tooltipProps('Fit the whole day')}
-					onclick={fit}
+					onclick={zoom.fit}
 				>
 					<Maximize />
 				</Button>

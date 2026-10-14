@@ -3,9 +3,7 @@
 	import TimerBar from '$lib/components/shared/TimerBar.svelte';
 	import TimerTime from '$lib/components/shared/TimerTime.svelte';
 	import TrackingDot from '$lib/components/shared/TrackingDot.svelte';
-	import { clock } from '$lib/dates';
 	import { commitTitle } from '$lib/rename';
-	import { day } from '$lib/stores/day';
 	import { tasks } from '$lib/stores/tasks';
 	import { runningTaskId, timer } from '$lib/stores/timer';
 	import { canAdjustDuration, DURATION_STEP, setRunningDuration, timerView } from '$lib/tracking';
@@ -23,7 +21,9 @@
 	{#if $timer && current}
 		<!-- The title is as wide as its text (up to 24rem); the progress bar takes the rest of the row. -->
 		<div class="flex max-w-96 min-w-0 shrink items-center gap-2">
-			<TrackingDot tracking={view.tracking} />
+			<!-- The recording dot pauses the running task (also over time); a break's dot is plain. The negative
+			     margin leaves the 28 px button the dot's own room in the row, so the title stays where it is. -->
+			<TrackingDot tracking={view.tracking} pausable={!view.onBreak} class="-m-[9px]" />
 			<!-- The hidden copy of the title sizes the grid cell, so the input grows with its text. -->
 			<div
 				data-value={current.title}
@@ -51,10 +51,5 @@
 				onchange={(duration) => setRunningDuration(current, duration)}
 			/>
 		{/if}
-	{/if}
-	{#if $day}
-		<span class="ml-auto text-xs text-muted-foreground/70">
-			Started at {clock(new Date($day.startedAt))}
-		</span>
 	{/if}
 </div>

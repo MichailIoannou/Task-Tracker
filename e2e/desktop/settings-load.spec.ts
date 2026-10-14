@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { calls, openApp } from '../helpers';
 
-test('Settings still opens and shows its controls when one settings command fails', async ({ page }) => {
+test('Settings still opens and shows its controls when one settings command fails', async ({
+	page
+}) => {
 	await openApp(page, '/today');
 	// Only the window-decorations read fails, as on a backend that does not have the command.
 	await page.evaluate(() => {
@@ -20,5 +22,7 @@ test('Settings still opens and shows its controls when one settings command fail
 
 	// The failure is logged to the backend rather than swallowed.
 	const logged = (await calls(page, 'log_message')).map((c) => String(c.args.message));
-	expect(logged.some((m) => m.includes('Could not read the window decorations setting'))).toBe(true);
+	expect(logged.some((m) => m.includes('Could not read the window decorations setting'))).toBe(
+		true
+	);
 });

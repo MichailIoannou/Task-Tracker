@@ -1,12 +1,13 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import MinusIcon from '@lucide/svelte/icons/minus';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import XIcon from '@lucide/svelte/icons/x';
 
-	// The app's own title bar, shown while the native decorations are off (Settings → Appearance).
+	// The app's own title bar, shown while the native decorations are off (Settings → Appearance). It holds the whole header (children: tabs and buttons), then the window controls.
+	let { children }: { children: Snippet } = $props();
 	const win = getCurrentWindow();
 	let maximized = $state(false);
 
@@ -32,16 +33,16 @@
 	});
 
 	const button =
-		'inline-flex h-full w-8 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset [&_svg]:size-3.5 [&_svg]:stroke-[1.5]';
+		'inline-flex h-full w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset [&_svg]:size-4 [&_svg]:stroke-[1.5]';
 </script>
 
 <div
 	data-testid="title-bar"
 	data-tauri-drag-region
-	class="flex h-7 shrink-0 items-center border-b border-border bg-card pl-2.5 select-none"
+	class="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-3 select-none lg:gap-6 lg:px-4"
 >
-	<span class="pointer-events-none text-xs font-medium text-foreground">Task Tracker</span>
-	<div class="ml-auto flex h-full">
+	{@render children()}
+	<div class="-mr-3 ml-6 flex h-full self-stretch lg:-mr-4 lg:ml-10">
 		<button type="button" class={button} aria-label="Minimize" onclick={() => win.minimize()}>
 			<MinusIcon />
 		</button>

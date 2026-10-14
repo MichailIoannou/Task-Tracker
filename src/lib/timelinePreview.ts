@@ -6,11 +6,21 @@ import {
 	resizePlannedEnd,
 	MINUTE,
 	resizeStretches,
+	roundToMinute,
 	setTrackedRange,
 	occ,
 	type Edge
 } from './timelineRules';
 import type { TimelineBlock } from './timeline';
+
+/** The index in `blocks` of the block a change `c` is about (not `skip`), or -1. */
+function changeIndex(
+	blocks: TimelineBlock[],
+	c: { taskId: string; from: number },
+	skip = -1
+): number {
+	return blocks.findIndex((k, n) => n !== skip && k.taskId === c.taskId && k.start === c.from);
+}
 
 /** A resize in progress: where the dragged edge ends up and which neighbour edge it pushes. */
 export interface ResizePreview {
@@ -40,8 +50,7 @@ export function resizePreview(
 	if ('error' in res) return null;
 	const own = res.changes.find((c) => c.taskId === b.taskId && c.from === b.start);
 	const to = own ? (edge === 'start' ? own.start : own.end) : edge === 'start' ? b.start : b.end;
-	const indexOf = (c: { taskId: string; from: number }) =>
-		blocks.findIndex((k) => k.taskId === c.taskId && k.start === c.from);
+	const indexOf = (c: { taskId: string; from: number }) => changeIndex(blocks, c);
 	const removed = res.changes
 		.filter((c) => c.removed)
 		.map(indexOf)
@@ -60,22 +69,54 @@ export function resizePreview(
 	};
 }
 
+/** A move in progress: the moved block's new span, and what it does to the blocks it lands on. */
+export interface MovePreview {
+	start: number;
+	end: number;
+	/** Indices (in `blocks`) of the blocks it covers whole: consumed, gone once released. */
+	removed: number[];
+	/** The blocks it trims (index and new span); a block it lands inside (split) is not among them. */
+	cut: { index: number; start: number; end: number }[];
+	/** Indices of the blocks it takes time from (cut, split or consumed). */
+	taken: number[];
+}
+
 /**
  * Where dragging the body of `blocks[i]` so that its start is at `want` lands (`moveStretch`, the
- * backend's rule): the new span, or null when the rule refuses (the running block).
+ * backend's rule; `steal` false keeps it between its neighbours): the new span and the blocks it
+ * takes time from, or null when the rule refuses (the running block, no room).
  */
 export function movePreview(
 	blocks: TimelineBlock[],
 	i: number,
 	want: number,
-	now: number
-): { start: number; end: number } | null {
+	now: number,
+	steal = true
+): MovePreview | null {
 	const b = blocks[i];
 	if (!b) return null;
-	const res = moveStretch(blocks, b, want, now);
+	const res = moveStretch(blocks, b, want, now, steal);
 	if ('error' in res) return null;
 	const own = res.changes.find((c) => c.taskId === b.taskId && c.from === b.start);
-	return own ? { start: own.start, end: own.end } : { start: b.start, end: b.end };
+	// Joined into a block of its own task, it is drawn as the joined block.
+	const joined = res.changes.find((c) => c.taskId === b.taskId && !c.removed && !c.added);
+	const span = own && !own.removed ? own : (joined ?? b);
+	const indexOf = (c: { taskId: string; from: number }) => changeIndex(blocks, c, i);
+	// A block with a new tail (`added`) was split: it is drawn whole, under the moved block.
+	const split = new Set(res.changes.filter((c) => c.added).map((c) => c.taskId));
+	const others = res.changes
+		.filter((c) => !c.added)
+		.map((c) => ({ c, index: indexOf(c) }))
+		.filter(({ index }) => index >= 0);
+	return {
+		start: span.start,
+		end: span.end,
+		removed: others.filter(({ c }) => c.removed).map(({ index }) => index),
+		cut: others
+			.filter(({ c }) => !c.removed && !split.has(c.taskId))
+			.map(({ c, index }) => ({ index, start: c.start, end: c.end })),
+		taken: others.map(({ index }) => index)
+	};
 }
 
 /**
@@ -127,6 +168,6 @@ export function rangePreview(
 	if (!b) return null;
 	const next = blocks[i + 1];
 	const hi = next ? Math.max(next.start, occ(b)) : Infinity;
-	const to = Math.min(Math.max(Math.round(want / MINUTE) * MINUTE, b.start + MINUTE), now, hi);
+	const to = Math.min(Math.max(roundToMinute(want), b.start + MINUTE), now, hi);
 	return 'error' in setTrackedRange(blocks, b, b.start, to, now) ? null : to;
 }

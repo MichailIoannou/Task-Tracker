@@ -1,6 +1,6 @@
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Serialize, Clone, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -19,9 +19,12 @@ pub struct Timer {
     pub prior_duration: Option<f64>,
 }
 
-/// Rounds seconds to the nearest 15 minutes.
-pub fn round_quarter_secs(secs: u64) -> u64 {
-    (secs + 450) / 900 * 900
+/// A quarter of an hour in seconds (`QUARTER_SECS` in utils.ts).
+pub const QUARTER_SECS: u64 = 900;
+
+/// Rounds seconds to the nearest minute.
+pub fn round_minute_secs(secs: u64) -> u64 {
+    (secs + 30) / 60 * 60
 }
 
 /// The timer as kept in `data.json`, with the moment it was saved so the time the app was
@@ -90,6 +93,20 @@ pub fn tick_secs(gap: Duration, catch_up: bool) -> u64 {
     }
 }
 
+/// When the once-a-second thread wakes next: a second after it was due this time (`due`), not a
+/// second after `now`, so the sleep's overshoot and the time the thread's own work takes are not
+/// lost (sleeping a full second every round counted about 1.6 s too few per hour on Windows). When
+/// it is a second or more behind (the machine was suspended, the thread stalled) the rhythm starts
+/// again from `now`: the ticks missed that way are not made up one after another.
+pub fn next_tick(due: Instant, now: Instant) -> Instant {
+    let next = due + Duration::from_secs(1);
+    if next <= now {
+        now + Duration::from_secs(1)
+    } else {
+        next
+    }
+}
+
 /// Whether going from `before` to `after` elapsed seconds crossed a full minute (the heartbeat
 /// save is due), even if a jump skipped the exact boundary.
 pub fn crosses_minute(before: u64, after: u64) -> bool {
@@ -99,15 +116,16 @@ pub fn crosses_minute(before: u64, after: u64) -> bool {
 /// Splits `secs` to add into (before the midnight roll-over, after it). `Store::roll_over` splits
 /// the timer at midnight from its elapsed time, which must therefore already include the time
 /// up to now; the last second is added afterwards, to the new day's timer, as it always was.
-pub fn split_for_rollover(secs: u64, new_day: bool) -> (u64, u64) {
-    if new_day {
-        (secs.saturating_sub(1), secs.min(1))
-    } else {
-        (0, secs)
-    }
+pub fn split_for_rollover(secs: u64) -> (u64, u64) {
+    (secs.saturating_sub(1), secs.min(1))
 }
 
 impl Timer {
+    /// Whether the timer runs on the task `id` (a break timer included).
+    pub fn times_task(&self, id: &str) -> bool {
+        self.task_id == id
+    }
+
     pub fn new(task_id: String, planned_secs: u64, elapsed_secs: u64) -> Self {
         Timer {
             task_id,
@@ -145,13 +163,6 @@ impl Timer {
         !self.is_break && before < self.planned_secs && self.elapsed_secs >= self.planned_secs
     }
 
-    /// Advances one second (see `advance`). The tick thread uses `advance` directly; this is the
-    /// one-second step the tests count with.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn tick(&mut self) -> bool {
-        self.advance(1)
-    }
-
     /// Elapsed time minus `backdated_secs`, which were already given to a new task when
     /// switching to it, so only the rest is credited to this one.
     pub fn secs_before(&self, backdated_secs: u64) -> u64 {
@@ -166,6 +177,13 @@ impl Timer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl Timer {
+        /// The one-second step the tests count with (the tick thread uses `advance`).
+        fn tick(&mut self) -> bool {
+            self.advance(1)
+        }
+    }
 
     fn at(secs: i64) -> DateTime<Local> {
         use chrono::TimeZone;
@@ -224,17 +242,17 @@ mod tests {
     }
 
     #[test]
-    fn rounds_to_nearest_quarter_hour() {
+    fn rounds_to_nearest_minute() {
         let cases = [
             (0, 0),
-            (449, 0),
-            (450, 900),
-            (14 * 60, 900),
-            (3 * 60, 0),
-            (23 * 60, 1800),
+            (29, 0),
+            (30, 60),
+            (35 * 60, 35 * 60),
+            (40 * 60 + 29, 40 * 60),
+            (23 * 60 + 31, 24 * 60),
         ];
         for (secs, rounded) in cases {
-            assert_eq!(round_quarter_secs(secs), rounded, "{secs}");
+            assert_eq!(round_minute_secs(secs), rounded, "{secs}");
         }
     }
 
@@ -312,6 +330,26 @@ mod tests {
     }
 
     #[test]
+    fn the_next_tick_is_a_second_after_the_last_was_due_so_lateness_does_not_add_up() {
+        let due = Instant::now();
+        let ms = Duration::from_millis;
+        // On time, or late by part of a second: the rhythm holds.
+        assert_eq!(next_tick(due, due), due + ms(1000));
+        assert_eq!(next_tick(due, due + ms(15)), due + ms(1000));
+        assert_eq!(next_tick(due, due + ms(999)), due + ms(1000));
+        // A thousand rounds, each 15 ms late, end a thousand seconds after the first was due.
+        let mut next = due;
+        for _ in 0..1000 {
+            next = next_tick(next, next + ms(15));
+        }
+        assert_eq!(next, due + Duration::from_secs(1000));
+        // A second or more behind (a suspended machine): start again from now, nothing is replayed.
+        assert_eq!(next_tick(due, due + ms(1000)), due + ms(2000));
+        let woke = due + Duration::from_secs(3600);
+        assert_eq!(next_tick(due, woke), woke + ms(1000));
+    }
+
+    #[test]
     fn a_jump_over_a_minute_boundary_still_saves() {
         assert!(crosses_minute(59, 60));
         assert!(crosses_minute(50, 500));
@@ -321,10 +359,8 @@ mod tests {
 
     #[test]
     fn the_gap_is_added_before_the_rollover_except_the_last_second() {
-        assert_eq!(split_for_rollover(3600, true), (3599, 1));
-        assert_eq!(split_for_rollover(1, true), (0, 1));
-        assert_eq!(split_for_rollover(3600, false), (0, 3600));
-        assert_eq!(split_for_rollover(1, false), (0, 1));
+        assert_eq!(split_for_rollover(3600), (3599, 1));
+        assert_eq!(split_for_rollover(1), (0, 1));
     }
 
     #[test]

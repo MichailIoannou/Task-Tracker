@@ -17,7 +17,7 @@ pub(crate) fn err(e: impl ToString) -> String {
 
 /// `"title"` for log messages, or `deleted task` if the task is gone.
 pub(crate) fn quoted_title(store: &Store, id: &str) -> String {
-    match store.tasks.iter().find(|t| t.id == id) {
+    match store.task(id) {
         Some(task) => format!("\"{}\"", task.title),
         None => "deleted task".to_string(),
     }
@@ -41,7 +41,7 @@ pub fn create_task(app: AppHandle, task: NewTask) -> Result<Task, String> {
                 "task \"{}\" already existed that day; merged",
                 created.title
             ));
-            c.changes.updated.push(created.clone());
+            c.changes.record_updated(created.clone());
         } else {
             c.log(format!("task \"{}\" created", created.title));
             c.changes.created.push(created.clone());
@@ -56,8 +56,8 @@ pub fn update_task(app: AppHandle, task: Task) -> Result<Task, String> {
         let running = c
             .timer
             .as_ref()
-            .is_some_and(|t| t.task_id == task.id && !t.is_break);
-        let before = c.store.tasks.iter().find(|t| t.id == task.id).cloned();
+            .is_some_and(|t| t.times_task(&task.id) && !t.is_break);
+        let before = c.store.task(&task.id).cloned();
         let updated = c.store.update_task(task, running)?;
         if let Some(old) = before.as_ref().filter(|old| old.title != updated.title) {
             c.log(format!("task \"{}\" renamed to \"{}\"", old.title, updated.title));
@@ -65,7 +65,7 @@ pub fn update_task(app: AppHandle, task: Task) -> Result<Task, String> {
         if let Some(line) = before.and_then(|old| move_message(&old, &updated)) {
             c.log(line);
         }
-        c.changes.updated.push(updated.clone());
+        c.changes.record_updated(updated.clone());
         tracking::sync_planned_time(c, &updated);
         Ok(updated)
     })
@@ -76,7 +76,7 @@ pub fn delete_task(app: AppHandle, id: String) -> Result<(), String> {
     apply(&app, |c| {
         // A timer must not outlive its task (ended first, while the title can still be logged).
         let taken_over = tracking::end_timer_of_deleted(c, &id);
-        let title = c.store.tasks.iter().find(|t| t.id == id).map(|t| t.title.clone());
+        let title = c.store.task(&id).map(|t| t.title.clone());
         // Tracked time stays as a break task, unless the live break just took it over.
         let kept = c.store.delete_task_keeping_time(&id, !taken_over)?;
         if let Some(title) = title {
@@ -107,7 +107,7 @@ pub fn merge_tasks(app: AppHandle, keep_id: String, absorbed_id: String) -> Resu
         }
         c.log(format!("task {absorbed} merged into \"{}\"", merged.title));
         c.changes.deleted.push(absorbed_id);
-        c.changes.updated.push(merged.clone());
+        c.changes.record_updated(merged.clone());
         Ok(merged)
     })
 }

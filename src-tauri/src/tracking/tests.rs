@@ -27,7 +27,7 @@ struct Harness {
 }
 
 /// The fixed instant every test starts at: a fixed date (nothing depends on the real one, so no
-/// test can straddle midnight or a changing day) at a quarter hour and 7 minutes.
+/// test can straddle midnight or a changing day) at 10:07.
 fn t0() -> chrono::DateTime<chrono::Local> {
     use chrono::TimeZone;
     chrono::Local.with_ymd_and_hms(2026, 10, 9, 10, 7, 0).unwrap()
@@ -51,7 +51,7 @@ impl Drop for Harness {
 }
 
 impl Harness {
-    // The day started on the quarter hour (10:00), so it has no late seconds; the clock is at 10:07.
+    // The day started at 10:00; the clock is at 10:07.
     fn new() -> Self {
         let h = Self::without_day();
         h.app
@@ -59,7 +59,7 @@ impl Harness {
             .store
             .lock()
             .unwrap()
-            .start_day(crate::day::floor_quarter_hour(now()));
+            .start_day(now() - chrono::Duration::minutes(7));
         h
     }
 
@@ -75,10 +75,6 @@ impl Harness {
             .lock()
             .unwrap()
             .min_segment_secs = secs;
-    }
-
-    fn set_time(&self, t: chrono::DateTime<chrono::Local>) {
-        crate::clock::set(Some(t));
     }
 
     fn without_day() -> Self {
@@ -277,6 +273,35 @@ fn starting_a_task_starts_the_day_and_the_timer() {
 }
 
 #[test]
+fn a_day_stopped_and_started_again_at_once_leaves_the_task_one_stretch() {
+    let h = Harness::new();
+    let secs = chrono::Duration::seconds;
+    let task = h.add_task("Write", 1.0);
+    h.start(&task.id, None);
+    h.advance(secs(600));
+    h.set_elapsed(600);
+    h.stop_day();
+    // The day starts again a second later (on a break), the task two seconds after that; the
+    // break's timer ticked once in between.
+    h.advance(secs(1));
+    h.start_day();
+    h.advance(secs(2));
+    h.set_elapsed(1);
+    h.start(&task.id, None);
+    assert_eq!(h.timer().unwrap().elapsed_secs, 601);
+    // Ten more minutes on the clock, of which the timer missed two seconds (a restart of the app).
+    h.advance(secs(600));
+    h.set_elapsed(601 + 598);
+    h.stop_day();
+    let t = h.task(&task.id).unwrap();
+    // One stretch from the first start to the last stop, and the seconds in between count.
+    assert_eq!(t.stretches.len(), 1);
+    assert_eq!(t.stretches[0].secs(), 1203);
+    assert_eq!(t.tracked_secs, 1203);
+    assert!(h.breaks().is_empty());
+}
+
+#[test]
 fn pause_starts_a_break_on_a_live_break_task_and_resume_returns_to_the_task() {
     let h = Harness::new();
     let task = h.add_task("Write", 1.0);
@@ -295,7 +320,7 @@ fn pause_starts_a_break_on_a_live_break_task_and_resume_returns_to_the_task() {
         (breaks[0].id.as_str(), TaskStatus::InProgress)
     );
     let credited = h.task(&task.id).unwrap();
-    assert_eq!((credited.duration, credited.tracked), (0.25, true));
+    assert_eq!((credited.duration, credited.tracked), (1200.0 / 3600.0, true));
     assert!(!h.day_frozen());
     let events = h.take_events();
     assert_eq!(count(&events, "task-created"), 1);
@@ -315,10 +340,10 @@ fn pause_starts_a_break_on_a_live_break_task_and_resume_returns_to_the_task() {
         (task.id.as_str(), false)
     );
     let done = h.task(&breaks[0].id).unwrap();
-    assert_eq!((done.status, done.duration), (TaskStatus::Done, 0.25));
+    assert_eq!((done.status, done.duration), (TaskStatus::Done, 1200.0 / 3600.0));
     assert!(!h.day_frozen());
     // a tracked task continues from its exact time (20:00); a 20:00 break keeps all its time
-    assert_eq!((timer.elapsed_secs, timer.planned_secs), (1200, 1800));
+    assert_eq!((timer.elapsed_secs, timer.planned_secs), (1200, 2100));
     let events = h.take_events();
     assert_eq!(count(&events, "task-updated"), 2);
     assert_eq!(count(&events, "task-deleted"), 0);
@@ -425,32 +450,12 @@ fn starting_a_break_tagged_task_times_it_as_a_break_and_resume_returns_to_the_pr
 }
 
 #[test]
-fn a_break_tagged_task_as_the_first_start_takes_no_late_time_and_has_nothing_to_resume() {
-    // A day started 400 s after its quarter hour, so its first start has 400 late seconds to take
-    // (the same set-up as `late_first_start_goes_to_the_first_task`, but through the tracking path).
-    let start_late_day = |h: &Harness| {
-        let state = h.app.state::<AppState>();
-        let mut store = state.store.lock().unwrap();
-        let now = crate::day::floor_quarter_hour(now()) + chrono::Duration::seconds(400);
-        h.set_time(now);
-        store.start_day(now);
-        assert_eq!(store.day(&today_key()).unwrap().late_secs, 400);
-    };
-    let late_secs = |h: &Harness| {
-        let state = h.app.state::<AppState>();
-        let store = state.store.lock().unwrap();
-        store.day(&today_key()).unwrap().late_secs
-    };
-
-    // Control: an ordinary first task on the same day absorbs the late seconds.
-    let control = Harness::without_day();
-    start_late_day(&control);
-    let task = control.add_task("Write", 1.0);
-    control.start(&task.id, None);
-    assert_eq!(control.timer().unwrap().elapsed_secs, 400);
-
+fn a_break_tagged_task_as_the_first_start_has_nothing_to_resume() {
     let h = Harness::without_day();
-    start_late_day(&h);
+    {
+        let state = h.app.state::<AppState>();
+        state.store.lock().unwrap().start_day(now());
+    }
     let brk = {
         let state = h.app.state::<AppState>();
         let mut store = state.store.lock().unwrap();
@@ -470,11 +475,9 @@ fn a_break_tagged_task_as_the_first_start_takes_no_late_time_and_has_nothing_to_
         (true, None, 0)
     );
     assert_eq!(h.task(&brk.id).unwrap().tracked_secs, 0);
-    assert_eq!(late_secs(&h), 400);
     // nothing to resume: the break keeps running
     h.resume();
     assert!(h.timer().unwrap().is_break);
-    assert_eq!(late_secs(&h), 400);
 }
 
 #[test]
@@ -548,8 +551,8 @@ fn a_back_dated_start_begins_with_the_given_time_and_is_not_credited_to_the_prev
         (timer.task_id.as_str(), timer.elapsed_secs, timer.planned_secs),
         (b.id.as_str(), 1800, 3600)
     );
-    // only the 10 minutes before the back-dated time go to A (rounded to a quarter hour)
-    assert_eq!(h.task(&a.id).unwrap().duration, 0.25);
+    // only the 10 minutes before the back-dated time go to A
+    assert_eq!(h.task(&a.id).unwrap().duration, 600.0 / 3600.0);
     assert!(h.breaks().is_empty());
 }
 
@@ -699,7 +702,17 @@ fn placing_a_task_that_reaches_now_starts_the_day() {
     let task = h.add_task("Write", 1.0);
     h.take_events();
     let from = (now() - chrono::Duration::minutes(7)).to_rfc3339();
+    let logged = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = logged.clone();
+    h.app.listen_any("log-added", move |e| {
+        sink.lock().unwrap().push(e.payload().to_string())
+    });
     crate::timeline::place_task_with(h.app.handle(), task.id.clone(), from).unwrap();
+    assert!(logged
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|l| l.contains("started time tracking")));
     assert!(h
         .app
         .state::<AppState>()
