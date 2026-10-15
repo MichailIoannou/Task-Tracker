@@ -138,7 +138,7 @@ def claude(prompt, model, effort, name, session, logfile, timeout, role, extra=(
                "--name", name, "--session-id", session, "--settings", OFF_LIMITS, *extra]
     with open(logfile, "w", encoding="utf-8") as out:
         process = subprocess.Popen(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                   **OWN_GROUP)
+                                   env={**os.environ, "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0"}, **OWN_GROUP)
         board.start(role, session, process)
         with children_lock:
             children.add(process)

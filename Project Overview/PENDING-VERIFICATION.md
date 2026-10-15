@@ -171,7 +171,7 @@ Fixes and features that Claude could **not check** and is not sure really work â
   Try: Drag a task into another's middle (splits), past its far end, toward the running block
 
 - **UI Kit showcase run by hand** (2026-10-14 02:31)
-  Changed: New sibling project Task-Tracker-UI-Kit
+  Changed: New sibling project UI-Kit
   Try: bun run dev there; change a colour, Save; try bun run tauri dev
 
 - **UI Kit import and export in browser** (2026-10-14 03:34)
@@ -193,3 +193,27 @@ Fixes and features that Claude could **not check** and is not sure really work â
 - **Theme colours unchanged after token refactor** (2026-10-14 04:12)
   Changed: Catppuccin and Islands inherit color-mix from app.css
   Try: Switch Nord, Catppuccin, Islands in light and dark: card text, popover text, input borders as before
+
+- **Move running task's planned block past now** (2026-10-14 21:48)
+  Changed: Planned blocks can now be dragged around the running block
+  Try: Plan the running task in the future, drag that block around now; check the running block shows once without overlap
+
+- **Task card held at strip edge extends day** (2026-10-14 21:48)
+  Changed: Task drop from list now extends the day at either edge
+  Try: Drag a task card to the right edge, hold, drop; check the strip does not jump back; repeat at the left edge
+
+- **Move future planned block earlier and later** (2026-10-14 21:53)
+  Changed: Cases show it works; no code change
+  Try: Drag a planned block after now both earlier and later, with a task running and with none; if it still lands at now, export its stretch (start/end) from data.json
+
+- **Planned part cut while dragging start edge** (2026-10-14 22:03)
+  Changed: Drag preview now cuts the earlier block's plan
+  Try: p 09:00-09:30 planned to 10:00, b 10:00-10:30: drag b's start to 09:45; p's planned part should stop at 09:45 during and after the drag
+
+- **Popup shortcuts need a click first** (2026-10-15 15:21)
+  Changed: Keys added in the popup; popup is shown without focus
+  Try: Open the popup, click it, try space, = , - and a letter, Enter, Esc
+
+- **Popup tag search layout** (2026-10-15 15:26)
+  Changed: Search field added beside 3 tag pills
+  Try: Start a task in the popup, type 'wo', Enter, another tag, Enter; check long tag names fit on one line

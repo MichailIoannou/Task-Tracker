@@ -16,8 +16,6 @@
 // - The minimum segment is not clamped to 0..=3600 on set (settings.rs `set_min_segment_secs`).
 // - `add_break_at` does not move the day's start as `applyChanges` does.
 // - `place_task_at` starts no timer and no day, where Rust's `place_task` begins timing when the rules say `running`.
-// - The running block is not derived from the timer: the timed task's last saved stretch stands in for it
-//   (timeline.rs `blocks`).
 // - The window frame follows the setting at once on every platform. Rust does so only where the platform
 //   allows (not Wayland, not the phone); elsewhere the change waits for the next start (settings.rs).
 // - No crediting on a normal task switch or on pause: the session is not credited to the task it leaves
@@ -25,7 +23,8 @@
 // - No midnight rollover: a timer running past midnight is not split (day.rs `roll_over`).
 // - No normalise pass: timeline edits do join touching stretches (through the shared rules), but other edits do not, and the day start is trimmed but the late-start lead-in (`late_secs`) is not kept
 //   (changes.rs `normalise`, which the Rust `apply` runs after every operation).
-// - `blocksOf` does not cut a stretch crossing midnight at the day's bounds, as Rust's `blocks` does (timeline.rs).
+// - Nothing is written when a timer starts (Rust writes the open stretch when the timer stops): an edit of
+//   an open block with no saved stretch only moves the timer's elapsed time (as Rust's `set_start`).
 
 import type { DayTracker, Tag, Task, Timer } from '../src/lib/types';
 import type { EditResult, RuleBlock } from '../src/lib/timelineRules';
@@ -366,33 +365,29 @@ export function installFakeBackend({
 	}
 
 	// The timeline commands apply the shared rules (`src/lib/timelineRules.ts`, injected as
-	// `window.__timelineRules` by `e2e/fake/timelineRules.ts`); every saved stretch is a block and
-	// the last stretch of the timed task stands for the running block.
-	// Differs from Rust's `blocks()`: there the open block is derived from the timer (it starts at
-	// now - (elapsed - tracked)) and a stretch is written only when the timer stops. Here nothing is
-	// written when a timer starts, so the timed task's last saved stretch stands in for the open
-	// block. Enough for the specs: they edit saved stretches, and `applyChanges` moves the timer's
-	// elapsed with them, as `settle` does. No spec drags the running block.
+	// `window.__timelineRules` by `e2e/fake/timelineRules.ts`); every stretch is a block and
+	// the timed task's open block is derived from the timer by the same rule as the app's (`taskSpans`).
 	// The open-block rule itself is owned by `blocks()` in src-tauri/src/blocks.rs.
 	const rules = () => w.__timelineRules as typeof import('../src/lib/timelineRules');
-	// Keeps a task's stretches in order: `blocksOf` takes the timed task's last stretch as the running block.
+	// Keeps a task's stretches in order: `taskSpans` continues the timed task's last stretch touching the timer's start into the running block.
 	const sortStretches = (task: Task) =>
 		task.stretches.sort((m, n) => Date.parse(m.start) - Date.parse(n.start));
 	const blocksOf = (onDayOf?: string): (RuleBlock & { task: Task; i: number })[] =>
 		state.tasks
 			.flatMap((task) =>
-				task.stretches.map((st, i) => ({
-					task,
-					i,
-					taskId: task.id,
-					start: Date.parse(st.start),
-					end: Date.parse(st.end),
-					...(st.planEnd && Date.parse(st.planEnd) > Date.parse(st.end)
-						? { planEnd: Date.parse(st.planEnd) }
-						: {}),
-					isBreak: isBreakTask(task),
-					running: state.timer?.taskId === task.id && i === task.stretches.length - 1
-				}))
+				rules()
+					.taskSpans(task, state.timer, Date.now())
+					.map((s, i) => ({
+						task,
+						i,
+						taskId: task.id,
+						start: s.start,
+						end: s.end,
+						...(s.planEnd && s.planEnd > s.end ? { planEnd: s.planEnd } : {}),
+						isBreak: isBreakTask(task),
+						running: s.running,
+						solidEnd: s.solidEnd
+					}))
 			)
 			.filter(
 				(b) => !onDayOf || new Date(b.start).toDateString() === new Date(onDayOf).toDateString()
@@ -423,7 +418,16 @@ export function installFakeBackend({
 				gone.push(b);
 				continue;
 			}
-			delta.set(b.task, (delta.get(b.task) ?? 0) + (c.end - c.start - (b.end - b.start)) / 1000);
+			const secs = (c.end - c.start - (b.end - b.start)) / 1000;
+			if (!b.task.stretches[b.i]) {
+				// The open block with nothing saved: only the timer's elapsed time moves (Rust `set_start`).
+				if (state.timer?.taskId === b.taskId) {
+					state.timer.elapsedSecs = Math.max(0, state.timer.elapsedSecs + secs);
+					announceTimer();
+				}
+				continue;
+			}
+			delta.set(b.task, (delta.get(b.task) ?? 0) + secs);
 			// The planned end stays with the stretch unless the change sets it (`resizePlannedEnd`).
 			const plan =
 				c.planEnd === undefined
@@ -684,6 +688,7 @@ export function installFakeBackend({
 			}
 			state.timer = {
 				taskId,
+				// 25 minutes when the task has no plan: `DEFAULT_PLAN_SECS` in day.rs.
 				plannedSecs: Math.round((task.duration || 25 / 60) * 3600) + extra,
 				elapsedSecs: (task.tracked ? task.trackedSecs : (elapsedSecs ?? 0)) + extra,
 				isBreak: false,
@@ -732,8 +737,8 @@ export function installFakeBackend({
 			const t = find(taskId);
 			const i = findStretch(t, stretchStart);
 			if (!t || i < 0) throw 'That block no longer exists';
-			// The running block is the timed task's last stretch (see `blocksOf`); Rust refuses it too.
-			if (state.timer?.taskId === taskId && i === t.stretches.length - 1) {
+			// Only the open block is refused (Rust `saved_not_open`): the stretch it continues, or none.
+			if (blocksOf().some((b) => b.task === t && b.i === i && b.running)) {
 				throw 'The running block cannot be deleted';
 			}
 			const [gone] = t.stretches.splice(i, 1);

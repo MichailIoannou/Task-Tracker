@@ -3,7 +3,9 @@
 	import { listen } from '@tauri-apps/api/event';
 	import { crossfade } from 'svelte/transition';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
-	import { autoShowPopup, dismissPopup, updateTask } from '$lib/api';
+	import { autoShowPopup, dismissPopup, pauseTimer, resumeTimer, updateTask } from '$lib/api';
+	import { popupKeyAction } from '$lib/popupKeys';
+	import { searchTags, tagKeyAction } from '$lib/tagPicker';
 	import { submitNewTask } from '$lib/newTask';
 	import { tags, tasks } from '$lib/stores/tasks';
 	import type { Tag } from '$lib/types';
@@ -16,7 +18,9 @@
 	import TrackingDot from '$lib/components/shared/TrackingDot.svelte';
 	import {
 		canAdjustDuration,
+		currentTimerAction,
 		DURATION_STEP,
+		stepDuration,
 		setRunningDuration,
 		popupIdleHides,
 		popupShouldShow,
@@ -59,7 +63,47 @@
 	function resetInput() {
 		taggingId = '';
 		text = '';
+		tagQuery = '';
 	}
+
+	// The tag search shares the picker's key rules (`tagKeyAction`): Enter toggles the highlighted
+	// match and stays in the field so several tags can follow; Enter on an empty field leaves it.
+	let tagQuery = $state('');
+	let tagInput = $state<HTMLInputElement>();
+	let rawActive = $state(0);
+	const matches = $derived(searchTags($tags, tagQuery));
+	const active = $derived(Math.min(rawActive, Math.max(matches.length - 1, 0)));
+	// While searching, the matches take the place of the recent tags.
+	const shownTags = $derived(tagQuery.trim() === '' ? options : matches);
+	function onTagKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			tagQuery = '';
+			tagInput?.blur();
+			return;
+		}
+		const action = tagKeyAction({
+			key: e.key,
+			query: tagQuery,
+			matchCount: matches.length,
+			active,
+			canCreate: false,
+			selectedCount: 0
+		});
+		if (action.type === 'move') {
+			e.preventDefault();
+			rawActive = action.index;
+		} else if (action.type === 'enter') {
+			e.preventDefault();
+			if (action.then === 'select-active') toggleTag(matches[active].id);
+			tagQuery = '';
+		} else if (e.key === 'Enter') {
+			tagInput?.blur();
+		}
+	}
+	// The step accepts typing straight away.
+	$effect(() => {
+		if (tagging) tagInput?.focus();
+	});
 
 	// Being shown again from outside (header button, --show-popup) changes nothing the auto-hide
 	// effect depends on, so count it as activity to restart its countdown. The popup is shown
@@ -104,14 +148,14 @@
 			shownFor = taskId;
 			autoShowPopup();
 		}
-		if (!popupIdleHides(tracking, text)) return;
+		if (!popupIdleHides(tracking, text + tagQuery)) return;
 		const handle = setTimeout(() => getCurrentWindow().hide(), IDLE_MS);
 		return () => clearTimeout(handle);
 	});
 
 	// Starts `title` with the tags of the past task of that name (when there is one).
 	async function submit(title = text) {
-		const offered = recentTags($tasks, $tags);
+		const offered = recentTags($tasks, $tags, 3);
 		const tagIds = suggest.tagIdsFor(title);
 		try {
 			const created = await submitNewTask(
@@ -141,11 +185,54 @@
 		dismissPopup();
 	}
 
+	let input = $state<HTMLInputElement>();
+
+	// Enter / Esc leave typing mode (the input loses focus), which turns the shortcuts back on.
 	function onkeydown(e: KeyboardEvent) {
-		if (e.key === 'Enter') submit();
-		else if (e.key === 'Escape') text = '';
+		if (e.key === 'Enter') {
+			submit();
+			input?.blur();
+		} else if (e.key === 'Escape') {
+			text = '';
+			input?.blur();
+		}
+	}
+
+	// Shortcuts work only outside typing mode (no text field focused).
+	function shortcut(e: KeyboardEvent) {
+		const el = e.target;
+		if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) return;
+		const action = popupKeyAction(e);
+		if (!action) return;
+		if (action === 'type' && tagging && tagInput) {
+			e.preventDefault();
+			tagQuery = e.key;
+			rawActive = 0;
+			tagInput.focus();
+			return;
+		}
+		if (action === 'type') {
+			if (!input) return;
+			e.preventDefault();
+			text = e.key;
+			input.focus();
+			return;
+		}
+		e.preventDefault();
+		if (action === 'toggle-pause') {
+			const timerAction = currentTimerAction($timer);
+			if (timerAction === 'resume') resumeTimer();
+			else if (timerAction === 'pause') pauseTimer();
+		} else if (canAdjustDuration(view) && task) {
+			setRunningDuration(
+				task,
+				stepDuration(task.duration, action === 'longer' ? 1 : -1, DURATION_STEP)
+			);
+		}
 	}
 </script>
+
+<svelte:window onkeydown={shortcut} />
 
 <div
 	role="presentation"
@@ -219,18 +306,29 @@
 	{/if}
 	{#if tagging}
 		<div class="flex min-w-0 flex-wrap items-center gap-1">
-			{#each options as tag (tag.id)}
+			{#each shownTags as tag, i (tag.id)}
 				<button
 					type="button"
+					data-active={tagQuery.trim() !== '' && i === active ? '' : undefined}
 					aria-pressed={taggedIds.includes(tag.id)}
 					class="h-6 rounded-full border px-2 text-xs whitespace-nowrap {taggedIds.includes(tag.id)
 						? `border-transparent ${tagColorClass(tag.color)}`
-						: 'border-input bg-muted text-muted-foreground hover:text-foreground'}"
+						: 'border-input bg-muted text-muted-foreground hover:text-foreground'} data-active:ring-2 data-active:ring-ring"
 					onclick={() => toggleTag(tag.id)}
 				>
 					{tag.name}
 				</button>
 			{/each}
+			<input
+				bind:this={tagInput}
+				bind:value={tagQuery}
+				onkeydown={onTagKeydown}
+				oninput={() => (rawActive = 0)}
+				placeholder="Search tags"
+				aria-label="Search tags"
+				autocomplete="off"
+				class="h-6 min-w-16 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none placeholder:text-hint focus-visible:ring-2 focus-visible:ring-ring"
+			/>
 		</div>
 	{:else}
 		<div class="flex min-w-0 items-center gap-1">
@@ -250,6 +348,7 @@
 			{/if}
 			<div class="relative min-w-0 flex-1">
 				<input
+					bind:this={input}
 					bind:value={text}
 					{onkeydown}
 					placeholder="Start new task"

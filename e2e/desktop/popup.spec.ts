@@ -97,6 +97,31 @@ test('the tag step after a new task shows the recent tags with no Done button', 
 	expect(created.args.task).toMatchObject({ title: 'Write the release notes' });
 });
 
+test('the tag step has a search field: typing finds tags, Enter selects, several in a row', async ({
+	page
+}) => {
+	await openApp(page, '/popup');
+	await startTimer(page, 'task-1');
+	const input = page.getByRole('textbox', { name: 'Start new task' });
+	await input.fill('Search tags task');
+	await input.press('Enter');
+
+	const search = page.getByRole('textbox', { name: 'Search tags' });
+	await expect(search).toBeVisible();
+	await expect(search).toBeFocused();
+	// Fewer recent tags make room for the field.
+	expect(await page.locator('button[aria-pressed]').count()).toBeLessThanOrEqual(3);
+
+	await page.keyboard.type('wor');
+	await page.keyboard.press('Enter');
+	await expect(search).toHaveValue('');
+	await expect(page.getByRole('button', { name: 'Work', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(search).toBeFocused();
+});
+
 test('a tracked task with time left hides the popup 3 seconds after the last interaction, though the timer ticks every second', async ({
 	page
 }) => {
@@ -120,4 +145,36 @@ test('a tracked task with time left hides the popup 3 seconds after the last int
 	await expect
 		.poll(async () => (await calls(page, 'plugin:window|hide')).length, { timeout: 10_000 })
 		.toBeGreaterThan(0);
+});
+
+test('shortcuts: space pauses, -/+ change 15 minutes, a letter starts typing, Esc leaves typing', async ({
+	page
+}) => {
+	await openApp(page, '/popup');
+	await startTimer(page, 'task-1');
+	const input = page.getByRole('textbox', { name: 'Start new task' });
+
+	await page.keyboard.press('=');
+	await expect
+		.poll(async () => (await calls(page, 'update_task')).at(-1)?.args.task.duration)
+		.toBe(1.25);
+	await page.keyboard.press('_');
+	await expect
+		.poll(async () => (await calls(page, 'update_task')).at(-1)?.args.task.duration)
+		.toBe(1);
+
+	await page.keyboard.press('h');
+	await expect(input).toBeFocused();
+	await expect(input).toHaveValue('h');
+	// Typing mode: space and - are text, not shortcuts.
+	await page.keyboard.type(' -i');
+	await expect(input).toHaveValue('h -i');
+	expect((await calls(page, 'pause_timer')).length).toBe(0);
+
+	await page.keyboard.press('Escape');
+	await expect(input).not.toBeFocused();
+	await expect(input).toHaveValue('');
+
+	await page.keyboard.press(' ');
+	await expect.poll(async () => (await calls(page, 'pause_timer')).length).toBe(1);
 });

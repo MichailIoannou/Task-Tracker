@@ -5,6 +5,8 @@ import { buildBlocks } from './timeline';
 import type { Task } from './types';
 import {
 	MIN_BLOCK,
+	RUNNING_SLACK_MS,
+	applyChanges,
 	addBreak,
 	addPlanned,
 	moveStretch,
@@ -105,7 +107,8 @@ describe('the shared timeline cases', () => {
 			minBlockMs: MIN_BLOCK,
 			touchGapMs: TOUCH_GAP_MS,
 			fallbackMs: FALLBACK_STRETCH,
-			addedBreakMs: ADDED_BREAK
+			addedBreakMs: ADDED_BREAK,
+			runningSlackMs: RUNNING_SLACK_MS
 		});
 	});
 
@@ -129,7 +132,8 @@ describe('the shared timeline cases', () => {
 					else
 						t.stretches.push({
 							start: new Date(time(b.start)).toISOString(),
-							end: new Date(time(b.end!)).toISOString()
+							end: new Date(time(b.end!)).toISOString(),
+							...(b.planEnd ? { planEnd: new Date(time(b.planEnd)).toISOString() } : {})
 						});
 				}
 				for (const t of tasks.values())
@@ -171,9 +175,10 @@ describe('the shared timeline cases', () => {
 			}));
 			const ref = (k: number) => ({ taskId: blocks[k].taskId, start: blocks[k].start });
 			const op = c.op;
-			const res: EditResult =
-				op.kind === 'place'
-					? placeTask(
+			const apply = (): EditResult => {
+				switch (op.kind) {
+					case 'place':
+						return placeTask(
 							blocks,
 							op.task,
 							op.plan * 60_000 -
@@ -182,58 +187,43 @@ describe('the shared timeline cases', () => {
 									.reduce((n, b) => n + b.end - b.start, 0),
 							time(op.to),
 							now
-						)
-					: op.kind === 'planEnd'
-						? resizePlannedEnd(blocks, ref(op.target), time(op.to))
-						: op.kind === 'range'
-							? setTrackedRange(blocks, ref(op.target), time(op.start), time(op.end), now)
-							: op.kind === 'addBreak'
-								? addedBreak(blocks, time(op.at), now)
-								: op.kind === 'addPlanned'
-									? addPlanned(blocks, op.task, time(op.start), time(op.end), now)
-									: op.kind === 'move'
-										? moveStretch(blocks, ref(op.target), time(op.to), now, op.steal ?? true)
-										: resizeStretches(
-												blocks,
-												ref(op.target),
-												op.edge,
-												time(op.to),
-												now,
-												op.steal ?? true
-											);
+						);
+					case 'planEnd':
+						return resizePlannedEnd(blocks, ref(op.target), time(op.to));
+					case 'range':
+						return setTrackedRange(blocks, ref(op.target), time(op.start), time(op.end), now);
+					case 'addBreak':
+						return addedBreak(blocks, time(op.at), now);
+					case 'addPlanned':
+						return addPlanned(blocks, op.task, time(op.start), time(op.end), now);
+					case 'move':
+						return moveStretch(blocks, ref(op.target), time(op.to), now, op.steal ?? true);
+					case 'resize':
+						return resizeStretches(
+							blocks,
+							ref(op.target),
+							op.edge,
+							time(op.to),
+							now,
+							op.steal ?? true
+						);
+					default:
+						throw new Error(`${c.name}: unknown op ${(op as { kind: string }).kind}`);
+				}
+			};
+			const res = apply();
 			if ('refused' in c.expect) {
 				expect(res).toHaveProperty('error');
 				return;
 			}
 			if ('error' in res) throw new Error(`refused: ${res.error}`);
-			const added = res.changes
-				.filter((x) => x.added)
-				.map((x) => ({
-					taskId: x.taskId,
-					start: x.start,
-					end: x.end,
-					running: x.running,
-					planEnd: x.planEnd ?? null
-				}));
-			const after = blocks
-				.map((b) => {
-					const ch = res.changes.find((x) => x.taskId === b.taskId && x.from === b.start);
-					// A change without `planEnd` keeps the block's planned end.
-					const planEnd = ch?.planEnd === undefined ? (b.planEnd ?? null) : ch.planEnd;
-					return ch
-						? { ...b, start: ch.start, end: ch.end, removed: ch.removed, planEnd }
-						: { ...b, planEnd };
-				})
-				.filter((b) => !('removed' in b && b.removed))
-				.map((b) => ({
-					taskId: b.taskId,
-					start: b.start,
-					end: b.end,
-					running: b.running,
-					planEnd: b.planEnd
-				}));
-			after.push(...added);
-			after.sort((a, b) => a.start - b.start || a.end - b.end);
+			const after = applyChanges(blocks, res.changes).map((b) => ({
+				taskId: b.taskId,
+				start: b.start,
+				end: b.end,
+				running: !!b.running,
+				planEnd: b.planEnd ?? null
+			}));
 			const want = c.expect.blocks.map((b) => ({
 				taskId: b.task,
 				start: time(b.start),

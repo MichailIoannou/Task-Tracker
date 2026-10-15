@@ -19,15 +19,3 @@ What Mike wants and is **not yet a task**, one entry per thing: a bug he reporte
 ---
 
 ## Goals
-
-### [2026-10-14 09:35] G-1014-0935 Planned block in the future cannot be moved later (low priority)
-Kind: answer
-Status: open
-> Future Enhancements entry (Claude): Bug to decide: a planned block in the future cannot be moved later. move_block / moveStretch clamp the start to now - tracked (timeline.rs about line 737, timelineRules.ts about line 476), so a fully planned block lying after now lands at now on any move: 13:00-14:00 with now 12:00 goes to 12:00 whether dragged toward 12:30 or 15:00.
-> a: fix
-
-### [2026-10-14 09:35] G-1014-0935a Preview differs from backend: start edge dragged into the planned part of the block before it (low priority)
-Kind: answer
-Status: open
-> Future Enhancements entry (Claude): Preview differs from the backend: a start edge dragged into the planned part of the block before it. Rust's clip_end cuts the earlier block's planned end at the new edge; the TS copy (drag preview, e2e fake) leaves the plan, so the preview shows an overlap the saved result does not have. Example: p 09:00-09:30 planned to 10:00, b 10:00-10:30, b's start dragged to 09:45: Rust leaves p's plan at 09:45, TS at 10:00.
-> a: fix

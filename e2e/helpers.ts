@@ -75,7 +75,13 @@ export function addStretch(
 		});
 }
 
-/** A tracked in-progress task of `today` with one stretch per `spans` pair (HH:MM, HH:MM), 3600 tracked seconds; not yet in the fixture. */
+/** Minutes since midnight of an HH:MM time. */
+const minutes = (hhmm: string) => {
+	const [h, m] = hhmm.split(':').map(Number);
+	return h * 60 + m;
+};
+
+/** A tracked in-progress task of `today` with one stretch per `spans` pair (HH:MM, HH:MM), tracked for their total; not yet in the fixture. */
 export function trackedTask(
 	fixture: Fixture,
 	today: string,
@@ -89,7 +95,7 @@ export function trackedTask(
 		status: 'in-progress' as const,
 		tagIds: p.tagIds,
 		tracked: true,
-		trackedSecs: 3600,
+		trackedSecs: p.spans.reduce((sum, [from, to]) => sum + (minutes(to) - minutes(from)) * 60, 0),
 		stretches: p.spans.map(([from, to]) => ({
 			start: `${today}T${from}:00`,
 			end: `${today}T${to}:00`

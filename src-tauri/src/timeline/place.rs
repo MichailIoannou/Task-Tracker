@@ -20,6 +20,13 @@ fn next_start(all: &[Block], at: Time) -> i64 {
         .unwrap_or(i64::MAX)
 }
 
+/// The end (ms) of a free span of up to `len_ms` from `at`: cut at the next block's start and the day's end. The TS mirror is `freeEnd`.
+fn free_end(all: &[Block], at: Time, len_ms: i64) -> i64 {
+    (ms(at) + len_ms)
+        .min(next_start(all, at))
+        .min(ms(day_end(local_date(at), at)))
+}
+
 /// Places a task on the day timeline. The TS mirror is `placeTask` in `timelineRules.ts`;
 /// `timeline/cases.json` is the shared contract both are tested against.
 ///
@@ -142,9 +149,7 @@ fn plan_task(
         return Err("That time is taken".into());
     }
     let len = store.tasks[ti].remaining_secs();
-    let end = (ms(at) + len * 1000)
-        .min(next_start(&all, at))
-        .min(ms(day_end(day, at)));
+    let end = free_end(&all, at, len * 1000);
     if end - ms(at) < MIN_MS {
         return Err("There is no room there".into());
     }
@@ -210,15 +215,12 @@ pub fn add_break(
     at: &str,
 ) -> Result<Outcome, String> {
     let at = time_of(at, "the click")?;
-    let day = local_date(at);
     let past = at < now.fixed_offset();
     let all = crate::blocks::all_blocks(store, timer, now.fixed_offset());
     if block_at(&all, at).is_some() {
         return Err("That time is taken".into());
     }
-    let mut end = (ms(at) + ADDED_BREAK_MS)
-        .min(next_start(&all, at))
-        .min(ms(day_end(day, at)));
+    let mut end = free_end(&all, at, ADDED_BREAK_MS);
     if past {
         end = end.min(ms(now.fixed_offset()));
     }

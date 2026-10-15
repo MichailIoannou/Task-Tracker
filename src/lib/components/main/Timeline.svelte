@@ -38,6 +38,7 @@
 	import { createCountUp } from '$lib/countUp.svelte';
 	import { createTimelineDrag } from './timelineDrag.svelte';
 	import { createTimelinePlace } from './timelinePlace.svelte';
+	import type { StripView } from './timelineEdgeExpand.svelte';
 	import { createTimelineScroll } from './timelineScroll';
 	import { createTimelineZoom } from './timelineZoom.svelte';
 	import { tooltipProps } from '$lib/tooltip';
@@ -103,37 +104,36 @@
 	// The blocks the rules work on (all of the day) and the ones drawn (focus mode merges the others).
 	const blocks = $derived(buildBlocks(tasks, $tags, $timer, now, readingAt($timer, now), dayMs));
 	const drawn = $derived(focusTaskIds === undefined ? blocks : mergeOthers(blocks, focusTaskIds));
-	// The drag (resize / move) reads everything lazily; the layout takes what a held drag adds to the strip.
-	const drag = createTimelineDrag({
+	// What the drag, the placing and the held-edge expansion read of the strip, all lazily.
+	const view: StripView = {
 		blocks: () => blocks,
 		layout: () => layout,
 		now: () => now,
 		focus: () => focus,
 		strip: () => strip,
+		stripLeft: () =>
+			strip?.getBoundingClientRect().left ??
+			(scroller?.getBoundingClientRect().left ?? 0) - (scroller?.scrollLeft ?? 0),
 		viewLeft: () => scroller?.getBoundingClientRect().left,
 		viewWidth: () => scroller?.clientWidth,
 		scrollLeft: () => scroller?.scrollLeft ?? 0,
 		scrollTo: (left) => {
 			if (scroller) scroller.scrollLeft = left;
-		},
-		say
-	});
+		}
+	};
+	// The drag (resize / move); the layout takes what a held drag adds to the strip.
+	const drag = createTimelineDrag({ ...view, say });
 	// A task card dragged over the strip and dropped, and the empty-space menu's time and break.
-	const place = createTimelinePlace({
-		blocks: () => blocks,
-		layout: () => layout,
-		now: () => now,
-		focus: () => focus,
-		strip: () => strip,
-		tasks: () => tasks,
-		say
-	});
+	const place = createTimelinePlace({ ...view, tasks: () => tasks, say });
 	// How the strip scrolls in its viewport (staying at "now"), and its zoom (view state, the buttons, the wheel).
 	const scroll = createTimelineScroll({
 		scroller: () => scroller,
 		layout: () => layout,
-		busy: () => drag.active,
-		retime: () => drag.retime()
+		busy: () => drag.active || place.active,
+		retime: () => {
+			drag.retime();
+			place.retime();
+		}
 	});
 	const zoom = createTimelineZoom({
 		readonly: () => readonly,
@@ -141,14 +141,17 @@
 		layout: () => layout,
 		scroller: () => scroller,
 		width: () => width,
-		busy: () => drag.active,
+		busy: () => drag.active || place.active,
 		scroll
 	});
 	// The "Add task" panel of a right-click on empty space (the Today strip): the time and the pointer's
 	// place; `n` counts the openings, so each one mounts a fresh panel.
 	let adding: { at: number; x: number; y: number; n: number } | null = $state(null);
 	let addings = 0;
-	const layout = $derived(layoutTimeline(drawn, width, now, zoom.value, isToday, drag.range));
+	// What a held drag (a block, or a task card being placed) has added to the strip.
+	const layout = $derived(
+		layoutTimeline(drawn, width, now, zoom.value, isToday, { ...drag.range, ...place.range })
+	);
 
 	/** A block's `li` placement on the strip. */
 	function blockLiStyle(block: PlacedBlock): string {

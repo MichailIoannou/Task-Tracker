@@ -8,14 +8,15 @@
 // step, with a case in `src-tauri/src/timeline/cases.json`, the table both are checked against
 // (`timeline.cases.test.ts`, `timeline/cases.rs`).
 //
-// What differs, and why: Rust writes the change into the `Store` and the timer and settles the
-// tasks' sums, this side returns the changed blocks (`StretchChange[]`) and joins touching ones
-// itself (`joinTouching`; in Rust `changes::normalise` does it after every edit); times here are
-// whole milliseconds; and a block may be `continued` from the day before (a wall), which the Rust
-// rules never see (their blocks of a day are the ones starting on it).
+// What differs between the two sides is listed once, in PROJECT.md ("Rules shared between Rust
+// and TypeScript", "The two files are laid out as twins"), including `resizePlannedEnd`.
 //
 // Used by the drag preview (`timelinePreview.ts`) and by the e2e fake backend, which injects this
-// file's compiled text into the page — so it must stay one file, free of imports.
+// file's compiled text into the page — so it must stay one file, free of imports (type imports only,
+// which compile away).
+
+import type { TimelineBlock } from './timeline';
+import type { Task, Timer } from './types';
 
 // ---- Constants and types -------------------------------------------------------------------------
 
@@ -101,6 +102,36 @@ const change = (b: RuleBlock, start: number, end: number): StretchChange => ({
 /** A consumed block: its stretch goes. */
 const removal = (b: RuleBlock): StretchChange => ({ ...change(b, b.start, b.end), removed: true });
 
+/**
+ * The blocks after an edit: each change applied to its block (a change without `planEnd` keeps the
+ * block's), consumed blocks dropped, added ones joined, all sorted by start then end.
+ */
+export function applyChanges(blocks: RuleBlock[], changes: StretchChange[]): RuleBlock[] {
+	const out = blocks.flatMap((b): RuleBlock[] => {
+		const ch = changes.find((x) => !x.added && x.taskId === b.taskId && x.from === b.start);
+		if (!ch) return [b];
+		if (ch.removed) return [];
+		return [
+			{
+				...b,
+				start: ch.start,
+				end: ch.end,
+				planEnd: ch.planEnd === undefined ? b.planEnd : (ch.planEnd ?? undefined)
+			}
+		];
+	});
+	for (const x of changes)
+		if (x.added)
+			out.push({
+				taskId: x.taskId,
+				start: x.start,
+				end: x.end,
+				running: x.running,
+				...(x.planEnd ? { planEnd: x.planEnd } : {})
+			});
+	return out.sort((a, b) => a.start - b.start || a.end - b.end);
+}
+
 // ---- Times, days and the nearest stop ------------------------------------------------------------
 
 /** A stop with its tie rank: 0 touches a neighbour, 1 is a whole minute, 2 is a limit. */
@@ -146,7 +177,7 @@ const until = (at: number, now: number) => Math.min(now, dayEndOf(at));
 // Rust's `locate` also parses the time and builds the day's blocks; here the caller hands them in.
 
 /** The running block's start is derived from the timer: a start this close still names it. */
-const RUNNING_SLACK_MS = 3000;
+export const RUNNING_SLACK_MS = 3000;
 
 /** `b` is the block of task `taskId` starting at `start` (the running one's start may have shifted 3 s). */
 export function namesBlock(
@@ -411,7 +442,7 @@ export function resizePlannedEnd(blocks: RuleBlock[], target: BlockRef, to: numb
 	const i = find(blocks, target);
 	if (i < 0) return { error: 'That block no longer exists' };
 	const b = blocks[i];
-	if (b.running) return { error: 'The running block has nothing saved to plan after yet' };
+	if (b.running) return { error: 'The planned end of the running block cannot be moved here' };
 	const n = blocks[i + 1];
 	const lo = b.end > b.start ? b.end : b.start + MIN_BLOCK;
 	const hi = n ? n.start : dayEndOf(b.start);
@@ -517,8 +548,14 @@ function moveOver(blocks: RuleBlock[], i: number, to: number, now: number): Edit
 	let lo = Math.max(dayStartOf(b.start), ...walls);
 	let hi = Math.min(dayEndOf(b.start) - len, notPastNow(now, tracked));
 	const open = others.find((n) => n.running);
-	if (open && to >= open.start && occ(open) <= hi) lo = Math.max(lo, occ(open));
-	else if (open) hi = Math.min(hi, open.start - len);
+	// Its tracked part is a wall: before it or after now, the side nearer `to` (`move_over`). Its end is
+	// now (TS: at least now).
+	const wall = open && Math.max(open.end, now);
+	if (open && wall !== undefined) {
+		const before = open.start - len;
+		if (wall <= hi && (before < lo || wall - to <= to - before)) lo = Math.max(lo, wall);
+		else hi = Math.min(hi, before);
+	}
 	if (hi < lo) return { error: 'There is no room there' };
 	const touching: Stop[] = others.flatMap((n): Stop[] => [
 		[occ(n), 0],
@@ -529,6 +566,9 @@ function moveOver(blocks: RuleBlock[], i: number, to: number, now: number): Edit
 	const end = at + len;
 	const changes: StretchChange[] = [shifted(b, at)];
 	const tails: RuleBlock[] = [];
+	// The open block's planned part it reaches into is cut back to its start (`open_plan`).
+	if (open && wall !== undefined && occ(open) > at && at >= wall)
+		changes.push({ ...change(open, open.start, open.end), planEnd: at > open.end ? at : null });
 	for (const n of others) {
 		if (n.running || occ(n) <= at || n.start >= end) continue;
 		if (n.start < at && end < occ(n)) {
@@ -633,9 +673,10 @@ export function placeTask(
 	};
 }
 
-/** `next_start` in timeline/place.rs: the start of the first block after `at` (Infinity: none). */
-function nextStart(blocks: RuleBlock[], at: number): number {
-	return Math.min(Infinity, ...blocks.filter((b) => b.start > at).map((b) => b.start));
+/** `free_end` in timeline/place.rs: the end of a free span of up to `len` from `at`, cut at the next block's start and the day's end. */
+function freeEnd(blocks: RuleBlock[], at: number, len: number): number {
+	const next = Math.min(Infinity, ...blocks.filter((b) => b.start > at).map((b) => b.start));
+	return Math.min(at + len, next, dayEndOf(at));
 }
 
 /**
@@ -652,7 +693,7 @@ export function planTask(
 	if (at < now) return { error: 'Planned time starts now or later' };
 	if (blockAt(blocks, at)) return { error: 'That time is taken' };
 	const len = remaining > 0 ? remaining : FALLBACK_STRETCH;
-	const end = Math.min(at + len, nextStart(blocks, at), dayEndOf(at));
+	const end = freeEnd(blocks, at, len);
 	if (end - at < MIN_BLOCK) return { error: 'There is no room there' };
 	return addPlanned(blocks, taskId, at, end, now);
 }
@@ -689,12 +730,8 @@ export function addBreak(
 ): { start: number; end: number; planned: boolean } | { error: string } {
 	if (blockAt(blocks, at)) return { error: 'That time is taken' };
 	const planned = at >= now;
-	const end = Math.min(
-		at + ADDED_BREAK,
-		nextStart(blocks, at),
-		dayEndOf(at),
-		planned ? Infinity : now
-	);
+	const free = freeEnd(blocks, at, ADDED_BREAK);
+	const end = planned ? free : Math.min(free, now);
 	if (end - at < MIN_BLOCK) return { error: 'There is no room there' };
 	return { start: at, end, planned };
 }
@@ -702,6 +739,76 @@ export function addBreak(
 /** `Task::left_secs` in store.rs, in ms: plan minus tracked time (zero or less when none is left); `placeTask`'s `remaining`. */
 export function leftMs(task: { duration: number; trackedSecs: number }): number {
 	return Math.round(task.duration * 3600_000) - task.trackedSecs * 1000;
+}
+
+// ---- The spans of a task (TS only): `blocks()` and `day_snapped` in blocks.rs --------------------
+// Rust builds these inside `blocks()`; the timeline (`buildBlocks`) and the e2e fake backend share this.
+
+/**
+ * When the stretch being tracked on `task` began: it started `elapsedSecs - trackedSecs` before the timer
+ * reading was taken (`readAt`, the moment the reading arrived). Only the end of the open stretch follows
+ * "now", so the start stays put between readings.
+ */
+function openStart(task: Task, timer: Timer, readAt: number): number {
+	return readAt - Math.max(0, timer.elapsedSecs - task.trackedSecs) * 1000;
+}
+
+/** One stretch of a task in epoch milliseconds; `running` for the open one (its end is `now`). */
+export type Span = Pick<
+	TimelineBlock,
+	'start' | 'end' | 'running' | 'solidEnd' | 'planEnd' | 'duePlanEnd'
+>;
+
+/**
+ * Where a span of `start..end` starts: at the local midnight it crosses when `start` lies within a
+ * second before it (`day_snapped` in blocks.rs, the owner of the rule). The timer counts whole seconds,
+ * so the task continued after the midnight roll-over starts up to a second before midnight.
+ */
+function daySnapped(start: number, end: number): number {
+	const next = dayEndOf(start);
+	return end >= next && next - start <= TOUCH_GAP_MS ? next : start;
+}
+
+/**
+ * Every stretch of `task`, oldest first: the saved ones plus, when it is being timed, the open one
+ * derived from the timer (within a second after, or inside, a saved stretch it continues the last such one). The
+ * open one keeps only its saved plan (as blocks.rs); where the timer reaches its planned time (when that
+ * is after now) is its `duePlanEnd`.
+ */
+export function taskSpans(task: Task, timer: Timer | null, now: number, readAt = now): Span[] {
+	const spans: Span[] = task.stretches.map((s) => ({
+		start: Date.parse(s.start),
+		end: Date.parse(s.end),
+		running: false,
+		solidEnd: Date.parse(s.end),
+		...(s.planEnd ? { planEnd: Date.parse(s.planEnd) } : {})
+	}));
+	if (timer?.taskId === task.id) {
+		const start = openStart(task, timer, readAt);
+		// The last saved stretch it continues, even when a later (planned) one follows (`Task::continued_by`).
+		const last = spans.findLast((s) => start >= s.start && start <= s.end + TOUCH_GAP_MS);
+		// The timer's time still to go is drawn as planned after now (a break has none); it is not saved, so
+		// it is not occupied either (the rules see the saved planEnd only, as blocks.rs).
+		const due = readAt + (timer.plannedSecs - timer.elapsedSecs) * 1000;
+		const duePlanEnd = !timer.isBreak && due > now ? due : undefined;
+		// As `blocks()` in blocks.rs (the single owner of the rule): the open stretch continues the last saved one it starts
+		// inside or within a second after.
+		if (last) {
+			last.end = now;
+			last.running = true;
+			if (duePlanEnd !== undefined) last.duePlanEnd = duePlanEnd;
+		} else {
+			spans.push({
+				start,
+				end: now,
+				running: true,
+				solidEnd: now,
+				...(duePlanEnd !== undefined ? { duePlanEnd } : {})
+			});
+		}
+	}
+	for (const s of spans) s.start = daySnapped(s.start, Math.max(s.end, s.planEnd ?? s.end));
+	return spans;
 }
 
 // ---- The plan after an edit (TS only here): `Task::fit_duration` in store.rs ----------------------

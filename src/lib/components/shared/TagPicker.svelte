@@ -67,7 +67,7 @@
 		} else if (action.type === 'enter') {
 			e.preventDefault();
 			e.stopPropagation();
-			if (action.then === 'select-first') {
+			if (action.then === 'select-active') {
 				toggle(matches[active]);
 				query = '';
 			} else if (action.then === 'create') create();

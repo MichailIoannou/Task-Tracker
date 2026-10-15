@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tagKeyAction, type TagKeyState } from './tagPicker';
+import { searchTags, tagKeyAction, type TagKeyState } from './tagPicker';
 
 const base: TagKeyState = {
 	key: 'a',
@@ -26,7 +26,7 @@ describe('tagKeyAction', () => {
 	it('Enter selects the first match when there is one', () => {
 		expect(press('Enter', { query: 'wo', matchCount: 1, canCreate: true })).toEqual({
 			type: 'enter',
-			then: 'select-first'
+			then: 'select-active'
 		});
 	});
 
@@ -65,5 +65,26 @@ describe('tagKeyAction', () => {
 
 	it('other keys do nothing', () => {
 		expect(press('a', { query: 'a', matchCount: 1 })).toEqual({ type: 'none' });
+	});
+});
+
+describe('searchTags', () => {
+	const t = (id: string, name: string) => ({ id, name, color: 'nord8', track: true });
+	const all = [
+		t('1', 'Work'),
+		t('2', 'Homework'),
+		t('3', 'Break'),
+		t('4', 'Gym'),
+		t('5', 'Network')
+	];
+	it('matches by substring, ignoring case, in order', () => {
+		expect(searchTags(all, 'WORK').map((x) => x.id)).toEqual(['1', '2', '5']);
+	});
+	it('finds nothing for an empty query and never offers Break', () => {
+		expect(searchTags(all, '  ')).toEqual([]);
+		expect(searchTags(all, 'brea')).toEqual([]);
+	});
+	it('caps the result at the limit', () => {
+		expect(searchTags(all, 'work', 2)).toHaveLength(2);
 	});
 });

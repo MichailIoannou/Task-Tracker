@@ -12,7 +12,7 @@ import {
 } from '$lib/timeline';
 import { movePreview, planEndPreview, rangePreview, resizePreview } from '$lib/timelinePreview';
 import { namesBlock, occ, type Edge, type ResizeMode } from '$lib/timelineRules';
-import { createEdgeExpand } from './timelineEdgeExpand.svelte';
+import { createEdgeExpand, type StripView } from './timelineEdgeExpand.svelte';
 import { createKeyResize } from './timelineKeys';
 import { sendCall } from './timelineSend';
 
@@ -64,23 +64,8 @@ type Drag =
 			done: boolean;
 	  };
 
-/** What the drag reads from its strip, all lazily (getters), so it stays reactive and owns no view state. */
-interface TimelineDragDeps {
-	/** The blocks the rules work on (all of the day) */
-	blocks: () => TimelineBlock[];
-	/** The live layout: the pointer is turned into a time on it, and the previews are drawn on it */
-	layout: () => TimelineLayout;
-	now: () => number;
-	/** Focus mode: no stealing from a neighbour (a move stays in the free space between its neighbours) */
-	focus: () => boolean;
-	strip: () => HTMLElement | undefined;
-	/** The viewport's left edge on screen (falls back to the strip's) */
-	viewLeft?: () => number | undefined;
-	/** The viewport's width; without it there is no zone at the right edge */
-	viewWidth?: () => number | undefined;
-	scrollLeft: () => number;
-	/** Scrolls the strip: only a drag held at an edge of the viewport does (`createEdgeExpand`) */
-	scrollTo?: (left: number) => void;
+/** The drag reads everything from its strip's view; it also reports a backend error. */
+interface TimelineDragDeps extends StripView {
 	/** Reports a backend error */
 	say: (err: unknown) => void;
 }
@@ -89,7 +74,7 @@ type ShownBlock = TimelineLayout['blocks'][number] & { removed?: boolean };
 
 /** The timeline's pointer / keyboard editing: resize an edge, move a block (over the others, taking their time). */
 export function createTimelineDrag(deps: TimelineDragDeps) {
-	const { blocks, layout, now, focus, strip, scrollLeft, say, viewLeft, viewWidth, scrollTo } =
+	const { blocks, layout, now, focus, stripLeft, scrollLeft, say, viewLeft, viewWidth, scrollTo } =
 		deps;
 	let drag: Drag | null = $state(null);
 	// A drag that moved the pointer far enough must not also be a click on the block under it.
@@ -98,10 +83,6 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		swallowClick = true;
 		setTimeout(() => (swallowClick = false), 0);
 	};
-
-	/** The strip's left edge on screen (it moves with the scroll offset). */
-	const stripLeft = () =>
-		strip()?.getBoundingClientRect().left ?? (viewLeft?.() ?? 0) - scrollLeft();
 
 	/**
 	 * Where the pointer of `d` asks its edge (a move: the block's start) to be: the time under it on the live
@@ -185,20 +166,33 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		const lay = layout();
 		const all = blocks();
 		const out: ShownBlock[] = lay.blocks.map((b) => ({ ...b }));
+		/** The drawn copy of a real block. */
+		const drawnOf = (b: { taskId: string; start: number }) => out[indexOf(b.taskId, b.start)];
+		/** Hides the real blocks at `indices` (the edit covers them whole). */
+		const markRemoved = (indices: number[]) => {
+			for (const k of indices) {
+				const o = drawnOf(all[k]);
+				if (o) o.removed = true;
+			}
+		};
+		// A neighbour whose planned end the edit sets (`clip_end` cuts it, null clears it) is drawn with it.
+		const replan = (o: ShownBlock | undefined, end: number, planEnd: number | null | undefined) => {
+			if (!o || planEnd === undefined) return;
+			o.planWidth = planEnd === null ? 0 : Math.max(pxOf(lay, planEnd) - pxOf(lay, end), 0);
+			o.planFill = Math.min(o.planWidth, o.planFill);
+		};
 		if (drag?.kind === 'move') {
 			const moved = moveOf;
 			if (moved) {
-				const i = indexOf(drag.taskId, drag.start);
-				if (out[i]) Object.assign(out[i], boxOf(lay, moved.start, moved.end));
+				const self = drawnOf(drag);
+				if (self) Object.assign(self, boxOf(lay, moved.start, moved.end));
 				// The blocks it lands on: trimmed, or (covered whole) gone; a split one stays whole under it.
 				for (const c of moved.cut) {
-					const o = out[indexOf(all[c.index].taskId, all[c.index].start)];
+					const o = drawnOf(all[c.index]);
 					if (o) Object.assign(o, boxOf(lay, c.start, c.end));
+					replan(o, c.end, c.planEnd);
 				}
-				for (const k of moved.removed) {
-					const o = out[indexOf(all[k].taskId, all[k].start)];
-					if (o) o.removed = true;
-				}
+				markRemoved(moved.removed);
 			}
 			return out;
 		}
@@ -206,7 +200,7 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		if (drag.mode === 'range') {
 			const b = all[realIndex(drag.taskId, drag.start)];
 			const at = target(drag, drag.to);
-			const o = out[indexOf(drag.taskId, drag.start)];
+			const o = drawnOf(drag);
 			if (at !== null && o) {
 				Object.assign(o, boxOf(lay, b.start, at));
 				o.planWidth = Math.max(pxOf(lay, b.planEnd ?? b.end) - pxOf(lay, at), 0);
@@ -227,18 +221,17 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 		}
 		const preview = resizeOf;
 		if (!preview) return out;
-		const apply = (b: TimelineBlock, edge: Edge, at: number) => {
+		const apply = (b: TimelineBlock, edge: Edge, at: number, planEnd?: number | null) => {
 			const next = edge === 'start' ? { start: at, end: b.end } : { start: b.start, end: at };
-			const o = out[indexOf(b.taskId, b.start)];
+			const o = drawnOf(b);
 			if (o) Object.assign(o, boxOf(lay, next.start, next.end));
+			replan(o, next.end, planEnd);
 		};
 		apply(all[realIndex(drag.taskId, drag.start)], drag.edge, preview.to);
-		if (preview.pushed) apply(all[preview.pushed.index], preview.pushed.edge, preview.pushed.at);
+		const pushed = preview.pushed;
+		if (pushed) apply(all[pushed.index], pushed.edge, pushed.at, pushed.planEnd);
 		// A block the edge passes completely is consumed: it disappears while dragging, and is back when the drag goes back.
-		for (const k of preview.removed) {
-			const o = out[indexOf(all[k].taskId, all[k].start)];
-			if (o) o.removed = true;
-		}
+		markRemoved(preview.removed);
 		return out;
 	});
 

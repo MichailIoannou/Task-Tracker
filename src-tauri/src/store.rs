@@ -250,28 +250,38 @@ impl Task {
     }
 
     /// Records that `delta` more seconds were tracked, ending at `at`: a stretch `[at - delta, at]`,
-    /// or the last stretch extended to `at` when the new one starts where it ended (within a second).
+    /// or the stretch it continues (`continued_by`: it starts inside it or within a second after its end)
+    /// extended to `at`.
     /// Tracking adds its stretches here; the timeline edits instead save theirs with `add_span`, push them
     /// (`add_planned`) or change the existing ones in place (move, resize).
     pub fn add_stretch(&mut self, delta: u64, at: DateTime<Local>) {
         if delta == 0 {
             return;
         }
-        let start = at - Duration::seconds(delta as i64);
-        if let Some(last) = self.stretches.last_mut() {
-            if let Some(last_end) = parse_time(&last.end) {
-                if touches(last_end, start.fixed_offset()) {
-                    if at.fixed_offset() > last_end {
-                        last.end = fmt_time(at.fixed_offset());
-                    }
-                    return;
+        let (start, at) = (
+            (at - Duration::seconds(delta as i64)).fixed_offset(),
+            at.fixed_offset(),
+        );
+        match self.continued_by(start) {
+            Some((i, _, end)) => {
+                if at > end {
+                    self.stretches[i].end = fmt_time(at);
                 }
             }
+            // Among the others, oldest first (a planned stretch may lie ahead).
+            None => self.add_span(start, at),
         }
-        self.stretches.push(Stretch::tracked(
-            fmt_time(start.fixed_offset()),
-            fmt_time(at.fixed_offset()),
-        ));
+    }
+
+    /// The stretch a session starting at `start` continues, with its start and end: the last one
+    /// `start` lies in or at most `TOUCH_GAP_MS` after the end of, even when later (planned) stretches
+    /// follow it. `blocks.rs` merges the open block with it, `add_stretch` extends it; `taskSpans` in
+    /// `src/lib/timelineRules.ts` has the same rule.
+    pub(crate) fn continued_by(&self, start: Time) -> Option<(usize, Time, Time)> {
+        self.stretches.iter().enumerate().rev().find_map(|(i, s)| {
+            let (a, b) = (parse_time(&s.start)?, parse_time(&s.end)?);
+            (a <= start && start <= b + Duration::milliseconds(TOUCH_GAP_MS)).then_some((i, a, b))
+        })
     }
 
     /// Sets the exact tracked time to `secs`: the seconds added since the previous total are

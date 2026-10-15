@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { layoutTimeline, type TimelineBlock } from '$lib/timeline';
 import { createTimelineDrag } from './timelineDrag.svelte';
 import { EXPAND_TICK_MS } from './timelineEdgeHold';
+import { at, block, NOW, WIDTH } from './timelineTestKit';
 
 // A plain function, not a spy: a spy tracks the promise it returned, and a rejected one then counts as unhandled.
 const api = vi.hoisted(() => ({
@@ -22,21 +23,6 @@ vi.mock('$lib/api', async (importOriginal) => ({
 	}
 }));
 
-const at = (h: number, m = 0) => new Date(2026, 9, 9, h, m).getTime();
-const NOW = at(12);
-const WIDTH = 1500; // 09:00 to 12:00 = 180 min: 8.33 px per minute
-
-const block = (taskId: string, start: number, end: number): TimelineBlock => ({
-	taskId,
-	title: taskId,
-	start,
-	end,
-	isBreak: false,
-	running: false,
-	solidEnd: end,
-	colorClass: ''
-});
-
 const pointer = (clientX: number, type = 'pointermove') =>
 	({
 		button: 0,
@@ -55,6 +41,7 @@ function setup(blocks: TimelineBlock[]) {
 		now: () => NOW,
 		focus: () => false,
 		strip: () => undefined,
+		stripLeft: () => 0,
 		viewWidth: () => WIDTH,
 		scrollLeft: () => 0,
 		say
@@ -91,6 +78,19 @@ describe('resize', () => {
 		drag.cancel();
 		expect(drag.active).toBe(false);
 		expect(drag.label).toBeNull();
+	});
+
+	it("a start edge dragged into the planned part before it cuts that block's planned end there", () => {
+		const p = { ...block('p', at(9), at(9, 30)), planEnd: at(10) };
+		const { drag, placed } = setup([p, block('b', at(10), at(10, 30))]);
+		expect(placed()[0].planWidth).toBeCloseTo(250);
+		drag.startResize(pointer(500, 'pointerdown'), placed()[1], 'start');
+		drag.moveResize(pointer(375)); // 09:45
+		expect(drag.label?.text).toBe('09:45');
+		// As `clip_end` saves it: p keeps 09:00–09:30, planned only to 09:45.
+		expect(placed()[0].planWidth).toBeCloseTo(125);
+		drag.cancel();
+		expect(placed()[0].planWidth).toBeCloseTo(250);
 	});
 
 	it('a press and release without moving changes nothing, even off the minute', () => {

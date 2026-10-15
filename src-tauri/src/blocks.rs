@@ -1,11 +1,12 @@
 //! Blocks: the single owner of the open block and its saved part.
 //!
 //! A block is one saved stretch of a task. The task being timed also has an open block, from
-//! `now - (elapsed - tracked_secs)` to now; a saved stretch of that task touching it (the open
-//! start within `TOUCH_GAP_MS` after its end, or inside it) is part of it. `src/lib/timeline.ts`
+//! `now - (elapsed - tracked_secs)` to now; the last saved stretch of that task touching it (the open
+//! start within `TOUCH_GAP_MS` after its end, or inside it; `Task::continued_by`) is part of it, even
+//! when a later (planned) stretch follows. `src/lib/timelineRules.ts`
 //! (`taskSpans`) and the e2e fake backend follow the same rule.
 
-use crate::store::{parse_time as parse, touches, Store, Time, TOUCH_GAP_MS};
+use crate::store::{parse_time as parse, touches, Store, Time};
 use crate::timer::Timer;
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 
@@ -51,7 +52,7 @@ pub(crate) fn midnight(day: NaiveDate) -> Option<Time> {
 /// Where a block of `start..end` starts: at the local midnight it crosses when `start` lies within
 /// `TOUCH_GAP_MS` before it, otherwise at `start`. The timer counts whole seconds, so the task that
 /// continues after the midnight roll-over (`Store::roll_over`) starts up to a second before midnight;
-/// its block belongs to the new day, whole. `taskSpans` in `src/lib/timeline.ts` has the same rule.
+/// its block belongs to the new day, whole. `taskSpans` in `src/lib/timelineRules.ts` has the same rule.
 pub(crate) fn day_snapped(start: Time, end: Time) -> Time {
     let next = local_date(start).succ_opt().and_then(midnight);
     next.filter(|&m| end >= m && touches(start, m)).unwrap_or(start)
@@ -64,15 +65,7 @@ pub(crate) fn all_blocks(store: &Store, timer: &Option<Timer>, now: Time) -> Vec
             .as_ref()
             .filter(|r| r.task_id == t.id)
             .map(|r| now - Duration::seconds(r.elapsed_secs.saturating_sub(t.tracked_secs) as i64));
-        let mut merged = None;
-        if let (Some(os), Some(last)) = (open_start, t.stretches.len().checked_sub(1)) {
-            let s = &t.stretches[last];
-            if let (Some(a), Some(b)) = (parse(&s.start), parse(&s.end)) {
-                if os >= a && os <= b + Duration::milliseconds(TOUCH_GAP_MS) {
-                    merged = Some((last, a, b));
-                }
-            }
-        }
+        let merged = open_start.and_then(|os| t.continued_by(os));
         for (si, s) in t.stretches.iter().enumerate() {
             if merged.is_some_and(|(i, ..)| i == si) {
                 continue;

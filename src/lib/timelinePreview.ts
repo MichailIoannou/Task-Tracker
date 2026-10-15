@@ -25,8 +25,11 @@ function changeIndex(
 /** A resize in progress: where the dragged edge ends up and which neighbour edge it pushes. */
 export interface ResizePreview {
 	to: number;
-	/** The edge of the adjacent block that moves with it, if the drag grows into that block. */
-	pushed: { index: number; edge: Edge; at: number } | null;
+	/**
+	 * The edge of the adjacent block that moves with it, if the drag grows into that block; `planEnd` its new
+	 * planned end as the change has it (null: cleared, missing: it stays).
+	 */
+	pushed: { index: number; edge: Edge; at: number; planEnd?: number | null } | null;
 	/** Indices (in `blocks`) of the blocks the edge passes completely: consumed, gone once released. */
 	removed: number[];
 }
@@ -63,7 +66,8 @@ export function resizePreview(
 		pushed: {
 			index,
 			edge: edge === 'end' ? 'start' : 'end',
-			at: edge === 'end' ? other.start : other.end
+			at: edge === 'end' ? other.start : other.end,
+			...(other.planEnd !== undefined ? { planEnd: other.planEnd } : {})
 		},
 		removed
 	};
@@ -75,8 +79,11 @@ export interface MovePreview {
 	end: number;
 	/** Indices (in `blocks`) of the blocks it covers whole: consumed, gone once released. */
 	removed: number[];
-	/** The blocks it trims (index and new span); a block it lands inside (split) is not among them. */
-	cut: { index: number; start: number; end: number }[];
+	/**
+	 * The blocks it trims (index, new span, and new planned end as the change has it: null cleared, missing
+	 * kept); a block it lands inside (split) is not among them. The running block's planned part cut back is.
+	 */
+	cut: { index: number; start: number; end: number; planEnd?: number | null }[];
 	/** Indices of the blocks it takes time from (cut, split or consumed). */
 	taken: number[];
 }
@@ -114,7 +121,12 @@ export function movePreview(
 		removed: others.filter(({ c }) => c.removed).map(({ index }) => index),
 		cut: others
 			.filter(({ c }) => !c.removed && !split.has(c.taskId))
-			.map(({ c, index }) => ({ index, start: c.start, end: c.end })),
+			.map(({ c, index }) => ({
+				index,
+				start: c.start,
+				end: c.end,
+				...(c.planEnd !== undefined ? { planEnd: c.planEnd } : {})
+			})),
 		taken: others.map(({ index }) => index)
 	};
 }

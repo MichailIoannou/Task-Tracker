@@ -10,30 +10,9 @@ The work queue: **pending** tasks only, written by the Orchestrator from the goa
 ---
 ## Tasks
 
-### [2026-10-14 09:35:49] UI Kit C: fonts and colors tabs (medium)
-Goal: G-1014-0839
+### [2026-10-15 12:32:08] Break dragged into a short gap gives "That time is taken" instead of shrinking (medium)
+Status: blocked - could not reproduce; need Mike's data around the drop (see Agent Questions)
+Goal: G-1015-1231
+> Dragging a break to be between a segment and current time (space between is less than 15 minutes) the break segment doesn't expand to just the limited time space it has, it instead gives me error "That time is taken"
 
-Work in `../Task-Tracker-UI-Kit` (next to this repo); this repo is not changed. Check what exists there first; keep what works. Fonts tab: each font and size with sample text as a scale smallest to largest. Colors tab: swatches grouped by role (background, text, accent, task colors) with value and contrast against the text drawn on it, warning when hard to read. Fonts and colors stay plain values. Depends on UI Kit B. Check in a browser.
-
-Note: see the first task "UI Kit A" for Mike's full note (the briefing of this task's agent and evaluator carries all of it).
-
-### [2026-10-14 09:35:49] UI Kit D: states, animation replay, unsaved changes (medium)
-Goal: G-1014-0839
-
-Work in `../Task-Tracker-UI-Kit` (next to this repo); this repo is not changed. Check what exists there first; keep what works. Rows expand to show all states side by side (normal, hovered, active, selected, disabled, dragged); animated components get replay and a speed control that can slow them; changed values are marked in the row with reset and save per row and save all per tab, nothing written until save. Depends on UI Kit B. Check in a browser.
-
-Note: see the first task "UI Kit A" for Mike's full note (the briefing of this task's agent and evaluator carries all of it).
-
-### [2026-10-14 09:35:49] UI Kit E: saving, export/import and fallbacks (big)
-Goal: G-1014-0839
-
-Work in `../Task-Tracker-UI-Kit` (next to this repo); this repo is not changed. Check what exists there first; keep what works. Save writes changes back to the kit's files (no build step if possible). Export the whole kit as one unit; import a different kit in its place; several kits can be worked on. Fallbacks: per-element default from the default kit, fallen-back rows marked "not in this kit, using default" with a copy-into-kit button, import ends with a summary of what was missing, broken components show their error. Depends on UI Kit A and D.
-
-Note: see the first task "UI Kit A" for Mike's full note (the briefing of this task's agent and evaluator carries all of it).
-
-### [2026-10-14 09:35:49] UI Kit F: final check of the whole note in a browser (medium)
-Goal: G-1014-0839
-
-Work in `../Task-Tracker-UI-Kit` (next to this repo); this repo is not changed. Check what exists there first; keep what works. Go through every point of the note, see every tab in a browser (screenshots), fix or list what is still missing, make the kit's own docs/README state how to run and use it. Depends on all earlier UI Kit tasks.
-
-Note: see the first task "UI Kit A" for Mike's full note (the briefing of this task's agent and evaluator carries all of it).
+A break dropped into a gap between a segment and the current time that is shorter than the break's minimum (15 min) should take just the room that gap has (shrink to fit) instead of being refused with "That time is taken". Fix the Rust rule (`timeline.rs` / `timeline/place.rs`) and its TS twin (`timelineRules.ts`, `timelinePlace.svelte.ts`, `timelineDrag.svelte.ts`) consistently, add cases to `timeline/cases.json` (shared by both sides) and a test for the drag path. Timeline behaviour: big-task-agent, deep-evaluator.

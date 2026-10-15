@@ -12,13 +12,14 @@ The inbox of the development loop. The **Bookkeeper** agent reads it whenever it
 ---
 
 ## Bugs
-- Might be related to "a planned block in the future cannot be moved later" but I cannot move segments over the currently tracked plan, or move them past it to go to the future
-- If I drag a segment in the past or future I believe the day extends that works, if I drag a task to the timeline though, the day cannot be extended
 ## Observations
 ## Agent Questions
 
+- [2026-10-15 12:45] G-1015-1231 (break dragged into short gap, "That time is taken"): the code already shrinks a break to fit a short gap, so the cause is something else. Likely: the segment before the gap has a planned (outlined) part reaching into it, or a running break/timer sits there. What blocks sit around the gap (start, end, planned end, anything running) and where exactly did you drop?
+- [2026-10-15 15:30] G-1015-1513 (popup shortcuts): the popup is deliberately shown without focus (`tauri.conf.json` focus:false, `popup.rs` "never given focus"), so the new keys work only after one click on it. Should the popup take focus when opened by hand (header button / shortcut), always, or stay click-first?
+- [2026-10-15 12:35] G-1015-1228 (UI Kit, kits/default, kits/<name>): this repo has no kits/ directory, so the goal is blocked. Which project holds the kits, and should the Task Tracker repo be touched at all?
+- [2026-10-15 14:15] G-1015-1408 (UI Kit rename): no new name was given; assumed `UI-Kit` (folder `../UI-Kit`). Tell me if you want another name.
 ## Future Enhancements and Suggestions
-- [2026-10-14 02:40] Remove the now unused swap code (`swap` in timeline.rs, `swap_stretches` command, `api.swapStretches`, TS `swapStretches`) or keep on purpose; small.
 - [2026-10-11 10:40] **Recurrence:** Recurring tasks (daily, weekly, monthly)
 - [2026-10-11 10:40] **Reminders:** Desktop notifications before/at task time
 - [2026-10-11 10:40] **Themes:** Multiple color themes beyond light/dark

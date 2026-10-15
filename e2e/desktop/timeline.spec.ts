@@ -14,7 +14,7 @@ import {
 	shot,
 	timelineStrip
 } from '../helpers';
-import { seedFixture } from '../fake-backend';
+import { BREAK_TAG_ID, seedFixture } from '../fake-backend';
 
 test('the timeline shows a block per stretch of today', async ({ page }) => {
 	await openApp(page, '/today');
@@ -592,7 +592,6 @@ test('a one-tag block blends from a darker to a lighter version of its own colou
 }) => {
 	const today = localDateKey();
 	const fixture = seedFixture(today);
-	const breakTag = fixture.tags.find((t) => t.name === 'Break')!.id;
 	const block = (id: string, tagIds: string[], from: string, to: string) =>
 		trackedTask(fixture, today, { id, title: id, tagIds, spans: [[from, to]] });
 	// Its own day: one tag, two tags, one tag, a break, no tag.
@@ -600,7 +599,7 @@ test('a one-tag block blends from a darker to a lighter version of its own colou
 		block('one-work', ['tag-work'], '07:00', '08:00'),
 		block('two-tags', ['tag-work', 'tag-home'], '08:00', '09:00'),
 		block('one-learn', ['tag-learn'], '09:00', '10:00'),
-		block('a-break', [breakTag], '10:00', '10:30'),
+		block('a-break', [BREAK_TAG_ID], '10:00', '10:30'),
 		block('no-tag', [], '10:30', '11:30')
 	];
 	await openApp(page, '/today', { fixture });

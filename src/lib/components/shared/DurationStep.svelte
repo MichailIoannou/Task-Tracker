@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
-	import { DURATION_STEP } from '$lib/tracking';
+	import { stepDuration } from '$lib/tracking';
 	import { QUARTER_SECS } from '$lib/utils';
 
 	const QUARTER_MINUTES = QUARTER_SECS / 60;
@@ -38,7 +38,7 @@
 		? `Subtract ${QUARTER_MINUTES} minutes`
 		: `Add ${QUARTER_MINUTES} minutes`}
 	disabled={direction < 0 && value <= min}
-	onclick={() => onchange(Math.max(min, value + direction * DURATION_STEP))}
+	onclick={() => onchange(stepDuration(value, direction, min))}
 >
 	{direction < 0 ? minus : '+'}{QUARTER_MINUTES}{suffix}
 </Button>

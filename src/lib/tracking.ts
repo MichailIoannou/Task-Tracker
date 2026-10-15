@@ -51,6 +51,11 @@ export function currentTimerAction(timer: Timer | null): TimerAction | null {
 	return canResume(timer) ? 'resume' : null;
 }
 
+/** `value` one step longer (direction 1) or shorter (-1), never below `min`. */
+export function stepDuration(value: number, direction: -1 | 1, min: number): number {
+	return Math.max(min, value + direction * DURATION_STEP);
+}
+
 /** Whether today's tracking is on: started and not stopped (or frozen by an interruption). */
 export function dayRunning(day: DayTracker | null): boolean {
 	return !!day && !day.frozenSince;

@@ -47,4 +47,4 @@ export const isBreakTask = (task: Pick<Task, 'tagIds'>, tags: Tag[]): boolean =>
 	tags.some((t) => isBreakTagName(t.name) && task.tagIds.includes(t.id));
 
 /** The app version shown next to the title. Format X.YYa/b: X major, YY minor, a alpha, b beta. */
-export const APP_VERSION = '1.04a';
+export const APP_VERSION = '1.05a';

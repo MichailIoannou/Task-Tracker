@@ -413,6 +413,39 @@ fn malformed_json_fails_to_load() {
     std::fs::remove_file(&path).unwrap();
 }
 
+#[test]
+fn a_session_continues_its_stretch_when_a_later_planned_one_follows() {
+    let mut s = Store::default();
+    let t = s.create_task(new_task(TaskStatus::Todo));
+    s.credit_tracked(&t.id, 1800, at(10, 11, 30, 0));
+    let noon = at(10, 12, 0, 0).fixed_offset();
+    let planned = Stretch::spanning(noon, noon, Some(at(10, 12, 30, 0).fixed_offset()));
+    s.tasks[0].stretches.push(planned.clone());
+    // The timer stopped at 11:45, started where 11:00-11:30 ended: that stretch grows.
+    s.credit_tracked(&t.id, 2700, at(10, 11, 45, 0));
+    assert_eq!(
+        s.tasks[0].stretches,
+        [span_of(at(10, 11, 0, 0), at(10, 11, 45, 0)), planned.clone()]
+    );
+    // A session after a gap of a few seconds continues it too, the gap counted.
+    s.credit_tracked(&t.id, 2760, at(10, 11, 46, 3));
+    assert_eq!(s.tasks[0].tracked_secs, 2763);
+    assert_eq!(
+        s.tasks[0].stretches,
+        [span_of(at(10, 11, 0, 0), at(10, 11, 46, 3)), planned.clone()]
+    );
+    // One apart from it is a stretch of its own, before the planned one.
+    s.credit_tracked(&t.id, 2763 + 300, at(10, 11, 55, 0));
+    assert_eq!(
+        s.tasks[0].stretches,
+        [
+            span_of(at(10, 11, 0, 0), at(10, 11, 46, 3)),
+            span_of(at(10, 11, 50, 0), at(10, 11, 55, 0)),
+            planned
+        ]
+    );
+}
+
 /// A tracked task at rest with two stretches of 10 and 20 minutes (30 min in all).
 fn task_with_stretches(s: &mut Store) -> Task {
     let t = s.create_task(new_task(TaskStatus::Done));

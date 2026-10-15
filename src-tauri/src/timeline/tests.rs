@@ -16,7 +16,8 @@ pub(super) fn on_day(store: &Store, timer: &Option<Timer>, now: Time, day: Naive
         .into_iter()
         .filter_map(|b| {
             let (start, end) = (b.start.max(from), b.end.min(to));
-            (end > start).then(|| {
+            // A fully planned block (start == end) is drawn by its planned range.
+            (end > start || b.plan_end.min(to) > start).then(|| {
                 let solid_end = b.solid_end.min(to);
                 (
                     Block {
@@ -36,7 +37,7 @@ pub(super) fn on_day(store: &Store, timer: &Option<Timer>, now: Time, day: Naive
 }
 
 fn at(h: u32, m: u32) -> DateTime<Local> {
-    Local.with_ymd_and_hms(2026, 3, 10, h, m, 0).unwrap()
+    crate::test_util::at(10, h, m, 0)
 }
 
 fn iso(h: u32, m: u32) -> String {
@@ -508,6 +509,37 @@ fn the_running_task_and_its_open_block_cannot_be_moved() {
     });
     assert!(res.is_err());
     is(&s, &r, 0, (9, 30), (9, 45));
+}
+
+#[test]
+fn a_planned_block_moved_over_the_running_plan_leaves_the_open_block_and_timer() {
+    let mut s = Store::default();
+    let r = task(&mut s, "R", &[(9, 30, 9, 45)]);
+    let a = task(&mut s, "A", &[(12, 0, 12, 0)]);
+    for (id, until) in [(&r, iso(11, 0)), (&a, iso(12, 30))] {
+        s.tasks.iter_mut().find(|t| &t.id == id).unwrap().stretches[0].plan_end = Some(until);
+    }
+    // R tracked 15 minutes up to 9:45 and runs on, planned until 11:00.
+    let mut timer = Some(Timer::new(r.clone(), 3600, 1800));
+    let out = move_block(
+        &mut s,
+        &mut timer,
+        at(10, 0),
+        &sref(&a, &iso(12, 0)),
+        &iso(10, 15),
+        true,
+    )
+    .unwrap();
+    is(&s, &a, 0, (10, 15), (10, 15));
+    // R keeps its one stretch (the open block's), its plan cut back to 10:15, its time and timer unchanged.
+    assert_eq!(get(&s, &r).stretches.len(), 1);
+    is(&s, &r, 0, (9, 30), (9, 45));
+    let plan = get(&s, &r).stretches[0].planned_end().map(ms);
+    assert_eq!(plan, Some(ms(at(10, 15).fixed_offset())));
+    assert_eq!(get(&s, &r).tracked_secs, 900);
+    assert_eq!(timer.as_ref().unwrap().elapsed_secs, 1800);
+    assert!(!out.timer);
+    assert!(out.updated.iter().any(|t| t.id == r));
 }
 
 #[test]

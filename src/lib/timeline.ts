@@ -3,6 +3,8 @@ import { clock } from '$lib/dates';
 import { isTagColor, NEUTRAL_TAG_COLOR, tagColorClass } from '$lib/tagColors';
 import type { Tag, Task, Timer } from '$lib/types';
 import {
+	taskSpans,
+	type Span,
 	dayEndOf,
 	dayStartOf,
 	MINUTE,
@@ -11,6 +13,9 @@ import {
 	type Edge,
 	type ResizeMode
 } from './timelineRules';
+
+// Moved to timelineRules.ts (the e2e fake backend runs it too); callers keep importing them from here.
+export { taskSpans, type Span };
 
 /** One stretch of tracked time on a day's timeline; `start` / `end` are epoch milliseconds. */
 export interface TimelineBlock {
@@ -149,15 +154,6 @@ function blockTagColors(task: Task, tags: Tag[], isBreak: boolean): string[] {
 }
 
 /**
- * When the stretch being tracked on `task` began: it started `elapsedSecs - trackedSecs` before the timer
- * reading was taken (`readAt`, the moment the reading arrived). Only the end of the open stretch follows
- * "now", so the start stays put between readings.
- */
-function openStart(task: Task, timer: Timer, readAt: number): number {
-	return readAt - Math.max(0, timer.elapsedSecs - task.trackedSecs) * 1000;
-}
-
-/**
  * Remembers when the timer last reported a new reading (a new task or elapsed time), so the open
  * stretch's start is anchored to that moment rather than to whatever "now" a render happens to use.
  * Call it with each render's timer and `now`; it returns the reading's time. A reading that follows the
@@ -182,63 +178,6 @@ export function readingClock(): (timer: Timer | null, now: number) => number {
 		}
 		return seen.at;
 	};
-}
-
-/** One stretch of a task in epoch milliseconds; `running` for the open one (its end is `now`). */
-export type Span = Pick<
-	TimelineBlock,
-	'start' | 'end' | 'running' | 'solidEnd' | 'planEnd' | 'duePlanEnd'
->;
-
-/**
- * Where a span of `start..end` starts: at the local midnight it crosses when `start` lies within a
- * second before it (`day_snapped` in blocks.rs, the owner of the rule). The timer counts whole seconds,
- * so the task continued after the midnight roll-over starts up to a second before midnight.
- */
-function daySnapped(start: number, end: number): number {
-	const next = dayEndOf(start);
-	return end >= next && next - start <= TOUCH_GAP_MS ? next : start;
-}
-
-/**
- * Every stretch of `task`, oldest first: the saved ones plus, when it is being timed, the open one
- * derived from the timer (within a second of the last saved stretch it continues that stretch). The
- * open one keeps only its saved plan (as blocks.rs); where the timer reaches its planned time (when that
- * is after now) is its `duePlanEnd`.
- */
-export function taskSpans(task: Task, timer: Timer | null, now: number, readAt = now): Span[] {
-	const spans: Span[] = task.stretches.map((s) => ({
-		start: Date.parse(s.start),
-		end: Date.parse(s.end),
-		running: false,
-		solidEnd: Date.parse(s.end),
-		...(s.planEnd ? { planEnd: Date.parse(s.planEnd) } : {})
-	}));
-	if (timer?.taskId === task.id) {
-		const start = openStart(task, timer, readAt);
-		const last = spans.at(-1);
-		// The timer's time still to go is drawn as planned after now (a break has none); it is not saved, so
-		// it is not occupied either (the rules see the saved planEnd only, as blocks.rs).
-		const due = readAt + (timer.plannedSecs - timer.elapsedSecs) * 1000;
-		const duePlanEnd = !timer.isBreak && due > now ? due : undefined;
-		// As `blocks()` in blocks.rs (the single owner of the rule): the open stretch continues the last saved one when it starts
-		// inside it or within a second after it.
-		if (last && start >= last.start && start <= last.end + TOUCH_GAP_MS) {
-			last.end = now;
-			last.running = true;
-			if (duePlanEnd !== undefined) last.duePlanEnd = duePlanEnd;
-		} else {
-			spans.push({
-				start,
-				end: now,
-				running: true,
-				solidEnd: now,
-				...(duePlanEnd !== undefined ? { duePlanEnd } : {})
-			});
-		}
-	}
-	for (const s of spans) s.start = daySnapped(s.start, Math.max(s.end, s.planEnd ?? s.end));
-	return spans;
 }
 
 /**

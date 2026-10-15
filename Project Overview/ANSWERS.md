@@ -49,3 +49,4 @@ Every answer given to an *Agent Question* in `LIVE-NOTES.md`, kept so the same t
 - 2026-10-13 | complexity, refactor, timeline, drag, zoom, scroll, stretch rules, timelineRules | Q: (Future Enhancement) stretch rules and timeline drag/zoom/scroll rework, big and high risk | A: yes
 - 2026-10-14 | planned block, future, move, drag, clamp, now, stretch, low priority | Q: (enhancement) a planned block in the future cannot be moved later | A: fix (goal G-1014-0935, low priority)
 - 2026-10-14 | preview, backend, start edge, clip, planned, overlap, drag, low priority | Q: (enhancement) preview differs from the backend when a start edge is dragged into the planned part of the block before it | A: fix (goal G-1014-0935a, low priority)
+- 2026-10-15 | ui kit, import, kit/, kits, replace, in its place | Q: UI Kit import: replace kit/ or write kits/<name>/? | A: write to kits/<name>/ and make every kit live under kits/ (kits/default, kits/<name>), goal below

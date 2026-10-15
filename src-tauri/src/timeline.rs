@@ -1,8 +1,6 @@
 //! Editing the Today timeline: resizing a block's edge (taking time from the blocks it grows into,
 //! removing the ones it passes completely), moving a block, and placing
-//! a task on the timeline (`place_task`). Seven commands: `resize_stretch`,
-//! `move_stretch`, `delete_stretch`, `place_task_at`, `resize_planned_end`, `set_stretch_range`, and
-//! `add_break_at` (a right-click on empty space).
+//! a task on the timeline (`place_task`). The commands are in `timeline/commands.rs`.
 //! Each runs its change through `edit` (`changes::apply`), so every changed
 //! task and the timer are announced.
 //! The pure functions on the store and the running timer (unit-tested) do not merge touching
@@ -16,10 +14,8 @@
 //! helpers under the same names in camelCase (`edge_stops` and `edgeStops`, `carve_after` and
 //! `carveAfter`), and doc comments there that point here, where the rule text is. A rule changed
 //! here is changed there in the same step, with a case in `timeline/cases.json`, which both run.
-//! What only this side has: writing the change into the `Store` and the timer, `settle`, the log
-//! lines, `delete_block`. What only that side has: `joinTouching` (here `changes::normalise`),
-//! `nextStop` (the arrow keys) and a block `continued` from the day before (here the blocks of a
-//! day are the ones starting on it).
+//! What differs between the two sides is listed once, in PROJECT.md ("Rules shared between Rust
+//! and TypeScript", "The two files are laid out as twins"), including `resize_planned`.
 
 use crate::blocks::{blocks, local_date, midnight, Block};
 use crate::store::{
@@ -35,6 +31,8 @@ use serde::Deserialize;
 const MIN_MS: i64 = 60_000;
 /// The clock grid an edge snaps to: the whole minute.
 const STEP_MS: i64 = 60_000;
+/// The open block's start is derived from the timer: a start this close still names it.
+const RUNNING_SLACK_MS: i64 = 3000;
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -123,7 +121,7 @@ fn find(blocks: &[Block], store: &Store, task_id: &str, start: Time) -> Result<u
         .position(|b| {
             store.tasks[b.task].id == task_id
                 && (ms(b.start) == ms(start)
-                    || (b.open && (b.start - start).num_milliseconds().abs() <= 3000))
+                    || (b.open && (b.start - start).num_milliseconds().abs() <= RUNNING_SLACK_MS))
         })
         .ok_or_else(|| "That block no longer exists".to_string())
 }
@@ -213,12 +211,10 @@ fn carve_after(blocks: &[Block], lo: i64, hi: i64) -> Vec<(&Block, Cut)> {
 }
 
 /// How clearing the time from `lo` (ms) up to a start edge moving earlier cuts the `blocks` before
-/// that edge (oldest first, none overlapping): one reaching past `lo`, even by a few milliseconds,
-/// keeps its start and ends at `lo` (`Cut::End`), one starting at or after `lo` is consumed. Never
-/// `Cut::Start`: these blocks all lie before the edge. The open block is the last tracked one (a
-/// fully planned block after it is refused before carving), so the loop stops there. Returns the
-/// cut blocks, oldest first. It is `carve_after` with no far edge: nothing reaches past the end of
-/// time, so no block is cut at its start and every block from `lo` on lies inside the span.
+/// that edge (oldest first, none overlapping): one reaching past `lo` keeps its start and ends at `lo`
+/// (`Cut::End`), one starting at or after `lo` is consumed. It is `carve_after` with no far edge, so
+/// never `Cut::Start`. The loop stops at the open block, the last tracked one (a fully planned block
+/// after it is refused before carving).
 fn carve_before(blocks: &[Block], lo: i64) -> Vec<(&Block, Cut)> {
     carve_after(blocks, lo, i64::MAX)
 }
@@ -749,7 +745,7 @@ fn not_past_now(now: Time, tracked: i64) -> i64 {
 /// blocks (`move_over`), taking the time it lands on. Not allowed for the open (running) block.
 ///
 /// With `steal: false` (the task page's focus strips) it moves inside the free space between its
-/// neighbours (and not past now, the day's midnight or before midnight). The new start is the
+/// neighbours (its tracked part not past now, the whole inside its day). The new start is the
 /// nearest of: the whole minutes of the clock, touching the previous block's end, and the end
 /// touching the next block's start (or now, or the day's midnight); touching wins a tie. Never
 /// steals, overlaps or jumps over a block; `tracked_secs` stays. Its planned part moves with it: the
@@ -809,9 +805,10 @@ pub fn move_block(
 /// the time it lands on from them, as placing a task takes time from the block under it
 /// (`place_task`): a block it covers whole is consumed, one it overlaps at an end is trimmed there,
 /// one it lands inside is split, keeping both ends (the tail a stretch of its own, with the planned
-/// part). It stays in its day with its tracked part before now, and never overlaps the open block:
-/// it stops before it, or (a fully planned block with the pointer past the open block's start, when
-/// there is room) lands after it. The new start is the nearest of the whole minutes, touching
+/// part). It stays in its day with its tracked part before now, and never overlaps the open block's
+/// tracked part (its start to now): it stops before it, or (a fully planned block, when there is
+/// room and `want` is nearer that side) lands at or after now, over the open block's planned part
+/// too, which is then cut back to the block's start. The new start is the nearest of the whole minutes, touching
 /// another block's end or start, and the limits (touching wins a tie). Refused when there is no
 /// room. The others' tracked time follows their stretches (`settle`).
 /// TS twin: `moveOver`.
@@ -837,10 +834,17 @@ fn move_over(
         .collect();
     let mut lo = ms(day_start(day, b.start));
     let mut hi = (ms(day_end(day, now)) - len).min(not_past_now(now, tracked));
-    match others.iter().find(|n| n.open) {
-        Some(o) if want >= ms(o.start) && ms(o.plan_end) <= hi => lo = lo.max(ms(o.plan_end)),
-        Some(o) => hi = hi.min(ms(o.start) - len),
-        None => {}
+    let open = others.iter().find(|n| n.open).copied();
+    if let Some(o) = open {
+        // Its tracked part (its start to now) is a wall: the block goes before it or after now, the
+        // side nearer `want` (after only when it fits there, which only a fully planned block does).
+        let (before, wall) = (ms(o.start) - len, ms(o.end));
+        let after = wall <= hi && (before < lo || wall - want <= want - before);
+        if after {
+            lo = lo.max(wall);
+        } else {
+            hi = hi.min(before);
+        }
     }
     if hi < lo {
         return Err("There is no room there".into());
@@ -864,6 +868,10 @@ fn move_over(
     );
     // What the new span does to each other block it reaches into.
     let (mut cuts, mut splits) = (vec![], vec![]);
+    // The open block's planned part (after now) that the new span reaches into is cut back to its
+    // start, the rest of it dropped (a tail would be a later stretch of the timed task, which the open
+    // block must stay the last of).
+    let open_plan = open.filter(|o| ms(o.plan_end) > at && at >= ms(o.end));
     for &n in &others {
         let (s, e) = (ms(n.start), ms(n.plan_end));
         if n.open || e <= at || s >= end {
@@ -887,6 +895,10 @@ fn move_over(
         let consumed = apply_cuts(store, timer, cuts, plan, from, out);
         for &n in &splits {
             clip_end(store, n, from);
+        }
+        if let Some((o, osi)) = open_plan.and_then(|o| o.saved.map(|si| (o, si))) {
+            store.tasks[o.task].stretches[osi].set_plan(Some(from));
+            touch(&mut store.tasks[o.task], out);
         }
         remove_consumed(store, consumed);
         for &n in &splits {

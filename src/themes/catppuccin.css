@@ -20,8 +20,6 @@
 	--swatch-on-10: #11111b;
 	--one-tag-dark: 3.5%;
 	--one-tag-light: 13%;
-	--surface-up: black;
-	--text-up: white;
 	--base-background: #1e1e2e;
 	--base-foreground: #cdd6f4;
 	--base-card: #313244;
@@ -63,8 +61,6 @@
 	--swatch-on-nord15: #eff1f5;
 	--one-tag-dark: 3.5%;
 	--one-tag-light: 6%;
-	--surface-up: white;
-	--text-up: black;
 	--base-background: #eff1f5;
 	--base-foreground: #4c4f69;
 	--base-card: #e6e9ef;

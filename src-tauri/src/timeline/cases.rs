@@ -9,17 +9,9 @@ use chrono::{FixedOffset, TimeZone, Timelike};
 /// `day`; "+N " before it means N days later, and hour 24 is the midnight after `day`; "-N " is
 /// N days earlier.
 fn case_time(day: NaiveDate, s: &str) -> DateTime<Local> {
-    let (days, clock) = match s.strip_prefix('+') {
-        Some(rest) => {
-            let (n, c) = rest.split_once(' ').unwrap();
-            (n.parse::<i64>().unwrap(), c)
-        }
-        None if s.starts_with('-') => {
-            let (n, c) = s.split_once(' ').unwrap();
-            (n.parse::<i64>().unwrap(), c)
-        }
-        None => (0, s),
-    };
+    let (days, clock) = s
+        .split_once(' ')
+        .map_or((0, s), |(n, c)| (n.parse::<i64>().unwrap(), c));
     let mut p = clock.splitn(3, ':');
     let (h, m) = (p.next().unwrap(), p.next().unwrap());
     let sec = p.next().unwrap_or("0");
@@ -58,6 +50,15 @@ fn case_store(
         }
         if b.get("running").is_some() {
             running = Some((id.clone(), time(start)));
+            // A planned part: a saved stretch with nothing tracked yet, the open block merges with it.
+            if let Some(p) = b["planEnd"].as_str() {
+                let t = s.tasks.iter_mut().find(|t| t.id == id).unwrap();
+                t.stretches.push(Stretch {
+                    start: time(start).to_rfc3339(),
+                    end: time(start).to_rfc3339(),
+                    plan_end: Some(time(p).to_rfc3339()),
+                });
+            }
         } else {
             let (from, to) = (time(start), time(b["end"].as_str().unwrap()));
             let t = s.tasks.iter_mut().find(|t| t.id == id).unwrap();
@@ -86,11 +87,11 @@ fn case_store(
 
 /// `cases.json` is shared with `src/lib/timeline.cases.test.ts`: the same days, edits and
 /// expected results are run through the TypeScript rules (drag preview, e2e fake), except the
-/// `rustOnly` ones (the 3 sub-millisecond `range` cases); the `tsOnly` ones are skipped here.
+/// `rustOnly` ones (the sub-millisecond `range` cases); the `tsOnly` ones are skipped here.
 #[test]
 fn the_shared_cases() {
     let file: serde_json::Value = serde_json::from_str(include_str!("cases.json")).unwrap();
-    // The numbers the TypeScript twin (`timelineRules.ts`) must share (the `_note` is prose).
+    // The numbers the TS twin (`timelineRules.ts`) must share (the `_note` is prose).
     let constants = file["constants"].as_object().unwrap();
     let numbers: serde_json::Map<_, _> = constants
         .iter()
@@ -105,6 +106,7 @@ fn the_shared_cases() {
             "touchGapMs": crate::store::TOUCH_GAP_MS,
             "fallbackMs": FALLBACK_SECS * 1000,
             "addedBreakMs": super::place::ADDED_BREAK_MS,
+            "runningSlackMs": RUNNING_SLACK_MS,
         })
     );
     let cases = file["cases"].as_array().unwrap().clone();
@@ -189,7 +191,7 @@ fn the_shared_cases() {
                 let (a, b) = (str_of("start"), str_of("end"));
                 Box::new(move |s, t| set_tracked_range(s, t, now, &r, &a, &b))
             }
-            _ => {
+            "resize" => {
                 let r = named("target");
                 let edge = if op["edge"] == "start" {
                     Edge::Start
@@ -200,6 +202,7 @@ fn the_shared_cases() {
                 let steal = op.get("steal").is_none_or(|v| v.as_bool().unwrap());
                 Box::new(move |s, t| resize(s, t, now, &r, edge, &to, steal))
             }
+            kind => panic!("{name}: unknown op {kind}"),
         };
         let result = normalised_edit(&mut s, &mut timer, edit);
         let expect = &case["expect"];

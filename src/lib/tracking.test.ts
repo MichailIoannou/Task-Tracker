@@ -13,7 +13,9 @@ import {
 	timerAction,
 	currentTimerAction,
 	timerView,
-	canAdjustDuration
+	canAdjustDuration,
+	DURATION_STEP,
+	stepDuration
 } from './tracking';
 import type { DayTracker, Tag, Task, Timer } from './types';
 
@@ -230,5 +232,14 @@ describe('canAdjustDuration', () => {
 		expect(canAdjustDuration(timerView(t(1800)))).toBe(true);
 		expect(canAdjustDuration(timerView(t(300, true)))).toBe(false);
 		expect(canAdjustDuration(timerView(null))).toBe(false);
+	});
+});
+
+describe('stepDuration', () => {
+	it('adds or subtracts one step and never goes below the minimum', () => {
+		expect(stepDuration(1, 1, DURATION_STEP)).toBe(1 + DURATION_STEP);
+		expect(stepDuration(1, -1, DURATION_STEP)).toBe(1 - DURATION_STEP);
+		expect(stepDuration(DURATION_STEP, -1, DURATION_STEP)).toBe(DURATION_STEP);
+		expect(stepDuration(0.1, -1, 0)).toBe(0);
 	});
 });

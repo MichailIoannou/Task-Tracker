@@ -1,3 +1,6 @@
+import { isBreakTagName } from '$lib/constants';
+import type { Tag } from '$lib/types';
+
 /** What the tag picker does with a key press. Pure, so the rules can be tested without the DOM. */
 export type TagKeyAction =
 	| { type: 'none' }
@@ -6,7 +9,7 @@ export type TagKeyAction =
 	/** Up/Down moves the hovered option (wrapping) to `index`; the key is consumed. */
 	| { type: 'move'; index: number }
 	/** Enter with a search: `then` says what happens next; the key is always consumed. */
-	| { type: 'enter'; then: 'select-first' | 'create' | 'nothing' };
+	| { type: 'enter'; then: 'select-active' | 'create' | 'nothing' };
 
 export interface TagKeyState {
 	key: string;
@@ -32,9 +35,18 @@ export function tagKeyAction(s: TagKeyState): TagKeyAction {
 	}
 	if (s.key === 'Enter') {
 		if (needle === '') return { type: 'none' };
-		if (s.matchCount > 0) return { type: 'enter', then: 'select-first' };
+		if (s.matchCount > 0) return { type: 'enter', then: 'select-active' };
 		if (s.canCreate) return { type: 'enter', then: 'create' };
 		return { type: 'enter', then: 'nothing' };
 	}
 	return { type: 'none' };
+}
+
+/** The tags whose name contains `query` (case-insensitive, never "Break"), at most `limit`; none for an empty query. */
+export function searchTags(tags: Tag[], query: string, limit = 3): Tag[] {
+	const needle = query.trim().toLowerCase();
+	if (needle === '') return [];
+	return tags
+		.filter((t) => !isBreakTagName(t.name) && t.name.toLowerCase().includes(needle))
+		.slice(0, limit);
 }

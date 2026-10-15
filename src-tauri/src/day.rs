@@ -132,23 +132,30 @@ impl Store {
     }
 
     /// Whether the session being credited to task `i` (`delta` seconds that ended at `at`)
-    /// continues the task's last stretch across a gap: counted back from `at`, it starts more
+    /// continues a stretch of the task across a gap, and which: the last stretch starting by then
+    /// (later planned ones may follow it). Counted back from `at`, the session starts more
     /// than a second (closer than that, `Task::add_stretch` joins the two anyway) and at most
     /// `SESSION_GAP_MS` after that stretch ended, on the same local day, and no other task has
     /// tracked time in the gap. That is a task picked up again at once: after a short break or a
     /// short session of another task that was handed to it, or after the day was stopped and
     /// started again straight away.
-    fn continued_stretch(&self, i: usize, delta: u64, at: DateTime<Local>) -> bool {
-        let Some(last_end) = self.tasks[i].stretches.last().and_then(|s| parse_time(&s.end)) else {
-            return false;
-        };
+    fn continued_stretch(&self, i: usize, delta: u64, at: DateTime<Local>) -> Option<usize> {
         let start = at.fixed_offset() - Duration::seconds(delta as i64);
+        let (si, last_end) = self.tasks[i]
+            .stretches
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(si, s)| {
+                let (a, b) = (parse_time(&s.start)?, parse_time(&s.end)?);
+                (a <= start).then_some((si, b))
+            })?;
         let gap = (start - last_end).num_milliseconds();
         if delta == 0 || gap <= TOUCH_GAP_MS || gap > SESSION_GAP_MS {
-            return false;
+            return None;
         }
         if local_date(last_end) != local_date(start) {
-            return false;
+            return None;
         }
         let in_gap = |s: &Stretch| {
             matches!(
@@ -156,18 +163,19 @@ impl Store {
                 (Some(a), Some(b)) if a < start && b > last_end
             )
         };
-        !self
+        let busy = self
             .tasks
             .iter()
             .enumerate()
-            .any(|(k, t)| k != i && t.stretches.iter().any(in_gap))
+            .any(|(k, t)| k != i && t.stretches.iter().any(in_gap));
+        (!busy).then_some(si)
     }
 
     /// Sets the task's exact tracked time to `secs` (a timer on it starts from that time, so this
     /// is the total, not an addition), its duration to that rounded to the nearest minute,
     /// and marks it tracked. The seconds added since its previous total were tracked until `at`
     /// and are recorded as a stretch (`Task::add_stretch`), so all tracked time passes through here
-    /// (and `end_break`). A session that continues the task's last stretch across a gap of a few
+    /// (and `end_break`). A session that continues a stretch of the task across a gap of a few
     /// seconds (`continued_stretch`) extends that stretch to `at` instead, and the gap counts as
     /// tracked: the total is then `secs` plus the gap. None if the task no longer exists.
     pub fn credit_tracked(&mut self, id: &str, secs: u64, at: DateTime<Local>) -> Option<Task> {
@@ -175,7 +183,7 @@ impl Store {
         let delta = secs.saturating_sub(self.tasks[i].tracked_secs);
         let continued = self.continued_stretch(i, delta, at);
         let task = &mut self.tasks[i];
-        match task.stretches.last_mut().filter(|_| continued) {
+        match continued.and_then(|si| task.stretches.get_mut(si)) {
             Some(last) => {
                 let before = last.secs();
                 last.end = fmt_time(at.fixed_offset());

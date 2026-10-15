@@ -39,7 +39,7 @@ EVAL = DIR.parent / ".claude" / "longterm-eval.json"  # points and tasks filed s
 EVAL_POINTS = 18  # points filed after which a long-term evaluation is due (LOOP.md "Task sizes")
 SIZE_POINTS = {"small": 1, "medium": 3, "big": 6}
 VERIFY_WORDS = 8  # longest title of a pending-verification note
-CODE_DIRS = ("src", "src-tauri/src", "src-tauri/gen/android/app/src/main", "e2e", "scripts")
+CODE_DIRS = ("src", "src-tauri/src", "src-tauri/gen/android/app/src/main", "e2e")  # not scripts/: the loop does not maintain its own scripts
 
 
 def retried(action):
@@ -128,6 +128,8 @@ def save_eval(state):
 
 def count_for_eval(title):
     """A filed task counts towards the next long-term evaluation by its size (a title without one counts as small)."""
+    if title.startswith("UI Kit"):  # work in ../UI-Kit: no code of this repository changed
+        return
     state = eval_state()
     size = re.search(r"\((small|medium|big)\b[^)]*\)\s*$", title)
     state["points"] += SIZE_POINTS[size.group(1)] if size else 1

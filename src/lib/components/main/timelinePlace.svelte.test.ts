@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BREAK_TYPE, ID_TYPE } from '$lib/dnd';
-import { layoutTimeline, type TimelineBlock } from '$lib/timeline';
+import { layoutTimeline } from '$lib/timeline';
 import type { Task } from '$lib/types';
+import type { StripView } from './timelineEdgeExpand.svelte';
 import { createTimelinePlace } from './timelinePlace.svelte';
+import { at, block, NOW, WIDTH } from './timelineTestKit';
 
 const api = vi.hoisted(() => ({
 	placed: [] as [string, number][],
@@ -26,21 +28,8 @@ vi.mock('$lib/dnd', async (importOriginal) => ({
 	draggedTaskId: () => dnd.id
 }));
 
-const at = (h: number, m = 0) => new Date(2026, 9, 9, h, m).getTime();
-const NOW = at(12);
-const WIDTH = 1500; // 09:00 to 12:00 = 180 min: 8.33 px per minute
 const xOf = (ms: number) => ((ms - at(9)) / 60_000) * (WIDTH / 180);
 
-const block = (taskId: string, start: number, end: number): TimelineBlock => ({
-	taskId,
-	title: taskId,
-	start,
-	end,
-	isBreak: false,
-	running: false,
-	solidEnd: end,
-	colorClass: ''
-});
 const blocks = [block('a', at(9), at(10)), block('b', at(10), at(10, 30))];
 // Half an hour planned, nothing tracked: half an hour is left to place.
 const card = { id: 'c', duration: 0.5, trackedSecs: 0 } as Task;
@@ -60,18 +49,20 @@ const over = (clientX: number, types: string[] = [ID_TYPE]) => {
 // The card's `dragend` is listened for on the document (a cancelled drag).
 const listeners = new Map<string, () => void>();
 
-function setup({ focus = false, strip = true } = {}) {
-	const all = blocks;
+function setup({ focus = false, strip = true } = {}, more: Partial<StripView> = {}) {
 	const say = vi.fn();
 	const place = createTimelinePlace({
-		blocks: () => all,
-		layout: () => layoutTimeline(all, WIDTH, NOW, 1, true, {}),
+		blocks: () => blocks,
+		layout: () => layoutTimeline(blocks, WIDTH, NOW, 1, true, place.range),
 		now: () => NOW,
 		focus: () => focus,
 		strip: () =>
 			strip ? ({ getBoundingClientRect: () => ({ left: 40 }) } as HTMLElement) : undefined,
+		stripLeft: () => 40,
+		scrollLeft: () => 0,
 		tasks: () => [card],
-		say
+		say,
+		...more
 	});
 	// The strip's left edge is at viewport x 40.
 	const x = (ms: number) => 40 + xOf(ms);
@@ -102,6 +93,22 @@ describe('timeAtX', () => {
 
 	it('is null without a strip', () => {
 		expect(setup({ strip: false }).place.timeAtX(100)).toBeNull();
+	});
+});
+
+describe('a task card held at an edge of the viewport', () => {
+	afterEach(() => vi.useRealTimers());
+
+	it('shows more of the day, past now (planned time), and the strip goes back once it leaves', () => {
+		vi.useFakeTimers();
+		const { place } = setup({}, { viewLeft: () => 40, viewWidth: () => WIDTH, scrollTo: () => {} });
+		place.over(over(40 + WIDTH - 5));
+		expect(place.active).toBe(true);
+		vi.advanceTimersByTime(560);
+		expect(place.range.end).toBe(at(12, 15));
+		place.leave(over(0));
+		expect(place.active).toBe(false);
+		expect(place.range).toEqual({});
 	});
 });
 

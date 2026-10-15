@@ -15,6 +15,7 @@
 
 Exit status 1 when any suite failed.
 """
+import os
 import re
 import subprocess
 import sys
@@ -52,7 +53,10 @@ def main():
         if name == "ui":
             command = command + specs
         start = time.time()
-        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        env = dict(os.environ)
+        if name == "ui" and sys.platform == "win32":
+            env.setdefault("PW_CHANNEL", "msedge")  # Playwright's own Chromium is not installed here
+        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL, env=env)
         ok = result.returncode == 0
         failed += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name} ({time.time() - start:.0f}s)")

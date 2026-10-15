@@ -108,7 +108,7 @@ describe('resizePreview', () => {
 		expect(resizePreview(blocks, 1, 'end', at(9, 50), at(10))).toBeNull();
 		expect(resizePreview(blocks, 1, 'start', at(9, 20), at(10))).toEqual({
 			to: at(9, 20),
-			pushed: { index: 0, edge: 'end', at: at(9, 20) },
+			pushed: { index: 0, edge: 'end', at: at(9, 20), planEnd: null },
 			removed: []
 		});
 		expect(resizePreview(blocks, 1, 'start', at(10), at(10))?.to).toBe(at(10) - MINUTE);
@@ -201,7 +201,7 @@ describe('movePreview', () => {
 			start: at(9, 40),
 			end: at(10),
 			removed: [],
-			cut: [{ index: 1, start: at(9, 35), end: at(9, 40) }],
+			cut: [{ index: 1, start: at(9, 35), end: at(9, 40), planEnd: null }],
 			taken: [1]
 		});
 		expect(movePreview(blocks, 0, at(9, 30), at(12))).toEqual({
