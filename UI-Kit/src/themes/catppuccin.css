@@ -1,0 +1,99 @@
+/* Catppuccin: Mocha (dark) and Latte (light) over the same semantic tokens; the --swatch-nord* names map each saved Nord tag swatch to the nearest Catppuccin colour. */
+:root[data-scheme='catppuccin'] {
+	--swatch-nord0: #1e1e2e;
+	--swatch-nord1: #313244;
+	--swatch-nord2: #45475a;
+	--swatch-nord3: #585b70;
+	--swatch-nord4: #a6adc8;
+	--swatch-nord5: #bac2de;
+	--swatch-nord6: #cdd6f4;
+	--raw-swatch-nord7: #94e2d5;
+	--raw-swatch-nord8: #89dceb;
+	--raw-swatch-nord9: #89b4fa;
+	--raw-swatch-nord10: #74c7ec;
+	--raw-swatch-nord11: #f38ba8;
+	--raw-swatch-nord12: #fab387;
+	--raw-swatch-nord13: #f9e2af;
+	--raw-swatch-nord14: #a6e3a1;
+	--raw-swatch-nord15: #cba6f7;
+	--swatch-on: #11111b;
+	--swatch-on-10: #11111b;
+	--one-tag-dark: 3.5%;
+	--one-tag-light: 13%;
+	--surface-up: black;
+	--text-up: white;
+	--background: color-mix(in oklab, #1e1e2e calc(100% - var(--contrast-up)), var(--surface-up));
+	--foreground: color-mix(in oklab, #cdd6f4 calc(100% - var(--contrast-up)), var(--text-up));
+	--card: color-mix(in oklab, #313244 calc(100% - var(--contrast-up)), var(--surface-up));
+	--card-foreground: color-mix(in oklab, #cdd6f4 calc(100% - var(--contrast-up)), var(--text-up));
+	--popover: color-mix(in oklab, #313244 calc(100% - var(--contrast-up)), var(--surface-up));
+	--popover-foreground: color-mix(
+		in oklab,
+		#cdd6f4 calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--raw-primary: #89b4fa;
+	--primary-foreground: #11111b;
+	--secondary: #45475a;
+	--secondary-foreground: #cdd6f4;
+	--muted: color-mix(in oklab, #45475a calc(100% - var(--contrast-up)), var(--surface-up));
+	--muted-foreground: color-mix(in oklab, #a6adc8 calc(100% - var(--contrast-up)), var(--text-up));
+	--raw-accent: #94e2d5;
+	--accent-foreground: #11111b;
+	--raw-destructive: #f38ba8;
+	--border: color-mix(in oklab, #45475a calc(100% - var(--contrast-up)), var(--surface-up));
+	--input: color-mix(in oklab, #45475a calc(100% - var(--contrast-up)), var(--surface-up));
+	--raw-ring: #89b4fa;
+	color-scheme: dark;
+}
+
+:root[data-scheme='catppuccin'][data-theme='light'] {
+	--swatch-nord0: #4c4f69;
+	--swatch-nord1: #5c5f77;
+	--swatch-nord2: #6c6f85;
+	--swatch-nord3: #acb0be;
+	--swatch-nord4: #bcc0cc;
+	--swatch-nord5: #ccd0da;
+	--swatch-nord6: #eff1f5;
+	--raw-swatch-nord7: #179299;
+	--raw-swatch-nord8: #04a5e5;
+	--raw-swatch-nord9: #1e66f5;
+	--raw-swatch-nord10: #209fb5;
+	--raw-swatch-nord11: #d20f39;
+	--raw-swatch-nord12: #fe640b;
+	--raw-swatch-nord13: #df8e1d;
+	--raw-swatch-nord14: #40a02b;
+	--raw-swatch-nord15: #8839ef;
+	--swatch-on: #11111b;
+	--swatch-on-10: #11111b;
+	--swatch-on-nord9: #eff1f5;
+	--swatch-on-nord11: #eff1f5;
+	--swatch-on-nord15: #eff1f5;
+	--one-tag-dark: 3.5%;
+	--one-tag-light: 6%;
+	--surface-up: white;
+	--text-up: black;
+	--background: color-mix(in oklab, #eff1f5 calc(100% - var(--contrast-up)), var(--surface-up));
+	--foreground: color-mix(in oklab, #4c4f69 calc(100% - var(--contrast-up)), var(--text-up));
+	--card: color-mix(in oklab, #e6e9ef calc(100% - var(--contrast-up)), var(--surface-up));
+	--card-foreground: color-mix(in oklab, #4c4f69 calc(100% - var(--contrast-up)), var(--text-up));
+	--popover: color-mix(in oklab, #e6e9ef calc(100% - var(--contrast-up)), var(--surface-up));
+	--popover-foreground: color-mix(
+		in oklab,
+		#4c4f69 calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--raw-primary: #1e66f5;
+	--primary-foreground: #eff1f5;
+	--secondary: #ccd0da;
+	--secondary-foreground: #5c5f77;
+	--muted: color-mix(in oklab, #e6e9ef calc(100% - var(--contrast-up)), var(--surface-up));
+	--muted-foreground: color-mix(in oklab, #6c6f85 calc(100% - var(--contrast-up)), var(--text-up));
+	--raw-accent: #179299;
+	--accent-foreground: #eff1f5;
+	--raw-destructive: #d20f39;
+	--border: color-mix(in oklab, #bcc0cc calc(100% - var(--contrast-up)), var(--surface-up));
+	--input: color-mix(in oklab, #bcc0cc calc(100% - var(--contrast-up)), var(--surface-up));
+	--raw-ring: #1e66f5;
+	color-scheme: light;
+}

@@ -1,0 +1,102 @@
+/* Islands: JetBrains Islands Dark / Light (new UI palette). Plain grey window behind lighter island surfaces; the --swatch-nord* names map each saved Nord tag swatch to the IDE's own muted label colours. */
+:root[data-scheme='islands'] {
+	--swatch-nord0: #1e1f22;
+	--swatch-nord1: #2b2d30;
+	--swatch-nord2: #393b40;
+	--swatch-nord3: #4e5157;
+	--swatch-nord4: #9da0a8;
+	--swatch-nord5: #ced0d6;
+	--swatch-nord6: #dfe1e5;
+	--raw-swatch-nord7: #42b1a4;
+	--raw-swatch-nord8: #83acfc;
+	--raw-swatch-nord9: #548af7;
+	--raw-swatch-nord10: #366ace;
+	--raw-swatch-nord11: #e37774;
+	--raw-swatch-nord12: #e5986c;
+	--raw-swatch-nord13: #f2c55c;
+	--raw-swatch-nord14: #5fad65;
+	--raw-swatch-nord15: #b589ec;
+	--swatch-on: #1e1f22;
+	--swatch-on-10: #ffffff;
+	--one-tag-dark: 4.5%;
+	--one-tag-light: 8.5%;
+	--surface-up: black;
+	--text-up: white;
+	--background: color-mix(in oklab, #191a1c calc(100% - var(--contrast-up)), var(--surface-up));
+	--foreground: color-mix(in oklab, #dfe1e5 calc(100% - var(--contrast-up)), var(--text-up));
+	--card: color-mix(in oklab, #313337 calc(100% - var(--contrast-up)), var(--surface-up));
+	--card-foreground: color-mix(in oklab, #dfe1e5 calc(100% - var(--contrast-up)), var(--text-up));
+	--popover: color-mix(in oklab, #313337 calc(100% - var(--contrast-up)), var(--surface-up));
+	--popover-foreground: color-mix(
+		in oklab,
+		#dfe1e5 calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--raw-primary: #548af7;
+	--primary-foreground: #1e1f22;
+	--secondary: #393b40;
+	--secondary-foreground: #dfe1e5;
+	--muted: color-mix(in oklab, #393b40 calc(100% - var(--contrast-up)), var(--surface-up));
+	--muted-foreground: color-mix(in oklab, #9da0a8 calc(100% - var(--contrast-up)), var(--text-up));
+	--raw-accent: #42b1a4;
+	--accent-foreground: #1e1f22;
+	--raw-destructive: #db5c5c;
+	--border: color-mix(in oklab, #393b40 calc(100% - var(--contrast-up)), var(--surface-up));
+	--input: color-mix(in oklab, #393b40 calc(100% - var(--contrast-up)), var(--surface-up));
+	--raw-ring: #548af7;
+	--radius: 0.875rem;
+	color-scheme: dark;
+}
+
+:root[data-scheme='islands'][data-theme='light'] {
+	--swatch-nord0: #1e1f22;
+	--swatch-nord1: #383a42;
+	--swatch-nord2: #6c707e;
+	--swatch-nord3: #a8adbd;
+	--swatch-nord4: #d3d5db;
+	--swatch-nord5: #ebecf0;
+	--swatch-nord6: #f7f8fa;
+	--raw-swatch-nord7: #3fb3b8;
+	--raw-swatch-nord8: #88adf7;
+	--raw-swatch-nord9: #3369d6;
+	--raw-swatch-nord10: #2e55a3;
+	--raw-swatch-nord11: #cc3645;
+	--raw-swatch-nord12: #f2b181;
+	--raw-swatch-nord13: #fdbd3d;
+	--raw-swatch-nord14: #1f8039;
+	--raw-swatch-nord15: #834df0;
+	--swatch-on: #1e1f22;
+	--swatch-on-10: #ffffff;
+	--swatch-on-nord9: #ffffff;
+	--swatch-on-nord11: #ffffff;
+	--swatch-on-nord14: #ffffff;
+	--swatch-on-nord15: #ffffff;
+	--one-tag-dark: 4.5%;
+	--one-tag-light: 7%;
+	--surface-up: white;
+	--text-up: black;
+	--background: color-mix(in oklab, #ebecf0 calc(100% - var(--contrast-up)), var(--surface-up));
+	--foreground: color-mix(in oklab, #1e1f22 calc(100% - var(--contrast-up)), var(--text-up));
+	--card: color-mix(in oklab, #ffffff calc(100% - var(--contrast-up)), var(--surface-up));
+	--card-foreground: color-mix(in oklab, #1e1f22 calc(100% - var(--contrast-up)), var(--text-up));
+	--popover: color-mix(in oklab, #ffffff calc(100% - var(--contrast-up)), var(--surface-up));
+	--popover-foreground: color-mix(
+		in oklab,
+		#1e1f22 calc(100% - var(--contrast-up)),
+		var(--text-up)
+	);
+	--raw-primary: #3574f0;
+	--primary-foreground: #ffffff;
+	--secondary: #d3d5db;
+	--secondary-foreground: #383a42;
+	--muted: color-mix(in oklab, #ebecf0 calc(100% - var(--contrast-up)), var(--surface-up));
+	--muted-foreground: color-mix(in oklab, #6c707e calc(100% - var(--contrast-up)), var(--text-up));
+	--raw-accent: #3fb3b8;
+	--accent-foreground: #1e1f22;
+	--raw-destructive: #db3b4b;
+	--border: color-mix(in oklab, #d3d5db calc(100% - var(--contrast-up)), var(--surface-up));
+	--input: color-mix(in oklab, #d3d5db calc(100% - var(--contrast-up)), var(--surface-up));
+	--raw-ring: #3574f0;
+	--radius: 0.875rem;
+	color-scheme: light;
+}

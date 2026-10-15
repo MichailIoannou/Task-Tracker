@@ -1,0 +1,138 @@
+{
+	"control.Button": {
+		"radius": 0
+	},
+	"control.SliderNumber": {
+		"width": 112
+	},
+	"control.NumberField": {
+		"width": 64
+	},
+	"button.TimerButton": {
+		"dotSize": 10,
+		"recordHover": "nord11",
+		"pauseHover": "nord13"
+	},
+	"panel.Card": {
+		"radius": 14,
+		"spacing": 16
+	},
+	"panel.TaskCard": {
+		"radius": 10,
+		"padding": 12,
+		"gap": 6
+	},
+	"panel.CompactTask": {
+		"radius": 10,
+		"padding": 8
+	},
+	"panel.BreakBox": {
+		"radius": 10,
+		"shadow": true
+	},
+	"panel.TagBadge": {
+		"radius": 26,
+		"paddingX": 8
+	},
+	"panel.StatusBadge": {
+		"radius": 26,
+		"paddingX": 8
+	},
+	"panel.Dialog": {
+		"radius": 14,
+		"width": 384
+	},
+	"special.Timeline": {
+		"height": 32,
+		"radius": 6,
+		"wipeMs": 900,
+		"fadeMs": 900,
+		"staggerMs": 160,
+		"easing": "in-out"
+	},
+	"special.SquigglyProgress": {
+		"flowMs": 1000,
+		"slowFactor": 3,
+		"fillMs": 900,
+		"easing": "in-out"
+	},
+	"special.ProgressBar": {
+		"height": 8,
+		"radius": 4,
+		"fillMs": 900,
+		"easing": "in-out"
+	},
+	"control.DurationStepper": {
+		"stepMinutes": 15,
+		"width": 56
+	},
+	"panel.Popover": {
+		"radius": 10,
+		"padding": 4,
+		"minWidth": 144
+	},
+	"panel.Tooltip": {
+		"radius": 6,
+		"delayMs": 150
+	},
+	"panel.Toast": {
+		"radius": 8,
+		"width": 356
+	},
+	"special.TrackingDot": {
+		"size": 10,
+		"pulseMs": 2400,
+		"minOpacity": 0.12
+	},
+	"control.TagPicker": {
+		"chipRadius": 26,
+		"listWidth": 256
+	},
+	"control.StatusSelect": {
+		"chipRadius": 26,
+		"listRadius": 10
+	},
+	"button.WindowButtons": {
+		"height": 56,
+		"buttonWidth": 44
+	},
+	"button.UndoRedo": {
+		"gap": 4
+	},
+	"panel.Calendar": {
+		"radius": 8,
+		"gap": 2
+	},
+	"panel.Separator": {
+		"thickness": 1
+	},
+	"panel.TimerPopup": {
+		"width": 360,
+		"height": 64,
+		"radius": 10
+	},
+	"panel.NotesEditor": {
+		"radius": 6,
+		"width": 420
+	},
+	"panel.PhoneBottomNav": {
+		"height": 56,
+		"width": 360
+	},
+	"panel.PhoneDayStrip": {
+		"radius": 8,
+		"width": 360
+	},
+	"panel.PhoneDropBar": {
+		"radius": 6,
+		"width": 360
+	},
+	"panel.PhoneTaskCard": {
+		"radius": 8,
+		"width": 340
+	},
+	"panel.PhoneTimerCard": {
+		"radius": 12,
+		"width": 360
+	}
+}

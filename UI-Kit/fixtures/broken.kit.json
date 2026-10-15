@@ -1,0 +1,2320 @@
+{
+	"format": "ui-kit",
+	"version": 1,
+	"name": "Broken fixture",
+	"manifest": {
+		"kit": "Broken fixture",
+		"version": 1,
+		"elements": [
+			{
+				"name": "font.xs",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Smallest text: hints, badges, timeline labels, meta lines.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/layout/ShortcutsHelp.svelte",
+						"src/lib/components/main/AppearanceCard.svelte",
+						"src/lib/components/main/BreakBox.svelte",
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/main/TimelineAddTask.svelte",
+						"src/lib/components/phone/BottomNav.svelte",
+						"src/lib/components/phone/DayStrip.svelte",
+						"src/lib/components/phone/DropBar.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/phone/TaskGroups.svelte",
+						"src/lib/components/phone/TaskMenu.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/lib/components/shared/TagPicker.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/shared/TrackedTimes.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/select/select-group-heading.svelte",
+						"src/lib/components/ui/select/select-label.svelte",
+						"src/lib/timeline.ts",
+						"src/lib/tooltip.ts",
+						"src/routes/(main)/logs/+page.svelte",
+						"src/routes/(main)/stats/+page.svelte",
+						"src/routes/(main)/today/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.sm",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Default UI text: buttons, inputs, list rows, cards.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/layout/TabNavigation.svelte",
+						"src/lib/components/main/AppearanceCard.svelte",
+						"src/lib/components/main/BreakBox.svelte",
+						"src/lib/components/main/CurrentTimer.svelte",
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/DataCard.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/OopsPopup.svelte",
+						"src/lib/components/main/PropertyRow.svelte",
+						"src/lib/components/main/ShortcutsCard.svelte",
+						"src/lib/components/main/StatusColumn.svelte",
+						"src/lib/components/main/TagManager.svelte",
+						"src/lib/components/main/TaskView.svelte",
+						"src/lib/components/main/TimelineMenu.svelte",
+						"src/lib/components/main/TrackingCard.svelte",
+						"src/lib/components/main/WeekDoneTasks.svelte",
+						"src/lib/components/main/WeekStats.svelte",
+						"src/lib/components/phone/DayStrip.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/PhoneToday.svelte",
+						"src/lib/components/phone/PhoneWeekly.svelte",
+						"src/lib/components/phone/TaskGroups.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/lib/components/shared/DurationStepper.svelte",
+						"src/lib/components/shared/NumberField.svelte",
+						"src/lib/components/shared/TagPicker.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/lib/components/shared/TrackedTimes.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/card/card-description.svelte",
+						"src/lib/components/ui/card/card-title.svelte",
+						"src/lib/components/ui/card/card.svelte",
+						"src/lib/components/ui/dialog/dialog-content.svelte",
+						"src/lib/components/ui/dialog/dialog-description.svelte",
+						"src/lib/components/ui/input/input.svelte",
+						"src/lib/components/ui/popover/popover-content.svelte",
+						"src/lib/components/ui/popover/popover-header.svelte",
+						"src/lib/components/ui/select/select-item.svelte",
+						"src/lib/components/ui/select/select-trigger.svelte",
+						"src/routes/(main)/logs/+page.svelte",
+						"src/routes/(main)/stats/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.base",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Body text at the root size.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/CurrentTimer.svelte",
+						"src/lib/components/phone/DayStrip.svelte",
+						"src/lib/components/phone/PhoneTask.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/ui/card/card-title.svelte",
+						"src/lib/components/ui/dialog/dialog-title.svelte",
+						"src/lib/components/ui/input/input.svelte",
+						"src/routes/(main)/logs/+page.svelte",
+						"src/routes/(main)/today/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.lg",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Card and dialog titles.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/phone/PhoneCalendar.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/routes/(main)/calendar/+page.svelte",
+						"src/routes/(main)/stats/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.xl",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Section headings.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/phone/PhoneWeekly.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/routes/(main)/stats/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.2xl",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Large numbers and page headings.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/PeriodNav.svelte",
+						"src/lib/components/phone/PhoneTask.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/routes/(main)/logs/+page.svelte",
+						"src/routes/(main)/settings/+page.svelte",
+						"src/routes/(main)/stats/+page.svelte",
+						"src/routes/(main)/today/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.editor-h1",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Heading 1 in the notes block editor.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/shared/BlockEditor.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.editor-h2",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Heading 2 in the notes block editor.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/shared/BlockEditor.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.editor-h3",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Heading 3 in the notes block editor.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/shared/BlockEditor.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.editor-body",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Paragraph text in the notes block editor.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/shared/BlockEditor.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.editor-code",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Inline code and code blocks in the notes block editor (monospace).",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/shared/BlockEditor.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.family.sans",
+				"category": "fonts",
+				"kind": "value",
+				"description": "UI typeface (Inter Variable) used for all text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css"
+					]
+				}
+			},
+			{
+				"name": "font.family.mono",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Monospace stack for code, timers and tabular numbers.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/ShortcutsHelp.svelte",
+						"src/routes/(main)/logs/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.weight.normal",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Regular weight of body and UI text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/DayColumn.svelte",
+						"src/routes/(main)/logs/+page.svelte",
+						"src/routes/(main)/today/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.weight.medium",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Buttons, chips, task titles, tab labels (font-medium).",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/layout/TabNavigation.svelte",
+						"src/lib/components/main/AppearanceCard.svelte",
+						"src/lib/components/main/BreakBox.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/main/WeekDoneTasks.svelte",
+						"src/lib/components/phone/BottomNav.svelte",
+						"src/lib/components/phone/DropBar.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/PhoneWeekly.svelte",
+						"src/lib/components/phone/TaskMenu.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/card/card-title.svelte",
+						"src/lib/components/ui/dialog/dialog-title.svelte",
+						"src/lib/components/ui/input/input.svelte",
+						"src/lib/components/ui/popover/popover-title.svelte",
+						"src/routes/(main)/stats/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.weight.semibold",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Card and dialog titles, headings, dates (font-semibold).",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/layout/AppHeader.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/PeriodNav.svelte",
+						"src/lib/components/phone/DayStrip.svelte",
+						"src/lib/components/phone/PhoneCalendar.svelte",
+						"src/lib/components/phone/PhoneToday.svelte",
+						"src/lib/components/phone/PhoneWeekly.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/routes/(main)/calendar/+page.svelte",
+						"src/routes/(main)/logs/+page.svelte",
+						"src/routes/(main)/settings/+page.svelte",
+						"src/routes/(main)/stats/+page.svelte",
+						"src/routes/(main)/today/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "font.weight.bold",
+				"category": "fonts",
+				"kind": "value",
+				"description": "Strong text in notes (font-bold).",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/TaskView.svelte",
+						"src/lib/components/phone/PhoneTask.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.background",
+				"category": "colors",
+				"kind": "value",
+				"description": "Page background. Role: background.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/main/TaskPanel.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/phone/PhoneShell.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/TimerButton.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/switch/switch.svelte",
+						"src/lib/timeline.ts",
+						"src/routes/(main)/+layout.svelte",
+						"src/routes/(main)/today/+page.svelte",
+						"src/routes/popup/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.foreground",
+				"category": "colors",
+				"kind": "value",
+				"description": "Main text on the page background. Role: text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/AppHeader.svelte",
+						"src/lib/components/layout/TabNavigation.svelte",
+						"src/lib/components/main/AppearanceCard.svelte",
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/TaskPanel.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/main/TimelineAddTask.svelte",
+						"src/lib/components/main/TimelineMenu.svelte",
+						"src/lib/components/phone/PhoneShell.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/shared/TimerButton.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/card/card.svelte",
+						"src/lib/components/ui/dialog/dialog-content.svelte",
+						"src/lib/components/ui/dialog/dialog-description.svelte",
+						"src/lib/components/ui/input/input.svelte",
+						"src/lib/components/ui/popover/popover-content.svelte",
+						"src/lib/components/ui/select/select-content.svelte",
+						"src/lib/tooltip.ts",
+						"src/routes/(main)/+layout.svelte",
+						"src/routes/popup/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.card",
+				"category": "colors",
+				"kind": "value",
+				"description": "Panel / card background. Role: background.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/AppHeader.svelte",
+						"src/lib/components/layout/TitleBar.svelte",
+						"src/lib/components/main/BreakBox.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/phone/BottomNav.svelte",
+						"src/lib/components/phone/DropBar.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/lib/components/ui/card/card.svelte",
+						"src/routes/(main)/stats/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.card-foreground",
+				"category": "colors",
+				"kind": "value",
+				"description": "Text on panels and cards. Role: text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/ui/card/card.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.popover",
+				"category": "colors",
+				"kind": "value",
+				"description": "Background of menus, popovers and dialogs. Role: background.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/main/TimelineAddTask.svelte",
+						"src/lib/components/main/TimelineMenu.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/lib/components/ui/dialog/dialog-content.svelte",
+						"src/lib/components/ui/popover/popover-content.svelte",
+						"src/lib/components/ui/select/select-content.svelte",
+						"src/lib/components/ui/select/select-scroll-down-button.svelte",
+						"src/lib/components/ui/select/select-scroll-up-button.svelte",
+						"src/lib/tooltip.ts"
+					]
+				}
+			},
+			{
+				"name": "color.popover-foreground",
+				"category": "colors",
+				"kind": "value",
+				"description": "Text in menus, popovers and dialogs. Role: text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/main/TimelineAddTask.svelte",
+						"src/lib/components/main/TimelineMenu.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/ui/dialog/dialog-content.svelte",
+						"src/lib/components/ui/popover/popover-content.svelte",
+						"src/lib/components/ui/select/select-content.svelte",
+						"src/lib/tooltip.ts"
+					]
+				}
+			},
+			{
+				"name": "color.primary",
+				"category": "colors",
+				"kind": "value",
+				"description": "Primary buttons, selection, active tab. Role: accent.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/TabNavigation.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/OopsPopup.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/phone/BottomNav.svelte",
+						"src/lib/components/phone/DayStrip.svelte",
+						"src/lib/components/phone/DropBar.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/switch/switch.svelte",
+						"src/lib/dnd.ts",
+						"src/routes/(main)/stats/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.primary-foreground",
+				"category": "colors",
+				"kind": "value",
+				"description": "Text on primary-coloured surfaces. Role: text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/phone/DayStrip.svelte",
+						"src/lib/components/phone/DropBar.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.secondary",
+				"category": "colors",
+				"kind": "value",
+				"description": "Secondary buttons and chips. Role: background.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.secondary-foreground",
+				"category": "colors",
+				"kind": "value",
+				"description": "Text on secondary surfaces. Role: text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.muted",
+				"category": "colors",
+				"kind": "value",
+				"description": "Muted surfaces: hover rows, tracks, empty slots. Role: background.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/ShortcutsHelp.svelte",
+						"src/lib/components/main/BreakBox.svelte",
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/OopsPopup.svelte",
+						"src/lib/components/main/PropertyRow.svelte",
+						"src/lib/components/main/ShortcutsCard.svelte",
+						"src/lib/components/main/StatusColumn.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/phone/DayStrip.svelte",
+						"src/lib/components/phone/DropBar.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/lib/components/shared/DurationStepper.svelte",
+						"src/lib/components/shared/NumberField.svelte",
+						"src/lib/components/shared/ProgressBar.svelte",
+						"src/lib/components/shared/SquigglyProgress.svelte",
+						"src/lib/components/shared/TagPicker.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/card/card-footer.svelte",
+						"src/lib/components/ui/dialog/dialog-footer.svelte",
+						"src/lib/components/ui/switch/switch.svelte",
+						"src/lib/timeline.ts",
+						"src/routes/(main)/logs/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.muted-foreground",
+				"category": "colors",
+				"kind": "value",
+				"description": "Secondary text: hints, labels, meta. Role: text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/AppHeader.svelte",
+						"src/lib/components/layout/TabNavigation.svelte",
+						"src/lib/components/layout/TitleBar.svelte",
+						"src/lib/components/main/AppearanceCard.svelte",
+						"src/lib/components/main/BreakBox.svelte",
+						"src/lib/components/main/CurrentTimer.svelte",
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/DataCard.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/PropertyRow.svelte",
+						"src/lib/components/main/StatusColumn.svelte",
+						"src/lib/components/main/TagManager.svelte",
+						"src/lib/components/main/TaskView.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/main/TimelineAddTask.svelte",
+						"src/lib/components/main/TrackingCard.svelte",
+						"src/lib/components/main/WeekDoneTasks.svelte",
+						"src/lib/components/main/WeekStats.svelte",
+						"src/lib/components/phone/BottomNav.svelte",
+						"src/lib/components/phone/DropBar.svelte",
+						"src/lib/components/phone/PhoneQuickAdd.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/PhoneToday.svelte",
+						"src/lib/components/phone/PhoneWeekly.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/phone/TaskGroups.svelte",
+						"src/lib/components/phone/TaskMenu.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/lib/components/shared/TagPicker.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/lib/components/shared/TimerButton.svelte",
+						"src/lib/components/shared/TrackedTimes.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/card/card-description.svelte",
+						"src/lib/components/ui/dialog/dialog-description.svelte",
+						"src/lib/components/ui/popover/popover-description.svelte",
+						"src/lib/components/ui/select/select-group-heading.svelte",
+						"src/lib/components/ui/select/select-label.svelte",
+						"src/lib/components/ui/select/select-trigger.svelte",
+						"src/lib/timeline.ts",
+						"src/routes/(main)/logs/+page.svelte",
+						"src/routes/(main)/stats/+page.svelte",
+						"src/routes/(main)/today/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.accent",
+				"category": "colors",
+				"kind": "value",
+				"description": "Accent highlights. Role: accent.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/TitleBar.svelte",
+						"src/lib/components/main/TimelineMenu.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/ui/select/select-item.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.accent-foreground",
+				"category": "colors",
+				"kind": "value",
+				"description": "Text on accent surfaces. Role: text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/TitleBar.svelte",
+						"src/lib/components/main/TimelineMenu.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/ui/select/select-item.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.destructive",
+				"category": "colors",
+				"kind": "value",
+				"description": "Delete / error colour. Role: accent.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/TitleBar.svelte",
+						"src/lib/components/main/DataCard.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/main/TimelineMenu.svelte",
+						"src/lib/components/phone/TaskContextMenu.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/input/input.svelte",
+						"src/lib/components/ui/select/select-trigger.svelte",
+						"src/routes/(main)/logs/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.border",
+				"category": "colors",
+				"kind": "value",
+				"description": "Borders and separators. Role: background.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/AppHeader.svelte",
+						"src/lib/components/layout/ShortcutsHelp.svelte",
+						"src/lib/components/layout/TitleBar.svelte",
+						"src/lib/components/main/BreakBox.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/phone/BottomNav.svelte",
+						"src/lib/components/phone/DropBar.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/select/select-separator.svelte",
+						"src/lib/components/ui/separator/separator.svelte",
+						"src/lib/components/ui/switch/switch.svelte",
+						"src/lib/timeline.ts",
+						"src/routes/(main)/stats/+page.svelte",
+						"src/routes/(main)/today/+page.svelte",
+						"src/routes/popup/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.input",
+				"category": "colors",
+				"kind": "value",
+				"description": "Input borders. Role: background.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/phone/TaskMenu.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/input/input.svelte",
+						"src/lib/components/ui/select/select-trigger.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.ring",
+				"category": "colors",
+				"kind": "value",
+				"description": "Focus ring. Role: accent.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/TabNavigation.svelte",
+						"src/lib/components/layout/TitleBar.svelte",
+						"src/lib/components/main/CurrentTimer.svelte",
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/PropertyRow.svelte",
+						"src/lib/components/main/StatusColumn.svelte",
+						"src/lib/components/main/TagManager.svelte",
+						"src/lib/components/main/TaskView.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/phone/BottomNav.svelte",
+						"src/lib/components/phone/DayStrip.svelte",
+						"src/lib/components/phone/PhoneTask.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/lib/components/shared/DurationStepper.svelte",
+						"src/lib/components/shared/NumberField.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/lib/components/shared/TrackingDot.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/input/input.svelte",
+						"src/lib/components/ui/select/select-trigger.svelte",
+						"src/lib/components/ui/switch/switch.svelte",
+						"src/lib/timeline.ts"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord0",
+				"category": "colors",
+				"kind": "value",
+				"description": "Base palette neutral. Role: palette.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord1",
+				"category": "colors",
+				"kind": "value",
+				"description": "Base palette neutral. Role: palette.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord2",
+				"category": "colors",
+				"kind": "value",
+				"description": "Base palette neutral. Role: palette.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord3",
+				"category": "colors",
+				"kind": "value",
+				"description": "Base palette neutral. Role: palette.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/constants.ts",
+						"src/lib/tagColors.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord4",
+				"category": "colors",
+				"kind": "value",
+				"description": "Base palette neutral. Role: palette.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/constants.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord5",
+				"category": "colors",
+				"kind": "value",
+				"description": "Base palette neutral. Role: palette.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord6",
+				"category": "colors",
+				"kind": "value",
+				"description": "Base palette neutral. Role: palette.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/constants.ts",
+						"src/lib/tagColors.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord7",
+				"category": "colors",
+				"kind": "value",
+				"description": "Task / tag colour (scaled by Vibrancy in the app). Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/tagColors.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord8",
+				"category": "colors",
+				"kind": "value",
+				"description": "Task / tag colour (scaled by Vibrancy in the app). Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/tagColors.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord9",
+				"category": "colors",
+				"kind": "value",
+				"description": "Task / tag colour (scaled by Vibrancy in the app). Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/tagColors.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord10",
+				"category": "colors",
+				"kind": "value",
+				"description": "Task / tag colour (scaled by Vibrancy in the app). Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/tagColors.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord11",
+				"category": "colors",
+				"kind": "value",
+				"description": "Task / tag colour (scaled by Vibrancy in the app). Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/layout/TitleBar.svelte",
+						"src/lib/components/shared/TimerBar.svelte",
+						"src/lib/components/shared/TimerButton.svelte",
+						"src/lib/components/shared/TrackingDot.svelte",
+						"src/lib/tagColors.ts",
+						"src/lib/types.ts",
+						"src/routes/(main)/logs/+page.svelte",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord12",
+				"category": "colors",
+				"kind": "value",
+				"description": "Task / tag colour (scaled by Vibrancy in the app). Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/main/AppearanceCard.svelte",
+						"src/lib/constants.ts",
+						"src/lib/tagColors.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord13",
+				"category": "colors",
+				"kind": "value",
+				"description": "Task / tag colour (scaled by Vibrancy in the app). Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/shared/TimerButton.svelte",
+						"src/lib/components/shared/TrackingDot.svelte",
+						"src/lib/tagColors.ts",
+						"src/routes/(main)/logs/+page.svelte",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord14",
+				"category": "colors",
+				"kind": "value",
+				"description": "Task / tag colour (scaled by Vibrancy in the app). Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/main/WeekStats.svelte",
+						"src/lib/components/shared/TimerBar.svelte",
+						"src/lib/components/shared/TrackingDot.svelte",
+						"src/lib/constants.ts",
+						"src/lib/tagColors.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.swatch.nord15",
+				"category": "colors",
+				"kind": "value",
+				"description": "Task / tag colour (scaled by Vibrancy in the app). Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/constants.ts",
+						"src/lib/tagColors.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.hint",
+				"category": "colors",
+				"kind": "value",
+				"description": "Faint hint text (placeholders, empty states): this % of muted-foreground mixed into the background. Role: text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/TagPicker.svelte",
+						"src/lib/components/ui/input/input.svelte",
+						"src/lib/components/ui/select/select-trigger.svelte"
+					]
+				}
+			},
+			{
+				"name": "color.swatch-on-10",
+				"category": "colors",
+				"kind": "value",
+				"description": "Text drawn on the nord10 swatch (dark blue). Role: text.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/tagColors.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.one-tag-dark",
+				"category": "colors",
+				"kind": "value",
+				"description": "Black mixed into the left end of a one-tag timeline block. Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/timeline.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "color.one-tag-light",
+				"category": "colors",
+				"kind": "value",
+				"description": "White mixed into the right end of a one-tag timeline block. Role: task.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/timeline.ts",
+						"src/themes/catppuccin.css",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "theme.radius",
+				"category": "colors",
+				"kind": "value",
+				"description": "Corner radius of the scheme in rem (Islands rounder); the rounded-sm..4xl steps are multiples of it. Role: theme.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/app.css",
+						"src/lib/components/main/AppearanceCard.svelte",
+						"src/lib/components/main/BreakBox.svelte",
+						"src/lib/components/main/CurrentTimer.svelte",
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/PropertyRow.svelte",
+						"src/lib/components/main/StatusColumn.svelte",
+						"src/lib/components/main/TagManager.svelte",
+						"src/lib/components/main/TaskPanel.svelte",
+						"src/lib/components/main/TaskView.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/main/TimelineAddTask.svelte",
+						"src/lib/components/main/TimelineMenu.svelte",
+						"src/lib/components/main/WeekDoneTasks.svelte",
+						"src/lib/components/main/WeekStats.svelte",
+						"src/lib/components/phone/DayStrip.svelte",
+						"src/lib/components/phone/DropBar.svelte",
+						"src/lib/components/phone/PhoneTask.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/StatusTabs.svelte",
+						"src/lib/components/phone/TaskMenu.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/lib/components/shared/DurationStepper.svelte",
+						"src/lib/components/shared/NumberField.svelte",
+						"src/lib/components/shared/ProgressBar.svelte",
+						"src/lib/components/shared/TagPicker.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/lib/components/shared/TimerButton.svelte",
+						"src/lib/components/shared/TrackingDot.svelte",
+						"src/lib/components/ui/badge/badge.svelte",
+						"src/lib/components/ui/button/button.svelte",
+						"src/lib/components/ui/card/card-footer.svelte",
+						"src/lib/components/ui/card/card-header.svelte",
+						"src/lib/components/ui/card/card.svelte",
+						"src/lib/components/ui/dialog/dialog-content.svelte",
+						"src/lib/components/ui/dialog/dialog-footer.svelte",
+						"src/lib/components/ui/input/input.svelte",
+						"src/lib/components/ui/popover/popover-content.svelte",
+						"src/lib/components/ui/select/select-content.svelte",
+						"src/lib/components/ui/select/select-item.svelte",
+						"src/lib/components/ui/select/select-trigger.svelte",
+						"src/lib/components/ui/switch/switch.svelte",
+						"src/lib/dnd.ts",
+						"src/lib/timeline.ts",
+						"src/lib/tooltip.ts",
+						"src/routes/(main)/stats/+page.svelte",
+						"src/routes/(main)/today/+page.svelte",
+						"src/routes/(main)/weekly/+page.svelte",
+						"src/routes/popup/+page.svelte",
+						"src/themes/islands.css"
+					]
+				}
+			},
+			{
+				"name": "control.Button",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/Button.svelte",
+				"description": "The app's shadcn Button: variants default, secondary, outline, ghost, destructive, link; sizes xs to lg and icon sizes. Also the showcase's own button.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/layout/AppHeader.svelte",
+						"src/lib/components/layout/ShortcutsHelp.svelte",
+						"src/lib/components/layout/ThemeToggle.svelte",
+						"src/lib/components/main/AppearanceCard.svelte",
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/DataCard.svelte",
+						"src/lib/components/main/DeveloperCard.svelte",
+						"src/lib/components/main/OopsPopup.svelte",
+						"src/lib/components/main/PagedTab.svelte",
+						"src/lib/components/main/PeriodNav.svelte",
+						"src/lib/components/main/TagManager.svelte",
+						"src/lib/components/main/TaskFields.svelte",
+						"src/lib/components/main/TaskView.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/phone/PhoneQuickAdd.svelte",
+						"src/lib/components/phone/PhoneTask.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/PhoneWeekly.svelte",
+						"src/lib/components/phone/TaskContextMenu.svelte",
+						"src/lib/components/phone/TaskMenu.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/phone/UndoRedoBar.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/Calendar.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/lib/components/shared/DeleteTaskDialog.svelte",
+						"src/lib/components/shared/DurationStep.svelte",
+						"src/lib/components/shared/MergePrompt.svelte",
+						"src/lib/components/shared/NumberField.svelte",
+						"src/lib/components/shared/RenameTaskDialog.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/lib/components/shared/TimerButton.svelte",
+						"src/lib/components/ui/dialog/dialog-content.svelte",
+						"src/lib/components/ui/dialog/dialog-footer.svelte",
+						"src/routes/(main)/logs/+page.svelte",
+						"src/routes/(main)/stats/+page.svelte",
+						"src/routes/(main)/today/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "control.Toggle",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/Toggle.svelte",
+				"description": "On/off switch (copy of the app's Switch): settings toggles.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/AppearanceCard.svelte"
+					]
+				}
+			},
+			{
+				"name": "control.SliderNumber",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/SliderNumber.svelte",
+				"description": "Range slider paired with a number field: settings sizes (scale, vibrancy, contrast).",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/AppearanceCard.svelte"
+					]
+				}
+			},
+			{
+				"name": "control.NumberField",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/NumberField.svelte",
+				"description": "Number between − / + step buttons (copy of the app's NumberField): custom properties, durations, settings.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/TrackingCard.svelte"
+					]
+				}
+			},
+			{
+				"name": "control.Dropdown",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/Dropdown.svelte",
+				"description": "Single-choice dropdown: scheme, status, settings choices.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/AppearanceCard.svelte",
+						"src/lib/components/shared/StatusSelect.svelte"
+					]
+				}
+			},
+			{
+				"name": "control.ColorPicker",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/ColorPicker.svelte",
+				"description": "Colour swatch picker with a hex field. Exists only for the kit's own showcase (colour values); the app has no colour picker.",
+				"usedIn": {
+					"Task Tracker": []
+				}
+			},
+			{
+				"name": "control.TextField",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/TextField.svelte",
+				"description": "Single-line text input (copy of the app's Input): quick add, rename, tag names.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/TagManager.svelte",
+						"src/lib/components/phone/PhoneQuickAdd.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/shared/RenameTaskDialog.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte"
+					]
+				}
+			},
+			{
+				"name": "control.Tabs",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/Tabs.svelte",
+				"description": "Row of tabs with an active state: the header tabs, the phone status tabs.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/layout/AppHeader.svelte",
+						"src/lib/components/phone/StatusTabs.svelte"
+					]
+				}
+			},
+			{
+				"name": "control.DurationStepper",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/DurationStepper.svelte",
+				"description": "H:MM duration field between −15 / +15 outline buttons: task panel, timer popup, phone timer card.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/CurrentTimer.svelte",
+						"src/lib/components/main/TaskFields.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/DurationStepper.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte"
+					]
+				}
+			},
+			{
+				"name": "control.TagPicker",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/TagPicker.svelte",
+				"description": "Tag chips followed by a borderless input with a faint hint; a popover lists matching tags and New <name>. Task panel, quick add. Reduced: sample tags.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/TaskFields.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte"
+					]
+				}
+			},
+			{
+				"name": "control.StatusSelect",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/StatusSelect.svelte",
+				"description": "Borderless select showing the status chip, opening the four status chips. Task panel, task cards. Reduced: list drawn in place.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/TaskFields.svelte"
+					]
+				}
+			},
+			{
+				"name": "button.WindowButtons",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/WindowButtons.svelte",
+				"description": "Minimize / maximize / close at the right of the custom title bar; close hovers red. Reduced: no window actions.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/layout/AppHeader.svelte"
+					]
+				}
+			},
+			{
+				"name": "button.UndoRedo",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/UndoRedo.svelte",
+				"description": "Phone undo / redo bar: two ghost icon buttons, right-aligned.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/phone/PhoneShell.svelte"
+					]
+				}
+			},
+			{
+				"name": "button.TimerButton",
+				"category": "buttons",
+				"kind": "component",
+				"file": "components/TimerButton.svelte",
+				"description": "Start / resume / pause icon button of a task: record hovers red, pause hovers yellow; on task cards a faint record dot (tinted).",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/TaskView.svelte",
+						"src/lib/components/phone/PhoneTask.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/shared/TaskCard.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.Card",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/Card.svelte",
+				"description": "The app's shadcn Card: the settings cards (Appearance, Data, Tracking, Tags, Shortcuts, Developer).",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/AppearanceCard.svelte",
+						"src/lib/components/main/DataCard.svelte",
+						"src/lib/components/main/DeveloperCard.svelte",
+						"src/lib/components/main/ShortcutsCard.svelte",
+						"src/lib/components/main/TagsCard.svelte",
+						"src/lib/components/main/TrackingCard.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.TaskCard",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/TaskCard.svelte",
+				"description": "Task card of the desktop task lists: record dot, title, spent time, tags; primary border while running; dashed outline while dragged.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/StatusColumn.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.CompactTask",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/CompactTask.svelte",
+				"description": "One-line task card of the week columns and side lists: title, spent time, tags, delete button on hover.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/StatusColumn.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.BreakBox",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/BreakBox.svelte",
+				"description": "Break total and count at the bottom left of the timeline; starts a break or resumes the task; dragged onto the timeline it adds a break.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/routes/(main)/today/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.TagBadge",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/TagBadge.svelte",
+				"description": "Tag chip in the tag colour (unknown colour: neutral): task cards, task panel, tag picker.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/TagManager.svelte",
+						"src/lib/components/main/WeekDoneTasks.svelte",
+						"src/lib/components/main/WeekStats.svelte",
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/CompactTask.svelte",
+						"src/lib/components/shared/TagBadge.svelte",
+						"src/lib/components/shared/TagPicker.svelte",
+						"src/lib/components/shared/TaskCard.svelte",
+						"src/lib/tagColors.ts",
+						"src/lib/timeline.ts",
+						"src/routes/(main)/logs/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.StatusBadge",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/StatusBadge.svelte",
+				"description": "Task status chip (Todo, In Progress, Done, No Status).",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/DayColumn.svelte",
+						"src/lib/components/main/StatusColumn.svelte",
+						"src/lib/components/phone/TaskGroups.svelte",
+						"src/lib/components/shared/StatusSelect.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.Dialog",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/Dialog.svelte",
+				"description": "Confirm dialog: title, description, Cancel + confirm footer (delete task, rename task, merge prompt).",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/DataCard.svelte",
+						"src/lib/components/main/OopsPopup.svelte",
+						"src/lib/components/main/TagManager.svelte",
+						"src/lib/components/phone/TaskContextMenu.svelte",
+						"src/lib/components/phone/TaskMenu.svelte",
+						"src/lib/components/shared/DeleteTaskDialog.svelte",
+						"src/lib/components/shared/MergePrompt.svelte",
+						"src/lib/components/shared/RenameTaskDialog.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.Popover",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/Popover.svelte",
+				"description": "Floating menu / popover surface with items: timeline and task context menus, tag picker, status select, date field calendar. Reduced: drawn in place.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/layout/ShortcutsHelp.svelte",
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/TimelineMenu.svelte",
+						"src/lib/components/shared/DateField.svelte",
+						"src/lib/components/shared/TagPicker.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.Tooltip",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/Tooltip.svelte",
+				"description": "Hover description of icon buttons after a short delay (tooltipProps). Reduced: always shown.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/layout/AppHeader.svelte",
+						"src/lib/components/layout/ShortcutsHelp.svelte",
+						"src/lib/components/layout/ThemeToggle.svelte",
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/TagManager.svelte",
+						"src/lib/components/main/Timeline.svelte",
+						"src/lib/components/shared/BlockEditor.svelte",
+						"src/lib/tooltip.ts",
+						"src/routes/(main)/today/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.Toast",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/Toast.svelte",
+				"description": "Notification toast (sonner) in the popover colours: undo hints, errors. Reduced: one toast in place.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/phone/PhoneTaskCard.svelte",
+						"src/lib/components/phone/TaskContextMenu.svelte",
+						"src/lib/components/ui/sonner/sonner.svelte",
+						"src/routes/(main)/+layout.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.Calendar",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/Calendar.svelte",
+				"description": "Month calendar: weekday header, day buttons with selected (primary), today (ring) and task dots; mini inside the DateField popover, large on the Calendar tab. Reduced: a sample month.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/CustomProperties.svelte",
+						"src/lib/components/main/TaskFields.svelte",
+						"src/lib/components/phone/PhoneCalendar.svelte",
+						"src/lib/components/shared/TaskQuickAdd.svelte",
+						"src/routes/(main)/calendar/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.Separator",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/Separator.svelte",
+				"description": "The shadcn Separator of the app: a 1 px line in the border colour.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/TaskFields.svelte",
+						"src/lib/components/ui/select/select-separator.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.TimerPopup",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/TimerPopup.svelte",
+				"description": "Layout of the small always-on-top timer window: record dot, title, timer bar, time, close. Reduced: static bar, no window.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/taskSuggest.svelte.ts",
+						"src/routes/popup/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.NotesEditor",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/NotesEditor.svelte",
+				"description": "Notes editor surface (BlockEditor): focus ring, placeholder, headings / paragraphs / code in the editor fonts, floating format toolbar. Reduced: static content.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/TaskFields.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.PhoneBottomNav",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/PhoneBottomNav.svelte",
+				"description": "Phone bottom navigation: five tabs with icon and label, active in primary. Reduced: in place, not fixed.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/phone/PhoneShell.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.PhoneDayStrip",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/PhoneDayStrip.svelte",
+				"description": "Phone Weekly day strip: seven day buttons with letter, date and hours; selected in primary, today ringed.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/phone/PhoneWeekly.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.PhoneDropBar",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/PhoneDropBar.svelte",
+				"description": "Phone drop bar shown while a task is dragged: four status targets, the one under the finger in primary.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/phone/PhoneShell.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.PhoneTaskCard",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/PhoneTaskCard.svelte",
+				"description": "Phone task card: record button, title, spent time and tag dots, menu button; primary border while running. Reduced: no hold-drag.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/phone/PhoneToday.svelte",
+						"src/lib/components/phone/TaskGroups.svelte"
+					]
+				}
+			},
+			{
+				"name": "panel.PhoneTimerCard",
+				"category": "panels",
+				"kind": "component",
+				"file": "components/PhoneTimerCard.svelte",
+				"description": "Phone timer card: round start / stop-day button, running task with pause button and time, or a hint when nothing is timed.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/phone/PhoneToday.svelte"
+					]
+				}
+			},
+			{
+				"name": "special.TrackingDot",
+				"category": "special",
+				"kind": "component",
+				"file": "components/TrackingDot.svelte",
+				"description": "Recording light that slowly fades out and back: green while tracking, red otherwise; the pausable one is the pause button of the running task. Task cards, header, popup.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/CurrentTimer.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/TimerButton.svelte"
+					]
+				}
+			},
+			{
+				"name": "special.Timeline",
+				"category": "special",
+				"kind": "component",
+				"file": "components/Timeline.svelte",
+				"description": "Day timeline strip: tracked blocks in tag colours (gradient for several tags), breaks, break dots, planned parts, now line, hour ticks; wipes in and fades its blocks in on opening. Reduced: static sample blocks, no drag, resize or menu.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/phone/PhoneToday.svelte",
+						"src/lib/components/shared/TrackedTimes.svelte",
+						"src/routes/(main)/today/+page.svelte"
+					]
+				}
+			},
+			{
+				"name": "special.SquigglyProgress",
+				"category": "special",
+				"kind": "component",
+				"file": "components/SquigglyProgress.svelte",
+				"description": "Current timer bar (TimerBar): a flowing wave up to a thumb; green while tracking, red otherwise, slow on a break, still when stopped. Main window and popup.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/CurrentTimer.svelte",
+						"src/lib/components/phone/TimerCard.svelte",
+						"src/lib/components/popup/TimerPopup.svelte",
+						"src/lib/components/shared/TimerBar.svelte"
+					]
+				}
+			},
+			{
+				"name": "special.ProgressBar",
+				"category": "special",
+				"kind": "component",
+				"file": "components/ProgressBar.svelte",
+				"description": "Plain progress bar of the stats (week stats, stats page): rounded fill on a muted track, counted up from 0 on opening.",
+				"usedIn": {
+					"Task Tracker": [
+						"src/lib/components/main/WeekStats.svelte",
+						"src/routes/(main)/stats/+page.svelte"
+					]
+				}
+			}
+		]
+	},
+	"values": {
+		"fonts": {
+			"families": {
+				"sans": "'Inter Variable', sans-serif",
+				"mono": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+			},
+			"scale": {
+				"xs": {
+					"size": 0.75,
+					"lineHeight": 1.333,
+					"weight": 400,
+					"family": "sans"
+				},
+				"sm": {
+					"size": 0.875,
+					"lineHeight": 1.429,
+					"weight": 400,
+					"family": "sans"
+				},
+				"base": {
+					"size": 1,
+					"lineHeight": 1.5,
+					"weight": 400,
+					"family": "sans"
+				},
+				"lg": {
+					"size": 1.125,
+					"lineHeight": 1.556,
+					"weight": 400,
+					"family": "sans"
+				},
+				"xl": {
+					"size": 1.25,
+					"lineHeight": 1.4,
+					"weight": 400,
+					"family": "sans"
+				},
+				"2xl": {
+					"size": 1.5,
+					"lineHeight": 1.333,
+					"weight": 400,
+					"family": "sans"
+				},
+				"editor-h1": {
+					"size": 1.5,
+					"lineHeight": 1.3,
+					"weight": 700,
+					"family": "sans"
+				},
+				"editor-h2": {
+					"size": 1.25,
+					"lineHeight": 1.3,
+					"weight": 650,
+					"family": "sans"
+				},
+				"editor-h3": {
+					"size": 1.05,
+					"lineHeight": 1.3,
+					"weight": 600,
+					"family": "sans"
+				},
+				"editor-body": {
+					"size": 0.875,
+					"lineHeight": 1.5,
+					"weight": 400,
+					"family": "sans"
+				},
+				"editor-code": {
+					"size": 0.8125,
+					"lineHeight": 1.5,
+					"weight": 400,
+					"family": "mono"
+				}
+			},
+			"weights": {
+				"normal": 400,
+				"medium": 500,
+				"semibold": 600,
+				"bold": 700
+			}
+		},
+		"colors": {
+			"nord": {
+				"dark": {
+					"roles": {
+						"background": "#2e3440",
+						"foreground": "#eceff4",
+						"card": "#3b4252",
+						"card-foreground": "#eceff4",
+						"popover": "#3b4252",
+						"popover-foreground": "#eceff4",
+						"primary": "#88c0d0",
+						"primary-foreground": "#2e3440",
+						"secondary": "#434c5e",
+						"secondary-foreground": "#eceff4",
+						"muted": "#434c5e",
+						"muted-foreground": "#d8dee9",
+						"accent": "#8fbcbb",
+						"accent-foreground": "#2e3440",
+						"destructive": "#bf616a",
+						"border": "#434c5e",
+						"input": "#434c5e",
+						"ring": "#88c0d0"
+					},
+					"swatches": {
+						"nord0": "#2e3440",
+						"nord1": "#3b4252",
+						"nord2": "#434c5e",
+						"nord3": "#4c566a",
+						"nord4": "#d8dee9",
+						"nord5": "#e5e9f0",
+						"nord6": "#eceff4",
+						"nord7": "#8fbcbb",
+						"nord8": "#88c0d0",
+						"nord9": "#81a1c1",
+						"nord10": "#5e81ac",
+						"nord11": "#bf616a",
+						"nord12": "#d08770",
+						"nord13": "#ebcb8b",
+						"nord14": "#a3be8c",
+						"nord15": "#b48ead"
+					},
+					"swatchText": {
+						"nord7": "#2e3440",
+						"nord8": "#2e3440",
+						"nord9": "#2e3440",
+						"nord10": "#2e3440",
+						"nord11": "#2e3440",
+						"nord12": "#2e3440",
+						"nord13": "#2e3440",
+						"nord14": "#2e3440",
+						"nord15": "#2e3440"
+					},
+					"swatchOn10": "#eceff4",
+					"oneTagDark": "2.5%",
+					"oneTagLight": "9.5%",
+					"hintMix": 70,
+					"radius": 0.625
+				},
+				"light": {
+					"roles": {
+						"background": "#eceff4",
+						"foreground": "#2e3440",
+						"card": "#e5e9f0",
+						"card-foreground": "#2e3440",
+						"popover": "#e5e9f0",
+						"popover-foreground": "#2e3440",
+						"primary": "#5e81ac",
+						"primary-foreground": "#eceff4",
+						"secondary": "#d8dee9",
+						"secondary-foreground": "#3b4252",
+						"muted": "#e5e9f0",
+						"muted-foreground": "#434c5e",
+						"accent": "#81a1c1",
+						"accent-foreground": "#2e3440",
+						"destructive": "#bf616a",
+						"border": "#d8dee9",
+						"input": "#d8dee9",
+						"ring": "#5e81ac"
+					},
+					"swatches": {
+						"nord0": "#2e3440",
+						"nord1": "#3b4252",
+						"nord2": "#434c5e",
+						"nord3": "#4c566a",
+						"nord4": "#d8dee9",
+						"nord5": "#e5e9f0",
+						"nord6": "#eceff4",
+						"nord7": "#8fbcbb",
+						"nord8": "#88c0d0",
+						"nord9": "#81a1c1",
+						"nord10": "#5e81ac",
+						"nord11": "#bf616a",
+						"nord12": "#d08770",
+						"nord13": "#ebcb8b",
+						"nord14": "#a3be8c",
+						"nord15": "#b48ead"
+					},
+					"swatchText": {
+						"nord7": "#2e3440",
+						"nord8": "#2e3440",
+						"nord9": "#2e3440",
+						"nord10": "#2e3440",
+						"nord11": "#2e3440",
+						"nord12": "#2e3440",
+						"nord13": "#2e3440",
+						"nord14": "#2e3440",
+						"nord15": "#2e3440"
+					},
+					"swatchOn10": "#eceff4",
+					"oneTagDark": "2.5%",
+					"oneTagLight": "9.5%",
+					"hintMix": 70,
+					"radius": 0.625
+				}
+			},
+			"catppuccin": {
+				"dark": {
+					"roles": {
+						"background": "#1e1e2e",
+						"foreground": "#cdd6f4",
+						"card": "#313244",
+						"card-foreground": "#cdd6f4",
+						"popover": "#313244",
+						"popover-foreground": "#cdd6f4",
+						"primary": "#89b4fa",
+						"primary-foreground": "#11111b",
+						"secondary": "#45475a",
+						"secondary-foreground": "#cdd6f4",
+						"muted": "#45475a",
+						"muted-foreground": "#a6adc8",
+						"accent": "#94e2d5",
+						"accent-foreground": "#11111b",
+						"destructive": "#f38ba8",
+						"border": "#45475a",
+						"input": "#45475a",
+						"ring": "#89b4fa"
+					},
+					"swatches": {
+						"nord0": "#1e1e2e",
+						"nord1": "#313244",
+						"nord2": "#45475a",
+						"nord3": "#585b70",
+						"nord4": "#a6adc8",
+						"nord5": "#bac2de",
+						"nord6": "#cdd6f4",
+						"nord7": "#94e2d5",
+						"nord8": "#89dceb",
+						"nord9": "#89b4fa",
+						"nord10": "#74c7ec",
+						"nord11": "#f38ba8",
+						"nord12": "#fab387",
+						"nord13": "#f9e2af",
+						"nord14": "#a6e3a1",
+						"nord15": "#cba6f7"
+					},
+					"swatchText": {
+						"nord7": "#11111b",
+						"nord8": "#11111b",
+						"nord9": "#11111b",
+						"nord10": "#11111b",
+						"nord11": "#11111b",
+						"nord12": "#11111b",
+						"nord13": "#11111b",
+						"nord14": "#11111b",
+						"nord15": "#11111b"
+					},
+					"swatchOn10": "#11111b",
+					"oneTagDark": "3.5%",
+					"oneTagLight": "13%",
+					"hintMix": 70,
+					"radius": 0.625
+				},
+				"light": {
+					"roles": {
+						"background": "#eff1f5",
+						"foreground": "#4c4f69",
+						"card": "#e6e9ef",
+						"card-foreground": "#4c4f69",
+						"popover": "#e6e9ef",
+						"popover-foreground": "#4c4f69",
+						"primary": "#1e66f5",
+						"primary-foreground": "#eff1f5",
+						"secondary": "#ccd0da",
+						"secondary-foreground": "#5c5f77",
+						"muted": "#e6e9ef",
+						"muted-foreground": "#6c6f85",
+						"accent": "#179299",
+						"accent-foreground": "#eff1f5",
+						"destructive": "#d20f39",
+						"border": "#bcc0cc",
+						"input": "#bcc0cc",
+						"ring": "#1e66f5"
+					},
+					"swatches": {
+						"nord0": "#4c4f69",
+						"nord1": "#5c5f77",
+						"nord2": "#6c6f85",
+						"nord3": "#acb0be",
+						"nord4": "#bcc0cc",
+						"nord5": "#ccd0da",
+						"nord6": "#eff1f5",
+						"nord7": "#179299",
+						"nord8": "#04a5e5",
+						"nord9": "#1e66f5",
+						"nord10": "#209fb5",
+						"nord11": "#d20f39",
+						"nord12": "#fe640b",
+						"nord13": "#df8e1d",
+						"nord14": "#40a02b",
+						"nord15": "#8839ef"
+					},
+					"swatchText": {
+						"nord7": "#11111b",
+						"nord8": "#11111b",
+						"nord9": "#eff1f5",
+						"nord10": "#11111b",
+						"nord11": "#eff1f5",
+						"nord12": "#11111b",
+						"nord13": "#11111b",
+						"nord14": "#11111b",
+						"nord15": "#eff1f5"
+					},
+					"swatchOn10": "#11111b",
+					"oneTagDark": "3.5%",
+					"oneTagLight": "6%",
+					"hintMix": 70,
+					"radius": 0.625
+				}
+			},
+			"islands": {
+				"dark": {
+					"roles": {
+						"background": "#191a1c",
+						"foreground": "#dfe1e5",
+						"card": "#313337",
+						"card-foreground": "#dfe1e5",
+						"popover": "#313337",
+						"popover-foreground": "#dfe1e5",
+						"primary": "#548af7",
+						"primary-foreground": "#1e1f22",
+						"secondary": "#393b40",
+						"secondary-foreground": "#dfe1e5",
+						"muted": "#393b40",
+						"muted-foreground": "#9da0a8",
+						"accent": "#42b1a4",
+						"accent-foreground": "#1e1f22",
+						"destructive": "#db5c5c",
+						"border": "#393b40",
+						"input": "#393b40",
+						"ring": "#548af7"
+					},
+					"swatches": {
+						"nord0": "#1e1f22",
+						"nord1": "#2b2d30",
+						"nord2": "#393b40",
+						"nord3": "#4e5157",
+						"nord4": "#9da0a8",
+						"nord5": "#ced0d6",
+						"nord6": "#dfe1e5",
+						"nord7": "#42b1a4",
+						"nord8": "#83acfc",
+						"nord9": "#548af7",
+						"nord10": "#366ace",
+						"nord11": "#e37774",
+						"nord12": "#e5986c",
+						"nord13": "#f2c55c",
+						"nord14": "#5fad65",
+						"nord15": "#b589ec"
+					},
+					"swatchText": {
+						"nord7": "#1e1f22",
+						"nord8": "#1e1f22",
+						"nord9": "#1e1f22",
+						"nord10": "#1e1f22",
+						"nord11": "#1e1f22",
+						"nord12": "#1e1f22",
+						"nord13": "#1e1f22",
+						"nord14": "#1e1f22",
+						"nord15": "#1e1f22"
+					},
+					"swatchOn10": "#ffffff",
+					"oneTagDark": "4.5%",
+					"oneTagLight": "8.5%",
+					"hintMix": 70,
+					"radius": 0.875
+				},
+				"light": {
+					"roles": {
+						"background": "#ebecf0",
+						"foreground": "#1e1f22",
+						"card": "#ffffff",
+						"card-foreground": "#1e1f22",
+						"popover": "#ffffff",
+						"popover-foreground": "#1e1f22",
+						"primary": "#3574f0",
+						"primary-foreground": "#ffffff",
+						"secondary": "#d3d5db",
+						"secondary-foreground": "#383a42",
+						"muted": "#ebecf0",
+						"muted-foreground": "#6c707e",
+						"accent": "#3fb3b8",
+						"accent-foreground": "#1e1f22",
+						"destructive": "#db3b4b",
+						"border": "#d3d5db",
+						"input": "#d3d5db",
+						"ring": "#3574f0"
+					},
+					"swatches": {
+						"nord0": "#1e1f22",
+						"nord1": "#383a42",
+						"nord2": "#6c707e",
+						"nord3": "#a8adbd",
+						"nord4": "#d3d5db",
+						"nord5": "#ebecf0",
+						"nord6": "#f7f8fa",
+						"nord7": "#3fb3b8",
+						"nord8": "#88adf7",
+						"nord9": "#3369d6",
+						"nord10": "#2e55a3",
+						"nord11": "#cc3645",
+						"nord12": "#f2b181",
+						"nord13": "#fdbd3d",
+						"nord14": "#1f8039",
+						"nord15": "#834df0"
+					},
+					"swatchText": {
+						"nord7": "#1e1f22",
+						"nord8": "#1e1f22",
+						"nord9": "#ffffff",
+						"nord10": "#1e1f22",
+						"nord11": "#ffffff",
+						"nord12": "#1e1f22",
+						"nord13": "#1e1f22",
+						"nord14": "#ffffff",
+						"nord15": "#ffffff"
+					},
+					"swatchOn10": "#ffffff",
+					"oneTagDark": "4.5%",
+					"oneTagLight": "7%",
+					"hintMix": 70,
+					"radius": 0.875
+				}
+			}
+		},
+		"components": {
+			"control.Button": {
+				"radius": 0
+			},
+			"control.SliderNumber": {
+				"width": 112
+			},
+			"control.NumberField": {
+				"width": 64
+			},
+			"button.TimerButton": {
+				"dotSize": 10,
+				"recordHover": "nord11",
+				"pauseHover": "nord13"
+			},
+			"panel.Card": {
+				"radius": 14,
+				"spacing": 16
+			},
+			"panel.TaskCard": {
+				"radius": 10,
+				"padding": 12,
+				"gap": 6
+			},
+			"panel.CompactTask": {
+				"radius": 10,
+				"padding": 8
+			},
+			"panel.BreakBox": {
+				"radius": 10,
+				"shadow": true
+			},
+			"panel.TagBadge": {
+				"radius": 26,
+				"paddingX": 8
+			},
+			"panel.StatusBadge": {
+				"radius": 26,
+				"paddingX": 8
+			},
+			"panel.Dialog": {
+				"radius": 14,
+				"width": 384
+			},
+			"special.Timeline": {
+				"height": 32,
+				"radius": 6,
+				"wipeMs": 900,
+				"fadeMs": 900,
+				"staggerMs": 160,
+				"easing": "in-out"
+			},
+			"special.SquigglyProgress": {
+				"flowMs": 1000,
+				"slowFactor": 3,
+				"fillMs": 900,
+				"easing": "in-out"
+			},
+			"special.ProgressBar": {
+				"height": 8,
+				"radius": 4,
+				"fillMs": 900,
+				"easing": "in-out"
+			},
+			"control.DurationStepper": {
+				"stepMinutes": 15,
+				"width": 56
+			},
+			"panel.Popover": {
+				"radius": 10,
+				"padding": 4,
+				"minWidth": 144
+			},
+			"panel.Tooltip": {
+				"radius": 6,
+				"delayMs": 150
+			},
+			"panel.Toast": {
+				"radius": 8,
+				"width": 356
+			},
+			"special.TrackingDot": {
+				"size": 10,
+				"pulseMs": 2400,
+				"minOpacity": 0.12
+			},
+			"control.TagPicker": {
+				"chipRadius": 26,
+				"listWidth": 256
+			},
+			"control.StatusSelect": {
+				"chipRadius": 26,
+				"listRadius": 10
+			},
+			"button.WindowButtons": {
+				"height": 56,
+				"buttonWidth": 44
+			},
+			"button.UndoRedo": {
+				"gap": 4
+			},
+			"panel.Calendar": {
+				"radius": 8,
+				"gap": 2
+			},
+			"panel.Separator": {
+				"thickness": 1
+			},
+			"panel.TimerPopup": {
+				"width": 360,
+				"height": 64,
+				"radius": 10
+			},
+			"panel.NotesEditor": {
+				"radius": 6,
+				"width": 420
+			},
+			"panel.PhoneBottomNav": {
+				"height": 56,
+				"width": 360
+			},
+			"panel.PhoneDayStrip": {
+				"radius": 8,
+				"width": 360
+			},
+			"panel.PhoneDropBar": {
+				"radius": 6,
+				"width": 360
+			},
+			"panel.PhoneTaskCard": {
+				"radius": 8,
+				"width": 340
+			},
+			"panel.PhoneTimerCard": {
+				"radius": 12,
+				"width": 360
+			}
+		}
+	},
+	"components": {
+		"components/BreakBox.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit break box: the app's BreakBox (bottom left of the timeline): total break time and count, a coffee\n\t * (start break) or play (resume task) icon. Dragged onto the timeline in the app it adds a break.\n\t * Reduced: not positioned over a timeline, no timer behind it; `action` picks the icon.\n\t */\n\timport { Coffee, Play } from '@lucide/svelte';\n\n\tlet {\n\t\ttotal = '0:25',\n\t\tcount = 2,\n\t\taction = 'break',\n\t\tcanStart = true,\n\t\tstate = 'normal',\n\t\tradius = 10,\n\t\tshadow = true\n\t}: {\n\t\ttotal?: string;\n\t\tcount?: number;\n\t\taction?: 'break' | 'resume';\n\t\tcanStart?: boolean;\n\t\tstate?: string;\n\t\tradius?: number;\n\t\tshadow?: boolean;\n\t} = $props();\n\n\tconst disabled = $derived(state === 'disabled');\n</script>\n\n<svelte:element\n\tthis={canStart ? 'button' : 'div'}\n\ttype={canStart ? 'button' : undefined}\n\t{disabled}\n\tdata-drag-source={state === 'dragged' ? '' : undefined}\n\tclass=\"flex items-center gap-3 border border-border px-3 py-2 text-left text-sm {shadow\n\t\t? 'shadow-md'\n\t\t: ''} {canStart\n\t\t? 'cursor-pointer disabled:cursor-default disabled:opacity-50'\n\t\t: ''} {canStart && (state === 'hovered' || state === 'active')\n\t\t? 'bg-muted'\n\t\t: canStart && !disabled\n\t\t\t? 'bg-card hover:bg-muted'\n\t\t\t: 'bg-card'}\"\n\tstyle=\"border-radius: {radius}px\"\n\taria-label={canStart ? (action === 'resume' ? 'Resume task' : 'Start break') : undefined}\n>\n\t<div class=\"flex flex-col leading-tight\">\n\t\t<span class=\"font-medium\">Breaks</span>\n\t\t<span class=\"text-xs text-muted-foreground\">{total} · {count}</span>\n\t</div>\n\t{#if canStart}\n\t\t{#if action === 'resume'}<Play class=\"size-4\" />{:else}<Coffee class=\"size-4\" />{/if}\n\t{/if}\n</svelte:element>\n",
+		"components/Button.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit button: the app's shadcn Button (all variants and sizes). `state` forces a look for the showcase\n\t * (hovered / active / disabled); `radius` (px) overrides the corner radius when set.\n\t */\n\timport { Button, type ButtonProps } from '$lib/components/ui/button';\n\n\tlet {\n\t\tchildren,\n\t\tstate = 'normal',\n\t\tradius,\n\t\tlabel,\n\t\tclass: className = '',\n\t\tstyle = '',\n\t\tdisabled,\n\t\t...rest\n\t}: ButtonProps & { state?: string; radius?: number; label?: string } = $props();\n\n\t// The variant's hover classes without the `hover:` prefix, so a forced hover looks like a real one.\n\tconst hovered: Record<string, string> = {\n\t\tdefault: 'bg-primary/80',\n\t\toutline: 'bg-muted text-foreground dark:bg-input/50',\n\t\tsecondary: 'bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]',\n\t\tghost: 'bg-muted text-foreground dark:bg-muted/50',\n\t\tdestructive: 'bg-destructive/20 dark:bg-destructive/30',\n\t\tlink: 'underline'\n\t};\n\tconst forced = $derived(\n\t\tstate === 'hovered'\n\t\t\t? hovered[rest.variant ?? 'default']\n\t\t\t: state === 'active'\n\t\t\t\t? `${hovered[rest.variant ?? 'default']} translate-y-px`\n\t\t\t\t: ''\n\t);\n</script>\n\n<Button\n\t{...rest}\n\tdisabled={disabled || state === 'disabled'}\n\tclass=\"{forced} {className}\"\n\tstyle=\"{radius ? `border-radius: ${radius}px;` : ''}{style}\"\n>\n\t{#if children}{@render children()}{:else}{label}{/if}\n</Button>\n",
+		"components/Calendar.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit mini calendar: the app's Calendar (Calendar tab, and `mini` inside the DateField popover): weekday\n\t * header, 6 weeks of day buttons, selected day in primary, today ringed, a dot on days with tasks.\n\t * Reduced: a fixed sample month, clicking selects. `state`: normal, hovered (one day hovered).\n\t */\n\tlet {\n\t\tmini = true,\n\t\tpopover = true,\n\t\tselected = $bindable(12),\n\t\tstate: visual = 'normal',\n\t\tradius = 8,\n\t\tgap = 2\n\t}: {\n\t\t/** The DateField size (small cells, no hours line). */\n\t\tmini?: boolean;\n\t\t/** Drawn on the popover surface, as in the DateField. */\n\t\tpopover?: boolean;\n\t\tselected?: number;\n\t\tstate?: string;\n\t\tradius?: number;\n\t\tgap?: number;\n\t} = $props();\n\n\tconst weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];\n\t// A sample month starting on a Wednesday: 2 days of the previous month, 31 days, the rest of the next.\n\tconst days = Array.from({ length: 42 }, (_, i) => {\n\t\tconst d = i - 1;\n\t\treturn d < 1\n\t\t\t? { n: 30 + d, out: true }\n\t\t\t: d > 31\n\t\t\t\t? { n: d - 31, out: true }\n\t\t\t\t: { n: d, out: false };\n\t});\n\tconst today = 14;\n\tconst marked = new Set([3, 7, 12, 14, 20, 21]);\n\tconst hours: Record<number, string> = {\n\t\t3: '2.5',\n\t\t7: '6',\n\t\t12: '4.3',\n\t\t14: '1.2',\n\t\t20: '7',\n\t\t21: '3'\n\t};\n</script>\n\n<div\n\tclass=\"flex w-64 flex-col gap-1 {popover\n\t\t? 'bg-popover p-2.5 text-popover-foreground shadow-md ring-1 ring-foreground/10'\n\t\t: ''}\"\n\tstyle={popover ? `border-radius: ${radius + 2}px` : ''}\n>\n\t<div class=\"flex items-center justify-between px-1 pb-1 text-sm font-semibold\">October 2026</div>\n\t<div class=\"grid grid-cols-7 text-center text-sm text-muted-foreground\" style=\"gap: {gap}px\">\n\t\t{#each weekdays as w (w)}<div>{w}</div>{/each}\n\t</div>\n\t<div class=\"grid grid-cols-7\" style=\"gap: {gap}px\">\n\t\t{#each days as day, i (i)}\n\t\t\t{@const sel = !day.out && day.n === selected}\n\t\t\t<button\n\t\t\t\ttype=\"button\"\n\t\t\t\taria-pressed={sel}\n\t\t\t\tonclick={() => !day.out && (selected = day.n)}\n\t\t\t\tclass=\"flex flex-col items-center justify-center gap-1 text-sm transition-colors {mini\n\t\t\t\t\t? 'h-8 text-xs'\n\t\t\t\t\t: 'min-h-10'} {sel ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'} {day.out &&\n\t\t\t\t!sel\n\t\t\t\t\t? 'text-muted-foreground/50'\n\t\t\t\t\t: ''} {!day.out && day.n === today ? 'ring-2 ring-ring' : ''} {visual === 'hovered' &&\n\t\t\t\t!day.out &&\n\t\t\t\tday.n === 22\n\t\t\t\t\t? 'bg-muted'\n\t\t\t\t\t: ''}\"\n\t\t\t\tstyle=\"border-radius: {radius}px\"\n\t\t\t>\n\t\t\t\t{day.n}\n\t\t\t\t<span\n\t\t\t\t\tclass=\"{mini ? 'size-1' : 'size-1.5'} rounded-full {!day.out && marked.has(day.n)\n\t\t\t\t\t\t? sel\n\t\t\t\t\t\t\t? 'bg-primary-foreground'\n\t\t\t\t\t\t\t: 'bg-primary'\n\t\t\t\t\t\t: 'invisible'}\"\n\t\t\t\t></span>\n\t\t\t\t{#if !mini}\n\t\t\t\t\t<span class=\"text-[10px] leading-none tabular-nums opacity-75\"\n\t\t\t\t\t\t>{day.out ? '' : (hours[day.n] ?? '')}</span\n\t\t\t\t\t>\n\t\t\t\t{/if}\n\t\t\t</button>\n\t\t{/each}\n\t</div>\n</div>\n",
+		"components/Card.svelte": "<script module lang=\"ts\">\n\t// Fixture: this component fails to load (its module throws on import).\n\tthrow new Error('broken fixture: Card fails to load');\n</script>\n",
+		"components/ColorPicker.svelte": "<script lang=\"ts\">\r\n\t/** Kit colour picker: native colour well plus a hex field. */\r\n\tlet {\r\n\t\tvalue = $bindable('#000000'),\r\n\t\tlabel = '',\r\n\t\tstate = 'normal'\r\n\t}: { value?: string; label?: string; state?: string } = $props();\r\n</script>\r\n\r\n<label\r\n\tclass=\"inline-flex items-center gap-2 text-xs {state === 'disabled'\r\n\t\t? 'pointer-events-none opacity-50'\r\n\t\t: ''}\"\r\n>\r\n\t{#if label}<span class=\"w-12 shrink-0 text-muted-foreground\">{label}</span>{/if}\r\n\t<input\r\n\t\ttype=\"color\"\r\n\t\tbind:value\r\n\t\tclass=\"h-7 w-9 cursor-pointer rounded-md border border-input bg-transparent p-0.5\"\r\n\t/>\r\n\t<input\r\n\t\ttype=\"text\"\r\n\t\tbind:value\r\n\t\tspellcheck=\"false\"\r\n\t\tclass=\"h-7 w-24 rounded-md border border-input bg-transparent px-2 font-mono text-xs\"\r\n\t/>\r\n</label>\r\n",
+		"components/CompactTask.svelte": "<script lang=\"ts\">\r\n\t/**\r\n\t * Kit compact task: the app's CompactTask (week columns, timeline side lists). One-line title, spent time\r\n\t * and tags; a delete button shows on hover. Reduced: no link or delete dialog.\r\n\t */\r\n\timport { Trash2 } from '@lucide/svelte';\r\n\timport { Button } from '$lib/components/ui/button';\r\n\r\n\tlet {\r\n\t\ttitle = 'Plan the sprint review',\r\n\t\tspent = '45m',\r\n\t\ttags = 'nord12',\r\n\t\tstate = 'normal',\r\n\t\tradius = 10,\r\n\t\tpadding = 8\r\n\t}: {\r\n\t\ttitle?: string;\r\n\t\tspent?: string;\r\n\t\t/** Comma-separated tag colours. */\r\n\t\ttags?: string;\r\n\t\tstate?: string;\r\n\t\tradius?: number;\r\n\t\tpadding?: number;\r\n\t} = $props();\r\n\r\n\tconst colors = $derived(\r\n\t\ttags\r\n\t\t\t.split(',')\r\n\t\t\t.map((t) => t.trim())\r\n\t\t\t.filter(Boolean)\r\n\t);\r\n\tconst hovered = $derived(state === 'hovered');\r\n\tconst tagClass: Record<string, string> = {\r\n\t\tnord7: 'bg-nord7 text-swatch-on',\r\n\t\tnord8: 'bg-nord8 text-swatch-on',\r\n\t\tnord9: 'bg-nord9 text-swatch-on-nord9',\r\n\t\tnord10: 'bg-nord10 text-swatch-on-10',\r\n\t\tnord11: 'bg-nord11 text-swatch-on-nord11',\r\n\t\tnord12: 'bg-nord12 text-swatch-on',\r\n\t\tnord13: 'bg-nord13 text-swatch-on',\r\n\t\tnord14: 'bg-nord14 text-swatch-on-nord14',\r\n\t\tnord15: 'bg-nord15 text-swatch-on-nord15'\r\n\t};\r\n</script>\r\n\r\n<div data-drag-source={state === 'dragged' ? '' : undefined} class=\"w-56\">\r\n\t<div\r\n\t\tclass=\"group relative flex min-w-0 flex-col gap-1 border border-border text-card-foreground transition-colors {hovered\r\n\t\t\t? 'bg-muted'\r\n\t\t\t: 'bg-card hover:bg-muted'}\"\r\n\t\tstyle=\"border-radius: {radius}px; padding: {padding}px\"\r\n\t>\r\n\t\t<span {title} class=\"block min-w-0 truncate pr-7 text-sm font-medium\">{title}</span>\r\n\t\t<div class=\"flex flex-wrap items-center gap-1 text-xs\">\r\n\t\t\t<span class=\"text-muted-foreground tabular-nums\">{spent}</span>\r\n\t\t\t{#each colors as c, i (i)}\r\n\t\t\t\t<span\r\n\t\t\t\t\tclass=\"inline-flex h-5 items-center rounded-4xl px-2 text-xs font-medium {tagClass[c] ??\r\n\t\t\t\t\t\t'bg-nord3 text-nord6'}\">{c}</span\r\n\t\t\t\t>\r\n\t\t\t{/each}\r\n\t\t</div>\r\n\t\t<Button\r\n\t\t\tvariant=\"ghost\"\r\n\t\t\tsize=\"icon-sm\"\r\n\t\t\taria-label=\"Delete task\"\r\n\t\t\tclass=\"absolute top-1 right-1 {hovered ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}\"\r\n\t\t>\r\n\t\t\t<Trash2 />\r\n\t\t</Button>\r\n\t</div>\r\n</div>\r\n",
+		"components/Dialog.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit dialog: the app's shadcn Dialog content as used by DeleteTaskDialog / RenameTaskDialog: title,\n\t * description, footer with Cancel and a confirm button. Reduced: drawn in place (no overlay, portal or\n\t * open / close animation).\n\t */\n\timport { X } from '@lucide/svelte';\n\timport { Button } from '$lib/components/ui/button';\n\n\tlet {\n\t\ttitle = 'Delete “Write the weekly report”?',\n\t\tdescription = 'You can undo this afterwards.',\n\t\tconfirm = 'Delete',\n\t\tdestructive = true,\n\t\tcloseButton = false,\n\t\tradius = 14,\n\t\twidth = 384\n\t}: {\n\t\ttitle?: string;\n\t\tdescription?: string;\n\t\tconfirm?: string;\n\t\tdestructive?: boolean;\n\t\tcloseButton?: boolean;\n\t\tradius?: number;\n\t\twidth?: number;\n\t} = $props();\n</script>\n\n<div\n\trole=\"dialog\"\n\taria-label={title}\n\tclass=\"relative grid w-full gap-4 overflow-hidden bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10\"\n\tstyle=\"border-radius: {radius}px; max-width: {width}px\"\n>\n\t<div class=\"flex flex-col gap-2\">\n\t\t<h2 class=\"text-base leading-none font-medium\">{title}</h2>\n\t\t<p class=\"text-sm text-muted-foreground\">{description}</p>\n\t</div>\n\t<div class=\"-mx-4 -mb-4 flex flex-row justify-end gap-2 border-t bg-muted/50 p-4\">\n\t\t<Button variant=\"outline\">Cancel</Button>\n\t\t<Button variant={destructive ? 'destructive' : 'default'}>{confirm}</Button>\n\t</div>\n\t{#if closeButton}\n\t\t<Button variant=\"ghost\" class=\"absolute top-2 right-2\" size=\"icon-sm\" aria-label=\"Close\"\n\t\t\t><X /></Button\n\t\t>\n\t{/if}\n</div>\n",
+		"components/Dropdown.svelte": "<script lang=\"ts\">\r\n\t/** Kit dropdown: a single choice from a list. */\r\n\tlet {\r\n\t\tvalue = $bindable(''),\r\n\t\toptions,\r\n\t\tlabel = '',\r\n\t\tstate = 'normal'\r\n\t}: {\r\n\t\tvalue?: string;\r\n\t\toptions: { value: string; label: string }[];\r\n\t\tlabel?: string;\r\n\t\tstate?: string;\r\n\t} = $props();\r\n</script>\r\n\r\n<label\r\n\tclass=\"inline-flex items-center gap-2 text-xs {state === 'disabled'\r\n\t\t? 'pointer-events-none opacity-50'\r\n\t\t: ''}\"\r\n>\r\n\t{#if label}<span class=\"text-muted-foreground\">{label}</span>{/if}\r\n\t<select\r\n\t\tbind:value\r\n\t\tclass=\"h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground\"\r\n\t>\r\n\t\t{#each options as o (o.value)}\r\n\t\t\t<option value={o.value}>{o.label}</option>\r\n\t\t{/each}\r\n\t</select>\r\n</label>\r\n",
+		"components/DurationStepper.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit duration stepper: the app's DurationStepper, an H:MM field between −15 / +15 outline buttons\n\t * (task panel, timer popup, phone timer card). `state`: normal, disabled (− at the minimum).\n\t */\n\timport { Button } from '$lib/components/ui/button';\n\n\tlet {\n\t\tvalue = $bindable(1.5),\n\t\tmin = 0,\n\t\tbuttons = true,\n\t\tsize = 'default',\n\t\tstate: visual = 'normal',\n\t\tstepMinutes = 15,\n\t\twidth = 56\n\t}: {\n\t\t/** Hours. */\n\t\tvalue?: number;\n\t\tmin?: number;\n\t\tbuttons?: boolean;\n\t\tsize?: 'sm' | 'default';\n\t\tstate?: string;\n\t\tstepMinutes?: number;\n\t\twidth?: number;\n\t} = $props();\n\n\tconst formatHM = (h: number) => {\n\t\tconst m = Math.round(h * 60);\n\t\treturn `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;\n\t};\n\tfunction parse(s: string): number | null {\n\t\tconst t = s.trim().replace(',', '.');\n\t\tconst hm = /^(\\d+):(\\d{1,2})$/.exec(t);\n\t\tif (hm) return Number(hm[1]) + Number(hm[2]) / 60;\n\t\tconst n = Number(t);\n\t\treturn t && Number.isFinite(n) ? n : null;\n\t}\n\tconst step = (dir: -1 | 1) => (value = Math.max(min, value + (dir * stepMinutes) / 60));\n\tconst atMin = $derived(visual === 'disabled' || value <= min);\n\tfunction commit(e: Event & { currentTarget: HTMLInputElement }) {\n\t\tconst typed = parse(e.currentTarget.value);\n\t\tif (typed !== null) value = Math.max(min, typed);\n\t\te.currentTarget.value = formatHM(value);\n\t}\n</script>\n\n<div class=\"flex items-center gap-2\">\n\t{#if buttons}\n\t\t<Button\n\t\t\tvariant=\"outline\"\n\t\t\t{size}\n\t\t\taria-label=\"Subtract {stepMinutes} minutes\"\n\t\t\tdisabled={atMin}\n\t\t\tonclick={() => step(-1)}>−{stepMinutes}</Button\n\t\t>\n\t{/if}\n\t<input\n\t\tvalue={formatHM(value)}\n\t\tonchange={commit}\n\t\tonkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}\n\t\taria-label=\"Duration\"\n\t\tclass=\"rounded-md bg-transparent px-1 py-0.5 text-center text-sm tabular-nums outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50\"\n\t\tstyle=\"width: {width}px\"\n\t/>\n\t{#if buttons}\n\t\t<Button variant=\"outline\" {size} aria-label=\"Add {stepMinutes} minutes\" onclick={() => step(1)}\n\t\t\t>+{stepMinutes}</Button\n\t\t>\n\t{/if}\n</div>\n",
+		"components/NotesEditor.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit notes editor surface: the app's BlockEditor frame (task notes): the `block-editor-wrap` field with\n\t * focus ring and placeholder, headings / paragraphs / code in the editor fonts (font.editor-*), and the\n\t * floating formatting toolbar. Reduced: static sample content, no editing engine. `state`: normal, active\n\t * (focused, toolbar shown), empty.\n\t */\n\timport { Bold, Code, Heading1, Heading2, Italic, List } from '@lucide/svelte';\n\n\tlet {\n\t\tstate: visual = 'normal',\n\t\ttoolbar = true,\n\t\tradius = 6,\n\t\twidth = 420\n\t}: { state?: string; toolbar?: boolean; radius?: number; width?: number } = $props();\n\n\tconst tools = [Heading1, Heading2, Bold, Italic, Code, List];\n\tconst active = $derived(visual === 'active');\n</script>\n\n<div class=\"relative pt-10\" style=\"width: {width}px; max-width: 100%\">\n\t{#if toolbar && active}\n\t\t<div\n\t\t\tclass=\"absolute top-0 right-0 flex gap-0.5 rounded-md border bg-popover p-0.5 text-popover-foreground shadow-md\"\n\t\t>\n\t\t\t{#each tools as Icon, i (i)}\n\t\t\t\t<button\n\t\t\t\t\ttype=\"button\"\n\t\t\t\t\taria-pressed={i === 2}\n\t\t\t\t\tclass=\"inline-flex size-7 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-accent aria-pressed:text-foreground\"\n\t\t\t\t\t><Icon class=\"size-4\" /></button\n\t\t\t\t>\n\t\t\t{/each}\n\t\t</div>\n\t{/if}\n\t<div\n\t\tclass=\"block-editor-wrap {active ? 'ring-[3px] ring-ring/50' : ''}\"\n\t\tstyle=\"border-radius: {radius}px\"\n\t\tdata-empty={visual === 'empty'}\n\t>\n\t\t<div class=\"block-editor px-1 py-1\">\n\t\t\t{#if visual === 'empty'}\n\t\t\t\t<p class=\"text-hint\">Write notes…</p>\n\t\t\t{:else}\n\t\t\t\t<h1>Weekly report</h1>\n\t\t\t\t<p>Collect the numbers from the stats tab and send them before Friday.</p>\n\t\t\t\t<h2>Open points</h2>\n\t\t\t\t<p>Check the <code>export</code> of last week.</p>\n\t\t\t{/if}\n\t\t</div>\n\t</div>\n</div>\n",
+		"components/NumberField.svelte": "<script lang=\"ts\">\n\t/** Kit number field: the app's NumberField, a number between − and + step buttons (reduced: no empty value). */\n\timport { Minus, Plus } from '@lucide/svelte';\n\timport { Button } from '$lib/components/ui/button';\n\n\tlet {\n\t\tvalue = $bindable(0),\n\t\tmin = -Infinity,\n\t\tmax = Infinity,\n\t\tstep = 1,\n\t\tlabel = '',\n\t\tsize = 'sm',\n\t\tstate = 'normal',\n\t\twidth = 64\n\t}: {\n\t\tvalue?: number;\n\t\tmin?: number;\n\t\tmax?: number;\n\t\tstep?: number;\n\t\tlabel?: string;\n\t\tsize?: 'sm' | 'default';\n\t\tstate?: string;\n\t\twidth?: number;\n\t} = $props();\n\n\tconst disabled = $derived(state === 'disabled');\n\tconst decimals = $derived(String(step).split('.')[1]?.length ?? 0);\n\tconst clamp = (n: number) => Math.min(max, Math.max(min, Number(n.toFixed(decimals))));\n\tfunction commit(e: Event & { currentTarget: HTMLInputElement }) {\n\t\tconst typed = Number(e.currentTarget.value.trim().replace(',', '.'));\n\t\tif (Number.isFinite(typed)) value = clamp(typed);\n\t\te.currentTarget.value = String(value);\n\t}\n</script>\n\n<div class=\"flex items-center gap-2\">\n\t{#if label}<span class=\"text-xs text-muted-foreground\">{label}</span>{/if}\n\t<Button\n\t\tvariant=\"outline\"\n\t\t{size}\n\t\taria-label=\"Decrease\"\n\t\tdisabled={disabled || value <= min}\n\t\tonclick={() => (value = clamp(value - step))}\n\t>\n\t\t<Minus />\n\t</Button>\n\t<input\n\t\ttype=\"text\"\n\t\tinputmode=\"decimal\"\n\t\tautocomplete=\"off\"\n\t\tvalue={String(value)}\n\t\tonchange={commit}\n\t\t{disabled}\n\t\taria-label={label || 'Value'}\n\t\tstyle=\"width: {width}px\"\n\t\tclass=\"rounded-md bg-transparent px-1 py-0.5 text-center text-sm tabular-nums outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 {state ===\n\t\t'hovered'\n\t\t\t? 'bg-muted'\n\t\t\t: ''}\"\n\t/>\n\t<Button\n\t\tvariant=\"outline\"\n\t\t{size}\n\t\taria-label=\"Increase\"\n\t\tdisabled={disabled || value >= max}\n\t\tonclick={() => (value = clamp(value + step))}\n\t>\n\t\t<Plus />\n\t</Button>\n</div>\n",
+		"components/PhoneBottomNav.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit phone bottom navigation: the app's BottomNav (Android): five tabs with icon and label on the card\n\t * surface, the active one in primary. Reduced: drawn in place (not fixed), clicking selects.\n\t */\n\timport { CalendarDays, CalendarRange, ChartColumn, Settings, SquareKanban } from '@lucide/svelte';\n\n\tlet {\n\t\tactive = $bindable('Daily'),\n\t\theight = 56,\n\t\twidth = 360\n\t}: { active?: string; height?: number; width?: number } = $props();\n\n\t// Copy of the app's PHONE_TABS (src/lib/constants.ts).\n\tconst tabs = [\n\t\t{ label: 'Daily', icon: SquareKanban },\n\t\t{ label: 'Weekly', icon: CalendarRange },\n\t\t{ label: 'Stats', icon: ChartColumn },\n\t\t{ label: 'Calendar', icon: CalendarDays },\n\t\t{ label: 'Settings', icon: Settings }\n\t];\n</script>\n\n<nav\n\taria-label=\"Main\"\n\tclass=\"flex border-t border-border bg-card\"\n\tstyle=\"width: {width}px; max-width: 100%\"\n>\n\t{#each tabs as { label, icon: Icon } (label)}\n\t\t<button\n\t\t\ttype=\"button\"\n\t\t\taria-current={active === label ? 'page' : undefined}\n\t\t\tonclick={() => (active = label)}\n\t\t\tclass=\"flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring {active ===\n\t\t\tlabel\n\t\t\t\t? 'text-primary'\n\t\t\t\t: 'text-muted-foreground'}\"\n\t\t\tstyle=\"min-height: {height}px\"\n\t\t>\n\t\t\t<Icon class=\"size-5\" />\n\t\t\t{label}\n\t\t</button>\n\t{/each}\n</nav>\n",
+		"components/PhoneDayStrip.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit phone day strip: the app's DayStrip (phone Weekly): seven day buttons with weekday letter, date and\n\t * hours; the selected day in primary, today ringed. Reduced: a fixed sample week, clicking selects.\n\t */\n\tlet {\n\t\tselected = $bindable(2),\n\t\ttoday = 3,\n\t\tradius = 8,\n\t\twidth = 360\n\t}: { selected?: number; today?: number; radius?: number; width?: number } = $props();\n\n\tconst days = [\n\t\t['M', 12, '6.5'],\n\t\t['T', 13, '4'],\n\t\t['W', 14, '7.2'],\n\t\t['T', 15, '3'],\n\t\t['F', 16, '0'],\n\t\t['S', 17, '0'],\n\t\t['S', 18, '0']\n\t] as const;\n</script>\n\n<div\n\trole=\"group\"\n\taria-label=\"Day of the week\"\n\tclass=\"grid grid-cols-7 gap-1\"\n\tstyle=\"width: {width}px; max-width: 100%\"\n>\n\t{#each days as [letter, date, hours], i (i)}\n\t\t<button\n\t\t\ttype=\"button\"\n\t\t\taria-pressed={i === selected}\n\t\t\tonclick={() => (selected = i)}\n\t\t\tclass=\"flex min-h-16 min-w-0 flex-col items-center justify-center gap-0.5 border border-transparent py-1 text-sm transition-colors {i ===\n\t\t\tselected\n\t\t\t\t? 'bg-primary text-primary-foreground'\n\t\t\t\t: 'bg-muted/50'} {i === today ? 'border-ring ring-1 ring-ring' : ''}\"\n\t\t\tstyle=\"border-radius: {radius}px\"\n\t\t>\n\t\t\t<span class=\"text-xs opacity-75\">{letter}</span>\n\t\t\t<span class=\"text-base font-semibold\">{date}</span>\n\t\t\t<span class=\"text-[10px] leading-none tabular-nums opacity-75\">{hours}</span>\n\t\t</button>\n\t{/each}\n</div>\n",
+		"components/PhoneDropBar.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit phone drop bar: the app's DropBar (phone, while a task is dragged): four status targets above the\n\t * bottom navigation; the one under the finger in primary. Reduced: drawn in place.\n\t * `state`: normal, dragged (a target is hovered by the dragged task).\n\t */\n\tlet {\n\t\tover = 'done',\n\t\tstate: visual = 'dragged',\n\t\tradius = 6,\n\t\twidth = 360\n\t}: { over?: string; state?: string; radius?: number; width?: number } = $props();\n\n\tconst statuses = [\n\t\t{ value: 'todo', label: 'Todo' },\n\t\t{ value: 'in-progress', label: 'In Progress' },\n\t\t{ value: 'done', label: 'Done' },\n\t\t{ value: 'no-status', label: 'No Status' }\n\t];\n</script>\n\n<div\n\tclass=\"grid grid-cols-4 gap-1 border-t border-border bg-card p-2\"\n\tstyle=\"width: {width}px; max-width: 100%\"\n>\n\t{#each statuses as { value, label } (value)}\n\t\t<div\n\t\t\tclass=\"flex min-h-14 items-center justify-center text-center text-xs leading-tight font-medium transition-colors {visual ===\n\t\t\t\t'dragged' && over === value\n\t\t\t\t? 'bg-primary text-primary-foreground'\n\t\t\t\t: 'bg-muted text-muted-foreground'}\"\n\t\t\tstyle=\"border-radius: {radius}px\"\n\t\t>\n\t\t\t{label}\n\t\t</div>\n\t{/each}\n</div>\n",
+		"components/PhoneTaskCard.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit phone task card: the app's PhoneTaskCard: record button, title, spent time and tags, a menu button;\n\t * primary border while running, held to drag. Reduced: no hold-drag or menu.\n\t * `state`: normal, selected (running), dragged.\n\t */\n\timport { Circle, Ellipsis } from '@lucide/svelte';\n\n\tlet {\n\t\ttitle = 'Write the weekly report',\n\t\tspent = '1h 20m',\n\t\ttags = 'nord8,nord14',\n\t\tstate: visual = 'normal',\n\t\tradius = 8,\n\t\twidth = 340\n\t}: {\n\t\ttitle?: string;\n\t\tspent?: string;\n\t\ttags?: string;\n\t\tstate?: string;\n\t\tradius?: number;\n\t\twidth?: number;\n\t} = $props();\n\n\tconst colors = $derived(\n\t\ttags\n\t\t\t.split(',')\n\t\t\t.map((t) => t.trim())\n\t\t\t.filter(Boolean)\n\t);\n\tconst running = $derived(visual === 'selected');\n</script>\n\n<div\n\tclass=\"flex items-center border bg-card text-card-foreground select-none {running\n\t\t? 'border-primary'\n\t\t: 'border-border'} {visual === 'dragged' ? 'opacity-60 shadow-lg' : ''}\"\n\tstyle=\"border-radius: {radius}px; width: {width}px; max-width: 100%\"\n>\n\t<button\n\t\ttype=\"button\"\n\t\taria-label=\"Start timer\"\n\t\tclass=\"ml-1 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-nord11/60 hover:bg-muted\"\n\t>\n\t\t{#if running}\n\t\t\t<span class=\"size-2.5 rounded-full bg-nord14\"></span>\n\t\t{:else}\n\t\t\t<Circle class=\"size-4 fill-current\" />\n\t\t{/if}\n\t</button>\n\t<div class=\"flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 px-2 py-2\">\n\t\t<span class=\"text-sm font-medium break-words\">{title}</span>\n\t\t<span class=\"flex flex-wrap items-center gap-1 text-xs text-muted-foreground\">\n\t\t\t<span class=\"tabular-nums\">{spent}</span>\n\t\t\t{#each colors as c, i (i)}<span\n\t\t\t\t\tclass=\"size-2 rounded-full\"\n\t\t\t\t\tstyle=\"background-color: var(--color-{c})\"\n\t\t\t\t></span>{/each}\n\t\t</span>\n\t</div>\n\t<button\n\t\ttype=\"button\"\n\t\taria-label=\"Task menu\"\n\t\tclass=\"mr-1 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted\"\n\t\t><Ellipsis class=\"size-5\" /></button\n\t>\n</div>\n",
+		"components/PhoneTimerCard.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit phone timer card: the app's TimerCard (phone Daily, top): the big round start/stop-day button, the\n\t * running task with its record button and time, or a hint when nothing is timed. Reduced: static sample\n\t * content. `state`: normal (tracking), idle (day running, nothing timed), stopped (day not running).\n\t */\n\timport { Pause, Play, Square } from '@lucide/svelte';\n\n\tlet {\n\t\ttitle = 'Write the weekly report',\n\t\ttime = '1:24:10',\n\t\tstate: visual = 'normal',\n\t\tradius = 12,\n\t\twidth = 360\n\t}: { title?: string; time?: string; state?: string; radius?: number; width?: number } = $props();\n\n\tconst running = $derived(visual !== 'stopped');\n</script>\n\n<section\n\taria-label=\"Timer\"\n\tclass=\"flex flex-col gap-3 border border-border bg-card p-3 text-card-foreground\"\n\tstyle=\"border-radius: {radius}px; width: {width}px; max-width: 100%\"\n>\n\t<div class=\"flex items-center gap-3\">\n\t\t<button\n\t\t\ttype=\"button\"\n\t\t\taria-label={running ? 'Stop day' : 'Start day'}\n\t\t\tclass=\"inline-flex size-12 shrink-0 items-center justify-center rounded-full {running\n\t\t\t\t? 'bg-destructive text-swatch-on-nord11'\n\t\t\t\t: 'bg-primary text-primary-foreground'}\"\n\t\t>\n\t\t\t{#if running}<Square class=\"size-6\" />{:else}<Play class=\"size-6\" />{/if}\n\t\t</button>\n\t\t<div class=\"min-w-0 flex-1\">\n\t\t\t<h1 class=\"text-xl leading-tight font-semibold\">{running ? '6:12' : 'Day not started'}</h1>\n\t\t\t<p class=\"text-sm text-muted-foreground\">{running ? 'since 08:30' : 'Today'}</p>\n\t\t</div>\n\t</div>\n\t{#if visual === 'normal'}\n\t\t<div class=\"flex flex-col gap-2\">\n\t\t\t<span class=\"py-2 text-base font-medium break-words\">{title}</span>\n\t\t\t<div class=\"flex items-center gap-2\">\n\t\t\t\t<button\n\t\t\t\t\ttype=\"button\"\n\t\t\t\t\taria-label=\"Pause timer\"\n\t\t\t\t\tclass=\"inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-input hover:bg-nord13\"\n\t\t\t\t\t><Pause class=\"size-4\" /></button\n\t\t\t\t>\n\t\t\t\t<span class=\"min-w-0 flex-1 text-base text-muted-foreground tabular-nums\">{time}</span>\n\t\t\t</div>\n\t\t</div>\n\t{:else if visual === 'idle'}\n\t\t<p class=\"text-sm text-muted-foreground\">The day is running, but nothing is being timed.</p>\n\t{:else}\n\t\t<p class=\"text-sm text-muted-foreground\">The day is not running. Start it to track time.</p>\n\t{/if}\n</section>\n",
+		"components/Popover.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit menu / popover panel: the floating surface of the app's menus and popovers (timeline menu, task menu,\n\t * tag picker, status select, date field calendar). Reduced: drawn in place (no trigger, no portal), with\n\t * sample menu items. `state`: normal, hovered (second item highlighted).\n\t */\n\tlet {\n\t\titems = 'Open, Rename, Delete',\n\t\tdestructiveLast = true,\n\t\tstate: visual = 'normal',\n\t\tradius = 10,\n\t\tpadding = 4,\n\t\tminWidth = 144\n\t}: {\n\t\t/** Comma-separated item labels. */\n\t\titems?: string;\n\t\t/** The last item in the destructive colour (Delete). */\n\t\tdestructiveLast?: boolean;\n\t\tstate?: string;\n\t\tradius?: number;\n\t\tpadding?: number;\n\t\tminWidth?: number;\n\t} = $props();\n\n\tconst labels = $derived(\n\t\titems\n\t\t\t.split(',')\n\t\t\t.map((s) => s.trim())\n\t\t\t.filter(Boolean)\n\t);\n\tconst item =\n\t\t'flex cursor-default items-center rounded-md px-2 py-1.5 outline-hidden select-none hover:bg-accent hover:text-accent-foreground';\n</script>\n\n<div\n\trole=\"menu\"\n\tclass=\"inline-flex flex-col bg-popover text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10\"\n\tstyle=\"border-radius: {radius}px; padding: {padding}px; min-width: {minWidth}px\"\n>\n\t{#each labels as label, i (i)}\n\t\t<div\n\t\t\trole=\"menuitem\"\n\t\t\ttabindex=\"-1\"\n\t\t\tclass=\"{item} {destructiveLast && i === labels.length - 1 && labels.length > 1\n\t\t\t\t? 'text-destructive'\n\t\t\t\t: ''} {visual === 'hovered' && i === 1 ? 'bg-accent text-accent-foreground' : ''}\"\n\t\t>\n\t\t\t{label}\n\t\t</div>\n\t{/each}\n</div>\n",
+		"components/ProgressBar.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit progress bar: the app's ProgressBar (a rounded fill on a muted track), with the count-up the stats\n\t * panels run on opening (fill from 0, eased). `replay` restarts the count-up, `speed` scales its duration.\n\t * `state`: normal, empty (0 %), full (100 %).\n\t */\n\timport { onDestroy, untrack } from 'svelte';\n\n\tlet {\n\t\tpercent = 60,\n\t\tcolor = 'nord14',\n\t\tstate: visual = 'normal',\n\t\treplay = 0,\n\t\tspeed = 1,\n\t\theight = 8,\n\t\tradius = 4,\n\t\tfillMs = 900,\n\t\teasing = 'in-out'\n\t}: {\n\t\tpercent?: number;\n\t\t/** A swatch (nord7..15) or primary. */\n\t\tcolor?: string;\n\t\tstate?: string;\n\t\t/** Bump to run the fill animation again. */\n\t\treplay?: number;\n\t\t/** Animation speed factor (0.5 = half speed). */\n\t\tspeed?: number;\n\t\theight?: number;\n\t\tradius?: number;\n\t\tfillMs?: number;\n\t\teasing?: string;\n\t} = $props();\n\n\t// Cubic easings; in-out is the app's count-up easing.\n\tconst ease: Record<string, (t: number) => number> = {\n\t\tlinear: (t) => t,\n\t\tin: (t) => t * t * t,\n\t\tout: (t) => 1 - (1 - t) ** 3,\n\t\t'in-out': (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)\n\t};\n\n\tlet progress = $state(1);\n\tlet frame = 0;\n\t$effect(() => {\n\t\tvoid replay;\n\t\tuntrack(() => {\n\t\t\tconst ms = fillMs / Math.max(speed, 0.01);\n\t\t\tconst f = ease[easing] ?? ease['in-out'];\n\t\t\tlet start: number | null = null;\n\t\t\tcancelAnimationFrame(frame);\n\t\t\tconst step = (now: number) => {\n\t\t\t\tstart ??= now;\n\t\t\t\tconst t = ms <= 0 ? 1 : Math.min((now - start) / ms, 1);\n\t\t\t\tprogress = f(t);\n\t\t\t\tif (t < 1) frame = requestAnimationFrame(step);\n\t\t\t};\n\t\t\tprogress = 0;\n\t\t\tframe = requestAnimationFrame(step);\n\t\t});\n\t});\n\tonDestroy(() => cancelAnimationFrame(frame));\n\n\tconst shown = $derived(visual === 'empty' ? 0 : visual === 'full' ? 100 : percent);\n\tconst fill = $derived(color === 'primary' ? 'var(--primary)' : `var(--color-${color})`);\n</script>\n\n<div\n\tclass=\"w-full overflow-hidden bg-muted\"\n\tstyle=\"height: {height}px; border-radius: {radius}px\"\n\trole=\"progressbar\"\n\taria-valuemin=\"0\"\n\taria-valuemax=\"100\"\n\taria-valuenow={Math.round(shown)}\n>\n\t<div\n\t\tclass=\"h-full\"\n\t\tstyle=\"width: {Math.min(Math.max(shown, 0), 100) *\n\t\t\tprogress}%; border-radius: {radius}px; background-color: {fill}\"\n\t></div>\n</div>\n",
+		"components/Separator.svelte": "<script lang=\"ts\">\n\t/** Kit separator: the app's shadcn Separator, a 1 px line in the border colour (settings cards, menus). */\n\tlet {\n\t\torientation = 'horizontal',\n\t\tthickness = 1\n\t}: { orientation?: 'horizontal' | 'vertical'; thickness?: number } = $props();\n</script>\n\n<div class=\"flex h-16 w-64 items-center justify-center\">\n\t<div\n\t\trole=\"separator\"\n\t\taria-orientation={orientation}\n\t\tclass=\"shrink-0 bg-border\"\n\t\tstyle={orientation === 'horizontal'\n\t\t\t? `height: ${thickness}px; width: 100%`\n\t\t\t: `width: ${thickness}px; height: 100%`}\n\t></div>\n</div>\n",
+		"components/SliderNumber.svelte": "<script lang=\"ts\">\r\n\t/**\r\n\t * Kit slider + number field: both edit the same value. `numberField` false leaves only the slider (the\r\n\t * showcase pairs it with the kit's NumberField).\r\n\t */\r\n\tlet {\r\n\t\tvalue = $bindable(0),\r\n\t\tmin = 0,\r\n\t\tmax = 100,\r\n\t\tstep = 1,\r\n\t\tlabel = '',\r\n\t\tunit = '',\r\n\t\tstate = 'normal',\r\n\t\twidth = 112,\r\n\t\tnumberField = true\r\n\t}: {\r\n\t\tvalue?: number;\r\n\t\tmin?: number;\r\n\t\tmax?: number;\r\n\t\tstep?: number;\r\n\t\tlabel?: string;\r\n\t\tunit?: string;\r\n\t\tstate?: string;\r\n\t\t/** Slider width in px. */\r\n\t\twidth?: number;\r\n\t\tnumberField?: boolean;\r\n\t} = $props();\r\n</script>\r\n\r\n<label\r\n\tclass=\"flex items-center gap-2 text-xs {state === 'disabled'\r\n\t\t? 'pointer-events-none opacity-50'\r\n\t\t: ''}\"\r\n>\r\n\t{#if label}<span class=\"w-20 shrink-0 text-muted-foreground\">{label}</span>{/if}\r\n\t<input\r\n\t\ttype=\"range\"\r\n\t\t{min}\r\n\t\t{max}\r\n\t\t{step}\r\n\t\tbind:value\r\n\t\tstyle=\"width: {width}px\"\r\n\t\tclass=\"accent-primary\"\r\n\t/>\r\n\t{#if numberField}\r\n\t\t<input\r\n\t\t\ttype=\"number\"\r\n\t\t\t{min}\r\n\t\t\t{max}\r\n\t\t\t{step}\r\n\t\t\tbind:value\r\n\t\t\tclass=\"h-7 w-20 rounded-md border border-input bg-transparent px-2 text-xs\"\r\n\t\t/>\r\n\t{/if}\r\n\t{#if unit}<span class=\"text-muted-foreground\">{unit}</span>{/if}\r\n</label>\r\n",
+		"components/SquigglyProgress.svelte": "<script lang=\"ts\">\r\n\t/**\r\n\t * Kit squiggly progress: the app's SquigglyProgress (the current timer's bar in TimerBar): a wave that flows\r\n\t * up to a thumb, a flat muted line after it. Green while tracking, red otherwise; the wave flows slower on a\r\n\t * break and stands still when stopped. Added for the showcase: the fill grows from 0 on `replay`, and\r\n\t * `speed` scales both the fill and the flow.\r\n\t * `state`: normal (the props as set), break (red, slow flow), stopped (red, still).\r\n\t */\r\n\timport { onDestroy, untrack } from 'svelte';\r\n\r\n\tlet {\r\n\t\tvalue = 60,\r\n\t\tsize = 'md',\r\n\t\tcolor = 'nord14',\r\n\t\tanimated = true,\r\n\t\tslow = false,\r\n\t\tstate: shown = 'normal',\r\n\t\treplay = 0,\r\n\t\tspeed = 1,\r\n\t\tflowMs = 1000,\r\n\t\tslowFactor = 3,\r\n\t\tfillMs = 900,\r\n\t\teasing = 'in-out',\r\n\t\tclass: className = ''\r\n\t}: {\r\n\t\t/** Percent filled (0..100). */\r\n\t\tvalue?: number;\r\n\t\tsize?: 'sm' | 'md';\r\n\t\t/** A swatch (nord7..15). */\r\n\t\tcolor?: string;\r\n\t\tanimated?: boolean;\r\n\t\tslow?: boolean;\r\n\t\tstate?: string;\r\n\t\t/** Bump to run the fill animation again. */\r\n\t\treplay?: number;\r\n\t\t/** Animation speed factor (0.5 = half speed). */\r\n\t\tspeed?: number;\r\n\t\t/** One wavelength of flow, in ms. */\r\n\t\tflowMs?: number;\r\n\t\t/** How many times slower the wave flows on a break. */\r\n\t\tslowFactor?: number;\r\n\t\tfillMs?: number;\r\n\t\teasing?: string;\r\n\t\tclass?: string;\r\n\t} = $props();\r\n\r\n\tconst id = $props.id();\r\n\r\n\tconst ease: Record<string, (t: number) => number> = {\r\n\t\tlinear: (t) => t,\r\n\t\tin: (t) => t * t * t,\r\n\t\tout: (t) => 1 - (1 - t) ** 3,\r\n\t\t'in-out': (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)\r\n\t};\r\n\tlet progress = $state(1);\r\n\tlet frame = 0;\r\n\t$effect(() => {\r\n\t\tvoid replay;\r\n\t\tuntrack(() => {\r\n\t\t\tconst ms = fillMs / Math.max(speed, 0.01);\r\n\t\t\tconst f = ease[easing] ?? ease['in-out'];\r\n\t\t\tlet start: number | null = null;\r\n\t\t\tcancelAnimationFrame(frame);\r\n\t\t\tconst step = (now: number) => {\r\n\t\t\t\tstart ??= now;\r\n\t\t\t\tconst t = ms <= 0 ? 1 : Math.min((now - start) / ms, 1);\r\n\t\t\t\tprogress = f(t);\r\n\t\t\t\tif (t < 1) frame = requestAnimationFrame(step);\r\n\t\t\t};\r\n\t\t\tprogress = 0;\r\n\t\t\tframe = requestAnimationFrame(step);\r\n\t\t});\r\n\t});\r\n\tonDestroy(() => cancelAnimationFrame(frame));\r\n\r\n\tconst isBreak = $derived(shown === 'break' || (shown === 'normal' && slow));\r\n\tconst moving = $derived(shown === 'break' || (shown === 'normal' && animated));\r\n\tconst tone = $derived(shown === 'normal' ? color : 'nord11');\r\n\tconst flow = $derived(((isBreak ? slowFactor : 1) * flowMs) / Math.max(speed, 0.01));\r\n\r\n\tconst { height, amplitude, stroke, wavelength, thumb } = $derived(\r\n\t\tsize === 'sm'\r\n\t\t\t? { height: 10, amplitude: 2, stroke: 2, wavelength: 14, thumb: 3 }\r\n\t\t\t: { height: 16, amplitude: 3, stroke: 3, wavelength: 20, thumb: 4.5 }\r\n\t);\r\n\r\n\tlet width = $state(0);\r\n\r\n\tconst ratio = $derived(Math.min(Math.max(value / 100, 0), 1) * progress);\r\n\t// Keep the thumb fully inside the box.\r\n\tconst x = $derived(thumb + ratio * Math.max(width - 2 * thumb, 0));\r\n\tconst mid = $derived(height / 2);\r\n\r\n\t// One quadratic per half wavelength, alternating crests and troughs, starting one wavelength left of\r\n\t// the box so the group can shift right by one wavelength without a gap.\r\n\tconst path = $derived.by(() => {\r\n\t\tconst half = wavelength / 2;\r\n\t\tlet d = `M ${-wavelength} ${mid}`;\r\n\t\tfor (let i = 0, px = -wavelength; px < width; i++, px += half) {\r\n\t\t\tconst sign = i % 2 === 0 ? -1 : 1;\r\n\t\t\td += ` Q ${px + half / 2} ${mid + sign * 2 * amplitude} ${px + half} ${mid}`;\r\n\t\t}\r\n\t\treturn d;\r\n\t});\r\n</script>\r\n\r\n<div\r\n\tclass=\"w-full {className}\"\r\n\tstyle=\"height: {height}px; color: var(--color-{tone})\"\r\n\trole=\"progressbar\"\r\n\taria-valuemin=\"0\"\r\n\taria-valuemax=\"100\"\r\n\taria-valuenow={Math.round(ratio * 100)}\r\n\tbind:clientWidth={width}\r\n>\r\n\t<svg {width} {height} class=\"block overflow-visible\">\r\n\t\t<clipPath id=\"{id}-clip\">\r\n\t\t\t<rect x=\"0\" y=\"0\" width={x} {height} />\r\n\t\t</clipPath>\r\n\t\t<line\r\n\t\t\tx1={x}\r\n\t\t\ty1={mid}\r\n\t\t\tx2={width - thumb}\r\n\t\t\ty2={mid}\r\n\t\t\tclass=\"stroke-muted\"\r\n\t\t\tstroke-width={stroke}\r\n\t\t\tstroke-linecap=\"round\"\r\n\t\t/>\r\n\t\t<g clip-path=\"url(#{id}-clip)\">\r\n\t\t\t<g class=\"wave\" class:paused={!moving} style=\"--wavelength: {wavelength}px; --flow: {flow}ms\">\r\n\t\t\t\t<path\r\n\t\t\t\t\td={path}\r\n\t\t\t\t\tfill=\"none\"\r\n\t\t\t\t\tstroke=\"currentColor\"\r\n\t\t\t\t\tstroke-width={stroke}\r\n\t\t\t\t\tstroke-linecap=\"round\"\r\n\t\t\t\t/>\r\n\t\t\t</g>\r\n\t\t</g>\r\n\t\t<circle cx={x} cy={mid} r={thumb} fill=\"currentColor\" />\r\n\t</svg>\r\n</div>\r\n\r\n<style>\r\n\t/* Shifting by exactly one wavelength lands on an identical frame, so the loop is seamless. */\r\n\t@keyframes flow {\r\n\t\tto {\r\n\t\t\ttransform: translateX(var(--wavelength));\r\n\t\t}\r\n\t}\r\n\r\n\t.wave {\r\n\t\tanimation: flow var(--flow, 1s) linear infinite;\r\n\t}\r\n\r\n\t.wave.paused {\r\n\t\tanimation-play-state: paused;\r\n\t}\r\n</style>\r\n",
+		"components/StatusBadge.svelte": "<script lang=\"ts\">\n\t/** Kit status badge: the app's StatusBadge, a shadcn Badge in the status colour. */\n\timport { Badge } from '$lib/components/ui/badge';\n\n\tlet {\n\t\tstatus = 'todo',\n\t\tradius = 26,\n\t\tpaddingX = 8\n\t}: { status?: string; radius?: number; paddingX?: number } = $props();\n\n\t// Copy of the app's STATUSES (src/lib/constants.ts).\n\tconst statuses: Record<string, { label: string; class: string }> = {\n\t\ttodo: { label: 'Todo', class: 'bg-nord12 text-swatch-on' },\n\t\t'in-progress': { label: 'In Progress', class: 'bg-nord15 text-swatch-on-nord15' },\n\t\tdone: { label: 'Done', class: 'bg-nord14 text-swatch-on-nord14' },\n\t\t'no-status': {\n\t\t\tlabel: 'No Status',\n\t\t\tclass: 'bg-nord4 text-swatch-on dark:bg-nord3 dark:text-nord6'\n\t\t}\n\t};\n\tconst info = $derived(statuses[status] ?? statuses['no-status']);\n</script>\n\n<Badge class={info.class} style=\"border-radius: {radius}px; padding-inline: {paddingX}px\"\n\t>{info.label}</Badge\n>\n",
+		"components/StatusSelect.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit status select: the app's StatusSelect (task panel, task cards): a borderless small select trigger\n\t * showing the status chip, opening a list of the four status chips. Reduced: the list is drawn in place when\n\t * `open`. `state`: normal, hovered, disabled.\n\t */\n\timport { ChevronDown } from '@lucide/svelte';\n\n\tlet {\n\t\tstatus = $bindable('in-progress'),\n\t\topen = false,\n\t\tstate: visual = 'normal',\n\t\tchipRadius = 26,\n\t\tlistRadius = 10\n\t}: {\n\t\tstatus?: string;\n\t\topen?: boolean;\n\t\tstate?: string;\n\t\tchipRadius?: number;\n\t\tlistRadius?: number;\n\t} = $props();\n\n\t// Copy of the app's STATUSES (src/lib/constants.ts).\n\tconst statuses = [\n\t\t{ value: 'todo', label: 'Todo', class: 'bg-nord12 text-swatch-on' },\n\t\t{ value: 'in-progress', label: 'In Progress', class: 'bg-nord15 text-swatch-on-nord15' },\n\t\t{ value: 'done', label: 'Done', class: 'bg-nord14 text-swatch-on-nord14' },\n\t\t{\n\t\t\tvalue: 'no-status',\n\t\t\tlabel: 'No Status',\n\t\t\tclass: 'bg-nord4 text-swatch-on dark:bg-nord3 dark:text-nord6'\n\t\t}\n\t];\n\tconst current = $derived(statuses.find((s) => s.value === status) ?? statuses[3]);\n</script>\n\n{#snippet chip(s: (typeof statuses)[number])}\n\t<span\n\t\tclass=\"inline-flex h-5 items-center px-2 text-xs font-medium {s.class}\"\n\t\tstyle=\"border-radius: {chipRadius}px\">{s.label}</span\n\t>\n{/snippet}\n\n<div class=\"inline-flex flex-col gap-1\">\n\t<button\n\t\ttype=\"button\"\n\t\taria-label=\"Status\"\n\t\tdisabled={visual === 'disabled'}\n\t\tonclick={() => (open = !open)}\n\t\tclass=\"inline-flex h-8 items-center gap-1 rounded-md px-1 text-sm outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 {visual ===\n\t\t'hovered'\n\t\t\t? 'bg-muted'\n\t\t\t: ''}\"\n\t>\n\t\t{@render chip(current)}\n\t\t<ChevronDown class=\"size-4 opacity-50\" />\n\t</button>\n\t{#if open}\n\t\t<div\n\t\t\trole=\"listbox\"\n\t\t\tclass=\"flex w-40 flex-col gap-0.5 bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10\"\n\t\t\tstyle=\"border-radius: {listRadius}px\"\n\t\t>\n\t\t\t{#each statuses as s (s.value)}\n\t\t\t\t<button\n\t\t\t\t\ttype=\"button\"\n\t\t\t\t\trole=\"option\"\n\t\t\t\t\taria-selected={s.value === status}\n\t\t\t\t\tonclick={() => ((status = s.value), (open = false))}\n\t\t\t\t\tclass=\"flex items-center rounded-md px-2 py-1.5 hover:bg-accent\">{@render chip(s)}</button\n\t\t\t\t>\n\t\t\t{/each}\n\t\t</div>\n\t{/if}\n</div>\n",
+		"components/Tabs.svelte": "<script lang=\"ts\">\n\t/** Kit tabs: a row of tabs, one active. */\n\tlet {\n\t\ttabs,\n\t\tactive = $bindable('')\n\t}: { tabs: { id: string; label: string; count?: number }[]; active?: string } = $props();\n</script>\n\n<div role=\"tablist\" class=\"inline-flex gap-1 rounded-lg bg-muted p-1\">\n\t{#each tabs as t (t.id)}\n\t\t<button\n\t\t\trole=\"tab\"\n\t\t\taria-selected={active === t.id}\n\t\t\tclass=\"rounded-md px-3 py-1 text-sm transition-colors {active === t.id\n\t\t\t\t? 'bg-background text-foreground shadow-sm'\n\t\t\t\t: 'text-muted-foreground hover:text-foreground'}\"\n\t\t\tonclick={() => (active = t.id)}\n\t\t>\n\t\t\t{t.label}{#if t.count}<span class=\"ml-1 text-xs text-primary\">{t.count}</span>{/if}\n\t\t</button>\n\t{/each}\n</div>\n",
+		"components/TagBadge.svelte": "<script lang=\"ts\">\n\t/** Kit tag badge: the app's TagBadge, a shadcn Badge in the tag's colour (unknown colour: neutral nord3). */\n\timport { Badge } from '$lib/components/ui/badge';\n\n\tlet {\n\t\tname = 'Tag',\n\t\tcolor = 'nord8',\n\t\tradius = 26,\n\t\tpaddingX = 8\n\t}: { name?: string; color?: string; radius?: number; paddingX?: number } = $props();\n\n\t// Copy of the app's TAG_COLOR_CLASS (src/lib/tagColors.ts).\n\tconst tagClass: Record<string, string> = {\n\t\tnord7: 'bg-nord7 text-swatch-on',\n\t\tnord8: 'bg-nord8 text-swatch-on',\n\t\tnord9: 'bg-nord9 text-swatch-on-nord9',\n\t\tnord10: 'bg-nord10 text-swatch-on-10',\n\t\tnord11: 'bg-nord11 text-swatch-on-nord11',\n\t\tnord12: 'bg-nord12 text-swatch-on',\n\t\tnord13: 'bg-nord13 text-swatch-on',\n\t\tnord14: 'bg-nord14 text-swatch-on-nord14',\n\t\tnord15: 'bg-nord15 text-swatch-on-nord15'\n\t};\n</script>\n\n<Badge\n\tclass={tagClass[color] ?? 'bg-nord3 text-nord6'}\n\tstyle=\"border-radius: {radius}px; padding-inline: {paddingX}px\">{name}</Badge\n>\n",
+		"components/TagPicker.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit tag picker: the app's TagPicker (task panel, quick add): the chosen tags as chips followed by a\n\t * borderless input with a faint hint; while typing, a popover lists matching tags and \"New <name>\".\n\t * Reduced: sample tags, the list shown when `open`. `state`: normal, hovered.\n\t */\n\tlet {\n\t\ttags = 'Work:nord8, Health:nord14',\n\t\tquery = $bindable(''),\n\t\topen = true,\n\t\tstate: visual = 'normal',\n\t\tchipRadius = 26,\n\t\tlistWidth = 256\n\t}: {\n\t\t/** The chosen tags, `name:colour` comma-separated. */\n\t\ttags?: string;\n\t\tquery?: string;\n\t\topen?: boolean;\n\t\tstate?: string;\n\t\tchipRadius?: number;\n\t\tlistWidth?: number;\n\t} = $props();\n\n\tconst chosen = $derived(\n\t\ttags\n\t\t\t.split(',')\n\t\t\t.map((t) => t.trim().split(':'))\n\t\t\t.filter(([n]) => n)\n\t);\n\tconst all = [\n\t\t['Work', 'nord8'],\n\t\t['Health', 'nord14'],\n\t\t['Reading', 'nord15'],\n\t\t['Errands', 'nord12']\n\t];\n\tconst matches = $derived(all.filter(([n]) => n.toLowerCase().includes(query.toLowerCase())));\n</script>\n\n<div class=\"flex flex-col gap-1\">\n\t<div\n\t\tclass=\"flex min-h-8 w-72 cursor-text flex-wrap items-center gap-1 rounded-md px-2 py-1 text-sm hover:bg-muted {visual ===\n\t\t'hovered'\n\t\t\t? 'bg-muted'\n\t\t\t: ''}\"\n\t>\n\t\t{#each chosen as [name, color], i (i)}\n\t\t\t<span\n\t\t\t\tclass=\"inline-flex h-5 items-center px-2 text-xs font-medium\"\n\t\t\t\tstyle=\"border-radius: {chipRadius}px; background-color: var(--color-{color}); color: var(--swatch-on-{color}, var(--swatch-on))\"\n\t\t\t\t>{name}</span\n\t\t\t>\n\t\t{/each}\n\t\t<input\n\t\t\tbind:value={query}\n\t\t\taria-label=\"Tags\"\n\t\t\tplaceholder=\"Add tag…\"\n\t\t\tclass=\"min-w-16 grow bg-transparent outline-none placeholder:text-hint\"\n\t\t/>\n\t</div>\n\t{#if open}\n\t\t<div\n\t\t\tclass=\"flex flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10\"\n\t\t\tstyle=\"width: {listWidth}px\"\n\t\t>\n\t\t\t<p class=\"text-xs text-muted-foreground\">Pick a tag or type a new one</p>\n\t\t\t<ul class=\"flex flex-col gap-0.5\">\n\t\t\t\t{#each matches as [name, color] (name)}\n\t\t\t\t\t<li>\n\t\t\t\t\t\t<button\n\t\t\t\t\t\t\ttype=\"button\"\n\t\t\t\t\t\t\tclass=\"flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left hover:bg-muted\"\n\t\t\t\t\t\t\t><span class=\"size-2 rounded-full\" style=\"background-color: var(--color-{color})\"\n\t\t\t\t\t\t\t></span>{name}</button\n\t\t\t\t\t\t>\n\t\t\t\t\t</li>\n\t\t\t\t{/each}\n\t\t\t\t{#if query && !matches.some(([n]) => n.toLowerCase() === query.toLowerCase())}\n\t\t\t\t\t<li>\n\t\t\t\t\t\t<button\n\t\t\t\t\t\t\ttype=\"button\"\n\t\t\t\t\t\t\tclass=\"flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-sm hover:bg-muted\"\n\t\t\t\t\t\t\t>+ New “{query}”</button\n\t\t\t\t\t\t>\n\t\t\t\t\t</li>\n\t\t\t\t{/if}\n\t\t\t</ul>\n\t\t</div>\n\t{/if}\n</div>\n",
+		"components/TaskCard.svelte": "<script lang=\"ts\">\r\n\t/**\r\n\t * Kit task card: the app's TaskCard (desktop task lists). Record dot, title, spent time, tags; the running\r\n\t * task has a primary border and a green dot. Reduced: no link, timer or delete dialog.\r\n\t * `state`: hovered (muted background), selected (running), dragged (the dashed drag-source outline).\r\n\t */\r\n\tlet {\r\n\t\ttitle = 'Write the weekly report',\r\n\t\tspent = '1h 20m',\r\n\t\ttags = 'nord8,nord14',\r\n\t\tstate = 'normal',\r\n\t\tradius = 10,\r\n\t\tpadding = 12,\r\n\t\tgap = 6\r\n\t}: {\r\n\t\ttitle?: string;\r\n\t\tspent?: string;\r\n\t\t/** Comma-separated tag colours. */\r\n\t\ttags?: string;\r\n\t\tstate?: string;\r\n\t\tradius?: number;\r\n\t\tpadding?: number;\r\n\t\tgap?: number;\r\n\t} = $props();\r\n\r\n\tconst running = $derived(state === 'selected');\r\n\tconst colors = $derived(\r\n\t\ttags\r\n\t\t\t.split(',')\r\n\t\t\t.map((t) => t.trim())\r\n\t\t\t.filter(Boolean)\r\n\t);\r\n\tconst tagClass: Record<string, string> = {\r\n\t\tnord7: 'bg-nord7 text-swatch-on',\r\n\t\tnord8: 'bg-nord8 text-swatch-on',\r\n\t\tnord9: 'bg-nord9 text-swatch-on-nord9',\r\n\t\tnord10: 'bg-nord10 text-swatch-on-10',\r\n\t\tnord11: 'bg-nord11 text-swatch-on-nord11',\r\n\t\tnord12: 'bg-nord12 text-swatch-on',\r\n\t\tnord13: 'bg-nord13 text-swatch-on',\r\n\t\tnord14: 'bg-nord14 text-swatch-on-nord14',\r\n\t\tnord15: 'bg-nord15 text-swatch-on-nord15'\r\n\t};\r\n</script>\r\n\r\n<div data-drag-source={state === 'dragged' ? '' : undefined}>\r\n\t<div\r\n\t\tclass=\"group relative isolate flex w-64 flex-col border {running\r\n\t\t\t? 'border-primary'\r\n\t\t\t: 'border-border'} text-card-foreground transition-colors {state === 'hovered'\r\n\t\t\t? 'bg-muted'\r\n\t\t\t: 'bg-card hover:bg-muted'}\"\r\n\t\tstyle=\"border-radius: {radius}px; padding: {padding}px; gap: {gap}px\"\r\n\t>\r\n\t\t<div class=\"flex items-center gap-1\">\r\n\t\t\t<span class=\"-my-1.5 -ml-1.5 flex size-7 shrink-0 items-center justify-center\">\r\n\t\t\t\t<span\r\n\t\t\t\t\tclass=\"size-2.5 rounded-full {running\r\n\t\t\t\t\t\t? 'bg-nord14'\r\n\t\t\t\t\t\t: `bg-current text-foreground/20 group-hover:text-nord11 dark:text-background ${state === 'hovered' ? 'text-nord11!' : ''}`}\"\r\n\t\t\t\t></span>\r\n\t\t\t</span>\r\n\t\t\t<span class=\"min-w-0 flex-1 text-sm font-medium break-words\">{title}</span>\r\n\t\t</div>\r\n\t\t<div class=\"text-xs text-muted-foreground\">{spent}</div>\r\n\t\t{#if colors.length}\r\n\t\t\t<div class=\"flex flex-wrap gap-1\">\r\n\t\t\t\t{#each colors as c, i (i)}\r\n\t\t\t\t\t<span\r\n\t\t\t\t\t\tclass=\"inline-flex h-5 items-center rounded-4xl px-2 text-xs font-medium {tagClass[c] ??\r\n\t\t\t\t\t\t\t'bg-nord3 text-nord6'}\">{c}</span\r\n\t\t\t\t\t>\r\n\t\t\t\t{/each}\r\n\t\t\t</div>\r\n\t\t{/if}\r\n\t</div>\r\n</div>\r\n",
+		"components/TextField.svelte": "<script lang=\"ts\">\r\n\t/** Kit text field: the app's Input. */\r\n\timport { Input } from '$lib/components/ui/input';\r\n\r\n\tlet {\r\n\t\tvalue = $bindable(''),\r\n\t\tplaceholder = '',\r\n\t\tclass: className = '',\r\n\t\tstate = 'normal'\r\n\t}: { value?: string; placeholder?: string; class?: string; state?: string } = $props();\r\n</script>\r\n\r\n<Input bind:value {placeholder} class={className} disabled={state === 'disabled'} />\r\n",
+		"components/Timeline.svelte": "<script lang=\"ts\">\r\n\t/**\r\n\t * Kit timeline strip: the look of the app's day Timeline (main/Timeline.svelte + lib/timeline.ts).\r\n\t * Reduced: static sample blocks between 8:00 and 14:00 laid out in percent (no data, drag, resize, menu or\r\n\t * scrolling): tracked blocks (one-tag and two-tag gradients), a break block, a break dot, a running block\r\n\t * with its planned part joined on, a fully planned block, the now line, ticks and hour labels.\r\n\t * Opening animation as in the app: the strip wipes in from the left and the blocks fade in one after\r\n\t * another; `replay` runs it again, `speed` scales every duration.\r\n\t * `state`: normal, hovered (resize handles of the first block), selected (first block is the drop\r\n\t * target), dragged (first block being moved).\r\n\t */\r\n\timport { onDestroy, untrack } from 'svelte';\r\n\r\n\tlet {\r\n\t\ttagColor = 'nord8',\r\n\t\ttitles = true,\r\n\t\tshowNow = true,\r\n\t\tstate: shown = 'normal',\r\n\t\treplay = 0,\r\n\t\tspeed = 1,\r\n\t\theight = 32,\r\n\t\tradius = 6,\r\n\t\twipeMs = 900,\r\n\t\tfadeMs = 900,\r\n\t\tstaggerMs = 160,\r\n\t\teasing = 'in-out'\r\n\t}: {\r\n\t\t/** Tag colour of the first block (a swatch nord7..15). */\r\n\t\ttagColor?: string;\r\n\t\ttitles?: boolean;\r\n\t\tshowNow?: boolean;\r\n\t\tstate?: string;\r\n\t\t/** Bump to run the opening animation again. */\r\n\t\treplay?: number;\r\n\t\t/** Animation speed factor (0.5 = half speed). */\r\n\t\tspeed?: number;\r\n\t\theight?: number;\r\n\t\tradius?: number;\r\n\t\twipeMs?: number;\r\n\t\tfadeMs?: number;\r\n\t\tstaggerMs?: number;\r\n\t\teasing?: string;\r\n\t} = $props();\r\n\r\n\tconst START = 8 * 60;\r\n\tconst SPAN = 6 * 60;\r\n\tconst at = (h: number, m = 0) => ((h * 60 + m - START) / SPAN) * 100;\r\n\r\n\ttype Block = {\r\n\t\tkind: 'tracked' | 'break' | 'dot';\r\n\t\ttitle: string;\r\n\t\tfrom: number;\r\n\t\tto: number;\r\n\t\tcolors: string[];\r\n\t\trunning?: boolean;\r\n\t\tplanTo?: number;\r\n\t};\r\n\tconst blocks: Block[] = $derived([\r\n\t\t{\r\n\t\t\tkind: 'tracked',\r\n\t\t\ttitle: 'Write the weekly report',\r\n\t\t\tfrom: at(8),\r\n\t\t\tto: at(9, 30),\r\n\t\t\tcolors: [tagColor]\r\n\t\t},\r\n\t\t{ kind: 'dot', title: 'Break 3m', from: at(9), to: at(9), colors: [] },\r\n\t\t{\r\n\t\t\tkind: 'tracked',\r\n\t\t\ttitle: 'Review',\r\n\t\t\tfrom: at(9, 40),\r\n\t\t\tto: at(10, 50),\r\n\t\t\tcolors: ['nord14', 'nord15']\r\n\t\t},\r\n\t\t{ kind: 'break', title: 'Break', from: at(11), to: at(11, 30), colors: [] },\r\n\t\t{\r\n\t\t\tkind: 'tracked',\r\n\t\t\ttitle: 'Plan the sprint',\r\n\t\t\tfrom: at(11, 30),\r\n\t\t\tto: at(12, 30),\r\n\t\t\tcolors: ['nord12'],\r\n\t\t\trunning: true,\r\n\t\t\tplanTo: at(13, 10)\r\n\t\t},\r\n\t\t{\r\n\t\t\tkind: 'tracked',\r\n\t\t\ttitle: 'Call',\r\n\t\t\tfrom: at(13, 20),\r\n\t\t\tto: at(13, 20),\r\n\t\t\tcolors: ['nord9'],\r\n\t\t\tplanTo: at(14)\r\n\t\t}\r\n\t]);\r\n\tconst now = at(12, 30);\r\n\tconst ticks = Array.from({ length: 13 }, (_, i) => ({\r\n\t\tleft: (i / 12) * 100,\r\n\t\tmajor: i % 2 === 0,\r\n\t\tlabel: i % 2 === 0 ? `${8 + i / 2}:00` : ''\r\n\t}));\r\n\r\n\t// Copy of the app's TAG_COLOR_CLASS (src/lib/tagColors.ts) and BREAK_COLOR (src/lib/timeline.ts).\r\n\tconst tagClass: Record<string, string> = {\r\n\t\tnord7: 'bg-nord7 text-swatch-on',\r\n\t\tnord8: 'bg-nord8 text-swatch-on',\r\n\t\tnord9: 'bg-nord9 text-swatch-on-nord9',\r\n\t\tnord10: 'bg-nord10 text-swatch-on-10',\r\n\t\tnord11: 'bg-nord11 text-swatch-on-nord11',\r\n\t\tnord12: 'bg-nord12 text-swatch-on',\r\n\t\tnord13: 'bg-nord13 text-swatch-on',\r\n\t\tnord14: 'bg-nord14 text-swatch-on-nord14',\r\n\t\tnord15: 'bg-nord15 text-swatch-on-nord15'\r\n\t};\r\n\tconst BREAK_COLOR = 'bg-muted text-muted-foreground ring-1 ring-inset ring-border';\r\n\tconst colorClass = (b: Block) =>\r\n\t\tb.kind === 'break' ? BREAK_COLOR : (tagClass[b.colors[0]] ?? 'bg-nord3 text-nord6');\r\n\t// Copy of the app's blockGradient: one tag darkens to lightens, several tags blend left to right.\r\n\tfunction gradient(colors: string[]): string | undefined {\r\n\t\tif (colors.length === 0) return undefined;\r\n\t\tif (colors.length === 1) {\r\n\t\t\tconst own = `var(--color-${colors[0]})`;\r\n\t\t\treturn `linear-gradient(to right, color-mix(in oklab, ${own} calc(100% - var(--one-tag-dark)), black), color-mix(in oklab, ${own} calc(100% - var(--one-tag-light)), white))`;\r\n\t\t}\r\n\t\treturn `linear-gradient(to right, ${colors.map((c) => `var(--color-${c})`).join(', ')})`;\r\n\t}\r\n\r\n\t// Cubic easings; in-out is the app's count-up easing.\r\n\tconst ease: Record<string, (t: number) => number> = {\r\n\t\tlinear: (t) => t,\r\n\t\tin: (t) => t * t * t,\r\n\t\tout: (t) => 1 - (1 - t) ** 3,\r\n\t\t'in-out': (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)\r\n\t};\r\n\tconst factor = $derived(1 / Math.max(speed, 0.01));\r\n\tlet wipe = $state(1);\r\n\tlet frame = 0;\r\n\t$effect(() => {\r\n\t\tvoid replay;\r\n\t\tuntrack(() => {\r\n\t\t\tconst ms = wipeMs * factor;\r\n\t\t\tconst f = ease[easing] ?? ease['in-out'];\r\n\t\t\tlet start: number | null = null;\r\n\t\t\tcancelAnimationFrame(frame);\r\n\t\t\tconst step = (t: number) => {\r\n\t\t\t\tstart ??= t;\r\n\t\t\t\tconst p = ms <= 0 ? 1 : Math.min((t - start) / ms, 1);\r\n\t\t\t\twipe = f(p);\r\n\t\t\t\tif (p < 1) frame = requestAnimationFrame(step);\r\n\t\t\t};\r\n\t\t\twipe = 0;\r\n\t\t\tframe = requestAnimationFrame(step);\r\n\t\t});\r\n\t});\r\n\tonDestroy(() => cancelAnimationFrame(frame));\r\n\tconst wipeClip = (p: number) => (p >= 1 ? undefined : `inset(0 ${(1 - p) * 100}% 0 0)`);\r\n\tconst fadeStyle = (i: number) =>\r\n\t\t`animation: kit-timeline-fade ${fadeMs * factor}ms linear ${i * staggerMs * factor}ms both`;\r\n</script>\r\n\r\n{#snippet handles()}\r\n\t{#each ['left-0 justify-start', 'right-0 justify-end'] as side (side)}\r\n\t\t<span class=\"absolute inset-y-0 z-10 flex w-1.5 items-center {side}\">\r\n\t\t\t<span\r\n\t\t\t\tclass=\"h-3/5 w-0.5 rounded-full bg-foreground/70 opacity-0 transition-opacity group-hover:opacity-100 {shown ===\r\n\t\t\t\t'hovered'\r\n\t\t\t\t\t? 'opacity-100'\r\n\t\t\t\t\t: ''}\"\r\n\t\t\t></span>\r\n\t\t</span>\r\n\t{/each}\r\n{/snippet}\r\n\r\n<div class=\"w-full\">\r\n\t{#key replay}\r\n\t\t<div\r\n\t\t\tclass=\"relative overflow-hidden bg-muted/50 ring-1 ring-border ring-inset\"\r\n\t\t\tstyle:height=\"{height}px\"\r\n\t\t\tstyle:border-radius=\"{radius}px\"\r\n\t\t\tstyle:clip-path={wipeClip(wipe)}\r\n\t\t>\r\n\t\t\t<div aria-hidden=\"true\" class=\"pointer-events-none absolute inset-0\">\r\n\t\t\t\t{#each ticks as tick (tick.left)}\r\n\t\t\t\t\t<div\r\n\t\t\t\t\t\tclass=\"absolute inset-y-0 w-px {tick.major ? 'bg-border' : 'bg-border/50'}\"\r\n\t\t\t\t\t\tstyle:left=\"{tick.left}%\"\r\n\t\t\t\t\t></div>\r\n\t\t\t\t{/each}\r\n\t\t\t</div>\r\n\t\t\t<ul class=\"absolute inset-0\" style:clip-path={wipeClip(Math.max(0, (wipe - 0.25) / 0.75))}>\r\n\t\t\t\t{#each blocks as b, i (i)}\r\n\t\t\t\t\t{@const first = i === 0}\r\n\t\t\t\t\t{@const width = b.to - b.from}\r\n\t\t\t\t\t{@const plan = (b.planTo ?? b.to) - b.to}\r\n\t\t\t\t\t{@const g = gradient(b.colors)}\r\n\t\t\t\t\t{#if b.kind === 'dot'}\r\n\t\t\t\t\t\t<li\r\n\t\t\t\t\t\t\tclass=\"absolute inset-y-0 z-[15]\"\r\n\t\t\t\t\t\t\tstyle:left=\"{b.from}%\"\r\n\t\t\t\t\t\t\tstyle={fadeStyle(i)}\r\n\t\t\t\t\t\t\ttitle={b.title}\r\n\t\t\t\t\t\t>\r\n\t\t\t\t\t\t\t<span\r\n\t\t\t\t\t\t\t\tclass=\"absolute top-1/2 left-0 flex size-2.5 -translate-1/2 items-center justify-center rounded-full\"\r\n\t\t\t\t\t\t\t>\r\n\t\t\t\t\t\t\t\t<span class=\"size-1.5 rounded-full bg-muted-foreground/80 ring-1 ring-background\"\r\n\t\t\t\t\t\t\t\t></span>\r\n\t\t\t\t\t\t\t</span>\r\n\t\t\t\t\t\t</li>\r\n\t\t\t\t\t{:else}\r\n\t\t\t\t\t\t<li\r\n\t\t\t\t\t\t\tclass=\"group absolute inset-y-0 {first && shown === 'dragged' ? 'z-20' : ''}\"\r\n\t\t\t\t\t\t\tstyle:left=\"{b.from}%\"\r\n\t\t\t\t\t\t\tstyle:width=\"{width + plan}%\"\r\n\t\t\t\t\t\t\tstyle={fadeStyle(i)}\r\n\t\t\t\t\t\t\ttitle={b.title}\r\n\t\t\t\t\t\t>\r\n\t\t\t\t\t\t\t{#if width > 0}\r\n\t\t\t\t\t\t\t\t<div\r\n\t\t\t\t\t\t\t\t\tclass=\"{colorClass(\r\n\t\t\t\t\t\t\t\t\t\tb\r\n\t\t\t\t\t\t\t\t\t)} absolute inset-y-0 left-0 flex items-center overflow-hidden rounded-l-sm border-l border-background px-1.5 text-xs select-none {b.running ||\r\n\t\t\t\t\t\t\t\t\tplan > 0\r\n\t\t\t\t\t\t\t\t\t\t? 'rounded-r-none'\r\n\t\t\t\t\t\t\t\t\t\t: 'rounded-r-sm border-r'} {b.running ? 'brightness-110' : ''} {first &&\r\n\t\t\t\t\t\t\t\t\tshown === 'selected'\r\n\t\t\t\t\t\t\t\t\t\t? 'ring-2 ring-ring ring-inset'\r\n\t\t\t\t\t\t\t\t\t\t: ''} {first && shown === 'dragged' ? 'opacity-70 shadow-md' : ''}\"\r\n\t\t\t\t\t\t\t\t\tstyle:width=\"{(width / (width + plan)) * 100}%\"\r\n\t\t\t\t\t\t\t\t\tstyle:background-image={g}\r\n\t\t\t\t\t\t\t\t>\r\n\t\t\t\t\t\t\t\t\t{#if titles}<span class=\"min-w-0 truncate\">{b.title}</span>{/if}\r\n\t\t\t\t\t\t\t\t</div>\r\n\t\t\t\t\t\t\t{/if}\r\n\t\t\t\t\t\t\t{#if plan > 0}\r\n\t\t\t\t\t\t\t\t<!-- The planned part: an outline of the tag gradient (60%) around a lighter fill (40%). -->\r\n\t\t\t\t\t\t\t\t<div\r\n\t\t\t\t\t\t\t\t\tclass=\"absolute inset-y-0 right-0 overflow-hidden bg-background {width > 0\r\n\t\t\t\t\t\t\t\t\t\t? 'rounded-l-none rounded-r-sm'\r\n\t\t\t\t\t\t\t\t\t\t: 'rounded-sm'}\"\r\n\t\t\t\t\t\t\t\t\tstyle:width=\"{(plan / (width + plan)) * 100}%\"\r\n\t\t\t\t\t\t\t\t>\r\n\t\t\t\t\t\t\t\t\t<div\r\n\t\t\t\t\t\t\t\t\t\tclass=\"{colorClass(b)} absolute inset-0 opacity-60\"\r\n\t\t\t\t\t\t\t\t\t\tstyle:background-image={g}\r\n\t\t\t\t\t\t\t\t\t></div>\r\n\t\t\t\t\t\t\t\t\t<div\r\n\t\t\t\t\t\t\t\t\t\tclass=\"absolute inset-0.5 overflow-hidden {width > 0\r\n\t\t\t\t\t\t\t\t\t\t\t? 'rounded-l-none rounded-r-[3px]'\r\n\t\t\t\t\t\t\t\t\t\t\t: 'rounded-[3px]'} bg-background\"\r\n\t\t\t\t\t\t\t\t\t>\r\n\t\t\t\t\t\t\t\t\t\t<div\r\n\t\t\t\t\t\t\t\t\t\t\tclass=\"{colorClass(b)} absolute inset-0 opacity-40\"\r\n\t\t\t\t\t\t\t\t\t\t\tstyle:background-image={g}\r\n\t\t\t\t\t\t\t\t\t\t></div>\r\n\t\t\t\t\t\t\t\t\t</div>\r\n\t\t\t\t\t\t\t\t</div>\r\n\t\t\t\t\t\t\t{/if}\r\n\t\t\t\t\t\t\t{#if first}{@render handles()}{/if}\r\n\t\t\t\t\t\t</li>\r\n\t\t\t\t\t{/if}\r\n\t\t\t\t{/each}\r\n\t\t\t</ul>\r\n\t\t\t{#if showNow}\r\n\t\t\t\t<div\r\n\t\t\t\t\taria-hidden=\"true\"\r\n\t\t\t\t\tclass=\"pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-destructive\"\r\n\t\t\t\t\tstyle:left=\"{now}%\"\r\n\t\t\t\t></div>\r\n\t\t\t{/if}\r\n\t\t</div>\r\n\t{/key}\r\n\t<div aria-hidden=\"true\" class=\"relative h-4 overflow-hidden text-[10px] text-muted-foreground\">\r\n\t\t{#each ticks as tick (tick.left)}\r\n\t\t\t{#if tick.label}\r\n\t\t\t\t<span class=\"absolute top-0.5 pl-0.5 leading-none\" style:left=\"{tick.left}%\"\r\n\t\t\t\t\t>{tick.label}</span\r\n\t\t\t\t>\r\n\t\t\t{/if}\r\n\t\t{/each}\r\n\t</div>\r\n</div>\r\n\r\n<style>\r\n\t@keyframes -global-kit-timeline-fade {\r\n\t\tfrom {\r\n\t\t\topacity: 0;\r\n\t\t}\r\n\t}\r\n</style>\r\n",
+		"components/TimerButton.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit timer button: the app's TimerButton (record / resume / pause in one icon button). Record hovers red,\n\t * pause hovers yellow. `tinted` is the task-card look: a faint record dot that turns red on card hover.\n\t * Reduced: no timer behind it, `action` picks what it shows.\n\t */\n\timport { Circle, Pause } from '@lucide/svelte';\n\timport { Button } from '$lib/components/ui/button';\n\n\tlet {\n\t\taction = 'start',\n\t\ttinted = false,\n\t\tlabelled = false,\n\t\tstate = 'normal',\n\t\tdotSize = 10,\n\t\trecordHover = 'nord11',\n\t\tpauseHover = 'nord13',\n\t\tclass: className = ''\n\t}: {\n\t\taction?: 'start' | 'resume' | 'pause';\n\t\ttinted?: boolean;\n\t\tlabelled?: boolean;\n\t\tstate?: string;\n\t\tdotSize?: number;\n\t\trecordHover?: string;\n\t\tpauseHover?: string;\n\t\tclass?: string;\n\t} = $props();\n\n\tconst pause = $derived(action === 'pause');\n\tconst hoverBg = $derived(`var(--color-${pause ? pauseHover : recordHover})`);\n\t// Text colour on the hover swatch, light or dark per swatch (set per scheme by the kit's colours):\n\t// nord10 has its own --swatch-on-10, every other swatch --swatch-on-<name>, else the plain --swatch-on.\n\tconst onSwatch = (s: string) =>\n\t\ts === 'nord10' ? 'var(--swatch-on-10)' : `var(--swatch-on-${s}, var(--swatch-on))`;\n\tconst hoverText = $derived(onSwatch(pause ? pauseHover : recordHover));\n\tconst forced = $derived(\n\t\tstate === 'hovered' || state === 'active'\n\t\t\t? `bg-(--hover-bg) text-(--hover-text) ${state === 'active' ? 'translate-y-px' : ''}`\n\t\t\t: ''\n\t);\n\tconst tint = $derived(\n\t\ttinted ? 'text-foreground/20 dark:text-background group-hover:text-nord11' : ''\n\t);\n\tconst text = $derived(pause ? 'Pause' : action === 'resume' ? 'Resume' : 'Start timer');\n</script>\n\n<Button\n\tvariant=\"ghost\"\n\tsize={labelled ? 'sm' : 'icon-sm'}\n\taria-label={text}\n\tdisabled={state === 'disabled'}\n\tstyle=\"--hover-bg: {hoverBg}; --hover-text: {hoverText}\"\n\tclass=\"hover:bg-(--hover-bg) hover:text-(--hover-text) dark:hover:bg-(--hover-bg) {tint} {forced} {className}\"\n>\n\t{#if tinted && !pause}\n\t\t<span\n\t\t\taria-hidden=\"true\"\n\t\t\tclass=\"rounded-full bg-current\"\n\t\t\tstyle=\"width: {dotSize}px; height: {dotSize}px\"\n\t\t></span>\n\t{:else if pause}\n\t\t<Pause />\n\t{:else}\n\t\t<Circle fill=\"currentColor\" />\n\t{/if}\n\t{#if labelled}{text}{/if}\n</Button>\n",
+		"components/TimerPopup.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit timer popup: the layout of the app's small always-on-top timer window (TimerPopup): record / pause\n\t * dot, task title, timer bar, time, close button. Reduced: a static bar (the timer bar is\n\t * special.SquigglyProgress), no window, no tag row. `state`: normal, break, stopped.\n\t */\n\timport { X } from '@lucide/svelte';\n\n\tlet {\n\t\ttitle = 'Write the weekly report',\n\t\ttime = '1:24 / 2:00',\n\t\tpercent = 70,\n\t\tstate: visual = 'normal',\n\t\twidth = 360,\n\t\theight = 64,\n\t\tradius = 10\n\t}: {\n\t\ttitle?: string;\n\t\ttime?: string;\n\t\tpercent?: number;\n\t\tstate?: string;\n\t\twidth?: number;\n\t\theight?: number;\n\t\tradius?: number;\n\t} = $props();\n\n\tconst color = $derived(visual === 'normal' ? 'bg-nord14' : 'bg-nord11');\n</script>\n\n<div\n\tclass=\"relative flex flex-col justify-center gap-2 border border-border bg-background px-3 text-foreground shadow-lg\"\n\tstyle=\"width: {width}px; height: {height}px; border-radius: {radius}px\"\n>\n\t<div class=\"flex h-6 items-center gap-2\">\n\t\t<span class=\"size-2.5 shrink-0 rounded-full {color}\"></span>\n\t\t<span class=\"max-w-32 min-w-0 truncate text-left text-sm font-medium\">\n\t\t\t{visual === 'break' ? 'Break' : title}\n\t\t</span>\n\t\t<div class=\"h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-muted\">\n\t\t\t<div\n\t\t\t\tclass=\"h-full rounded-full {visual === 'normal' ? 'bg-nord14' : 'bg-nord11'}\"\n\t\t\t\tstyle=\"width: {visual === 'stopped' ? 0 : percent}%\"\n\t\t\t></div>\n\t\t</div>\n\t\t<span class=\"text-xs whitespace-nowrap text-muted-foreground tabular-nums\">{time}</span>\n\t\t<button\n\t\t\ttype=\"button\"\n\t\t\taria-label=\"Close\"\n\t\t\tclass=\"ml-2 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground\"\n\t\t\t><X class=\"size-4\" /></button\n\t\t>\n\t</div>\n</div>\n",
+		"components/Toast.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit toast: the app's sonner Toaster notification (undo hints, errors, saved messages) in the popover\n\t * colours. Reduced: one toast drawn in place, no stacking or timeout.\n\t */\n\timport { CircleCheck, Info, OctagonX, TriangleAlert } from '@lucide/svelte';\n\n\tlet {\n\t\tmessage = 'Task deleted',\n\t\tdescription = '',\n\t\ttype = 'normal',\n\t\taction = 'Undo',\n\t\tradius = 8,\n\t\twidth = 356\n\t}: {\n\t\tmessage?: string;\n\t\tdescription?: string;\n\t\t/** normal, success, info, warning, error. */\n\t\ttype?: string;\n\t\t/** Action button label; empty for none. */\n\t\taction?: string;\n\t\tradius?: number;\n\t\twidth?: number;\n\t} = $props();\n\n\tconst icons = { success: CircleCheck, info: Info, warning: TriangleAlert, error: OctagonX };\n\tconst Icon = $derived(icons[type as keyof typeof icons]);\n</script>\n\n<div\n\trole=\"status\"\n\tclass=\"flex items-center gap-2 border border-border bg-popover p-4 text-sm text-popover-foreground shadow-lg\"\n\tstyle=\"border-radius: {radius}px; width: {width}px; max-width: 100%\"\n>\n\t{#if Icon}<Icon class=\"size-4 shrink-0\" />{/if}\n\t<div class=\"flex min-w-0 flex-1 flex-col gap-0.5\">\n\t\t<span class=\"font-medium\">{message}</span>\n\t\t{#if description}<span class=\"text-muted-foreground\">{description}</span>{/if}\n\t</div>\n\t{#if action}\n\t\t<button\n\t\t\ttype=\"button\"\n\t\t\tclass=\"h-6 shrink-0 rounded bg-primary px-2 text-xs font-medium text-primary-foreground\"\n\t\t\t>{action}</button\n\t\t>\n\t{/if}\n</div>\n",
+		"components/Toggle.svelte": "<script lang=\"ts\">\n\t// Fixture: this component fails while rendering (a showcase control: test the safety switch with it).\n\tlet { label = '' }: { label?: string } = $props();\n\tthrow new Error('broken fixture: Toggle fails to render');\n</script>\n\n<span>{label}</span>\n",
+		"components/Tooltip.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit tooltip: the app's hover description (src/lib/tooltip.ts), a small popover-coloured label shown\n\t * after a short delay above an icon button. Reduced: drawn in place and always shown, so `delayMs` (the\n\t * app's show delay, a design value) has no effect here.\n\t */\n\tlet {\n\t\ttext = 'Stop day',\n\t\tradius = 6,\n\t\tdelayMs = 150\n\t}: { text?: string; radius?: number; delayMs?: number } = $props();\n</script>\n\n<div\n\trole=\"tooltip\"\n\tdata-delay-ms={delayMs}\n\tclass=\"inline-block bg-popover px-2 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-md ring-1 ring-foreground/10\"\n\tstyle=\"border-radius: {radius}px\"\n>\n\t{text}\n</div>\n",
+		"components/TrackingDot.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit tracking dot: the app's TrackingDot, a light that fades almost out and back; green while tracking, red\n\t * otherwise. `pausable` makes it the running task's pause button (turns yellow, the dot dark, on hover).\n\t * `state`: normal, hovered (pausable only). `replay` restarts the pulse, `speed` scales its duration.\n\t */\n\tlet {\n\t\ttracking = true,\n\t\tpausable = false,\n\t\tstate: visual = 'normal',\n\t\treplay = 0,\n\t\tspeed = 1,\n\t\tsize = 10,\n\t\tpulseMs = 2400,\n\t\tminOpacity = 0.12\n\t}: {\n\t\ttracking?: boolean;\n\t\tpausable?: boolean;\n\t\tstate?: string;\n\t\t/** Bump to restart the pulse. */\n\t\treplay?: number;\n\t\t/** Animation speed factor (0.5 = half speed). */\n\t\tspeed?: number;\n\t\tsize?: number;\n\t\tpulseMs?: number;\n\t\tminOpacity?: number;\n\t} = $props();\n\n\tconst color = $derived(tracking ? 'bg-nord14' : 'bg-nord11');\n\tconst hovered = $derived(visual === 'hovered');\n\tconst dotStyle = $derived(\n\t\t`width: ${size}px; height: ${size}px; --pulse-ms: ${pulseMs / Math.max(speed, 0.01)}ms; --pulse-min: ${minOpacity}`\n\t);\n</script>\n\n{#key replay}\n\t{#if pausable || hovered}\n\t\t<button\n\t\t\ttype=\"button\"\n\t\t\taria-label=\"Pause timer\"\n\t\t\tclass=\"group/dot flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-nord13 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-nord13 {hovered\n\t\t\t\t? 'bg-nord13'\n\t\t\t\t: ''}\"\n\t\t>\n\t\t\t<span\n\t\t\t\taria-hidden=\"true\"\n\t\t\t\tclass=\"tracking-dot shrink-0 rounded-full {hovered\n\t\t\t\t\t? 'bg-swatch-on'\n\t\t\t\t\t: color} group-hover/dot:bg-swatch-on\"\n\t\t\t\tstyle={dotStyle}\n\t\t\t></span>\n\t\t</button>\n\t{:else}\n\t\t<span\n\t\t\trole=\"img\"\n\t\t\taria-label={tracking ? 'Tracking' : 'Not tracking'}\n\t\t\tclass=\"tracking-dot inline-block shrink-0 rounded-full {color}\"\n\t\t\tstyle={dotStyle}\n\t\t></span>\n\t{/if}\n{/key}\n\n<style>\n\t@keyframes tracking-dot-pulse {\n\t\t0%,\n\t\t100% {\n\t\t\topacity: 1;\n\t\t}\n\t\t50% {\n\t\t\topacity: var(--pulse-min);\n\t\t}\n\t}\n\n\t.tracking-dot {\n\t\tanimation: tracking-dot-pulse var(--pulse-ms) ease-in-out infinite;\n\t}\n\n\t@media (prefers-reduced-motion: reduce) {\n\t\t.tracking-dot {\n\t\t\tanimation: none;\n\t\t}\n\t}\n</style>\n",
+		"components/UndoRedo.svelte": "<script lang=\"ts\">\n\t/** Kit undo / redo bar: the app's UndoRedoBar (phone): two ghost icon buttons, right-aligned. */\n\timport { Redo2, Undo2 } from '@lucide/svelte';\n\timport { Button } from '$lib/components/ui/button';\n\n\tlet {\n\t\tcanUndo = true,\n\t\tcanRedo = false,\n\t\tgap = 4\n\t}: { canUndo?: boolean; canRedo?: boolean; gap?: number } = $props();\n</script>\n\n<div class=\"flex justify-end\" style=\"gap: {gap}px\">\n\t<Button variant=\"ghost\" size=\"icon\" aria-label=\"Undo\" disabled={!canUndo}><Undo2 /></Button>\n\t<Button variant=\"ghost\" size=\"icon\" aria-label=\"Redo\" disabled={!canRedo}><Redo2 /></Button>\n</div>\n",
+		"components/WindowButtons.svelte": "<script lang=\"ts\">\n\t/**\n\t * Kit window buttons: the minimize / maximize / close buttons at the right of the app's custom title bar\n\t * (TitleBar). Close hovers in the destructive colour. Reduced: no window actions.\n\t * `state`: normal, hovered (close hovered).\n\t */\n\timport { Copy, Minus, Square, X } from '@lucide/svelte';\n\n\tlet {\n\t\tmaximized = false,\n\t\tstate: visual = 'normal',\n\t\theight = 56,\n\t\tbuttonWidth = 44\n\t}: { maximized?: boolean; state?: string; height?: number; buttonWidth?: number } = $props();\n\n\tconst button =\n\t\t'inline-flex h-full items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset [&_svg]:size-4 [&_svg]:stroke-[1.5]';\n</script>\n\n<div class=\"flex border-b border-border bg-card\" style=\"height: {height}px\">\n\t<button type=\"button\" class={button} style=\"width: {buttonWidth}px\" aria-label=\"Minimize\"\n\t\t><Minus /></button\n\t>\n\t<button\n\t\ttype=\"button\"\n\t\tclass={button}\n\t\tstyle=\"width: {buttonWidth}px\"\n\t\taria-label={maximized ? 'Restore' : 'Maximize'}\n\t>\n\t\t{#if maximized}<Copy />{:else}<Square />{/if}\n\t</button>\n\t<button\n\t\ttype=\"button\"\n\t\tclass=\"{button} hover:bg-destructive hover:text-swatch-on-nord11 {visual === 'hovered'\n\t\t\t? 'bg-destructive text-swatch-on-nord11'\n\t\t\t: ''}\"\n\t\tstyle=\"width: {buttonWidth}px\"\n\t\taria-label=\"Close\"><X /></button\n\t>\n</div>\n"
+	}
+}
