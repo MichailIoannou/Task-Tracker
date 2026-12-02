@@ -74,6 +74,7 @@ fn start_up_within(store: &mut Store, now: DateTime<Local>, limit_secs: i64) -> 
         .as_ref()
         .is_some_and(|t| store.tasks.iter().any(|k| k.id == t.task_id));
     let mut timer = restore_timer(store.timer.as_ref(), now, task_exists);
+    decide_continues(store, &mut timer, now);
     // The app may have been closed over midnight: split the timer there.
     let rolled = timer.as_ref().and_then(|t| store.roll_over(t, now));
     if let Some(r) = &rolled {
@@ -122,6 +123,7 @@ pub fn resolve_interruption(
     if extend && still_saved && task_exists {
         store.unfreeze_day(Some(stopped_at), now);
         let mut restored = restore_timer(store.timer.as_ref(), now, true);
+        decide_continues(store, &mut restored, now);
         let mut rollover = None;
         if let Some(r) = restored.as_ref().and_then(|t| store.roll_over(t, now)) {
             restored = Some(r.timer.clone());
@@ -144,6 +146,14 @@ pub fn resolve_interruption(
         timer: None,
         credited,
         rollover: None,
+    }
+}
+
+/// A timer saved before `Timer::continues` was: whether it continues a stretch is decided now.
+fn decide_continues(store: &Store, timer: &mut Option<Timer>, now: DateTime<Local>) {
+    let unsaved = store.timer.as_ref().is_some_and(|s| s.continues.is_none());
+    if let Some(t) = timer.as_mut().filter(|_| unsaved) {
+        t.continues = crate::blocks::continues(store, t, now.fixed_offset());
     }
 }
 

@@ -87,3 +87,42 @@ export function mergeByTitle(
 export function tagsOf(task: Pick<Task, 'tagIds'>, tags: Tag[]): Tag[] {
 	return task.tagIds.flatMap((id) => tags.find((t) => t.id === id) ?? []);
 }
+
+/** One row of hours by tag: a tag, or `null` for the untagged tasks. */
+export interface TagHours {
+	tag: Tag | null;
+	hours: number;
+}
+
+/** Hours per tag of `tasks` (as `secsByTag`), largest first, the untagged row last; tags with no
+ * counted task get no row, and an untagged row shows only when an untagged task counts. */
+export function tagHourRows(tasks: Task[], tags: Tag[], timer: Timer | null = null): TagHours[] {
+	const { byTag, untagged } = secsByTag(tasks, tags, timer);
+	const hasUntagged = countedTasks(tasks, tags).some((t) => t.tagIds.length === 0);
+	return [
+		...tags
+			.filter((tag) => byTag.has(tag.id))
+			.map((tag) => ({ tag, hours: roundMinuteHours(byTag.get(tag.id) ?? 0) }))
+			.sort((a, b) => b.hours - a.hours),
+		...(hasUntagged ? [{ tag: null, hours: roundMinuteHours(untagged) }] : [])
+	];
+}
+
+/** The statistics' per-day row: for each of `days`, its hours by tag and its total (the Weekly day
+ * column's sum). Rows with no tracked time are dropped, so a day with nothing tracked has none. */
+export function dayTagHours(
+	tasks: Task[],
+	days: string[],
+	tags: Tag[],
+	timer: Timer | null = null
+): { date: string; rows: TagHours[]; total: number }[] {
+	const byDate = tasksByDate(tasks);
+	return days.map((date) => {
+		const list = byDate.get(date) ?? [];
+		return {
+			date,
+			rows: tagHourRows(list, tags, timer).filter((r) => r.hours > 0),
+			total: sumHours(list, tags, timer)
+		};
+	});
+}

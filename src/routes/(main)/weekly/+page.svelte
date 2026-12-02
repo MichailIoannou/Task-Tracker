@@ -5,10 +5,13 @@
 	import PeriodStats from '$lib/components/main/PeriodStats.svelte';
 	import PhoneWeekly from '$lib/components/phone/PhoneWeekly.svelte';
 	import { tasksInWeek } from '$lib/boardTasks';
-	import { tasks } from '$lib/stores/tasks';
+	import { tags, tasks } from '$lib/stores/tasks';
+	import { timer } from '$lib/stores/timer';
+	import { isBreakTask } from '$lib/constants';
 	import { today } from '$lib/stores/today';
 	import { addDays, formatDate, startOfWeek, todayKey } from '$lib/dates';
 	import { isPhone } from '$lib/platform';
+	import { shownWeekDays, WEEK_GRID_CLASS, weekGridStyle } from '$lib/weekGrid';
 
 	let page = $state(0);
 	let weekStart = $state(startOfWeek(todayKey()));
@@ -16,6 +19,17 @@
 	const days = $derived(Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)));
 	const currentWeekStart = $derived(startOfWeek($today));
 	const weekTasks = $derived(tasksInWeek($tasks, days));
+	// Days with nothing on them (usually the weekend) give their width to the others. Breaks with no
+	// time are left out, as DayColumn does not show them, so they cannot keep an empty column.
+	const shownDays = $derived(
+		shownWeekDays(
+			days,
+			weekTasks.filter(
+				(t) => !(t.trackedSecs === 0 && $timer?.taskId !== t.id && isBreakTask(t, $tags))
+			),
+			$today
+		)
+	);
 
 	const range = $derived(
 		`${formatDate(weekStart, { month: 'short', day: 'numeric' })} – ${formatDate(addDays(weekStart, 6), { month: 'short', day: 'numeric', year: 'numeric' })}`
@@ -37,15 +51,19 @@
 			backLabel="Show days"
 		/>
 
-		<!-- Two stacked full-height pages: the seven days, then the statistics. -->
+		<!-- Two stacked full-height pages: the week's days, then the statistics. -->
 		<div class="min-h-0 flex-1">
 			<PagedTab bind:page>
 				{#snippet first()}
-					<div class="h-full overflow-y-auto rounded-lg border p-3 xl:overflow-hidden">
+					<!-- The gutter is kept below `xl` so the statistics' per-day row lines up with the days. -->
+					<div
+						class="h-full overflow-y-auto rounded-lg border p-3 max-xl:[scrollbar-gutter:stable] xl:overflow-hidden"
+					>
 						<div
-							class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:h-full xl:grid-cols-7 xl:grid-rows-[minmax(0,1fr)]"
+							class="{WEEK_GRID_CLASS} xl:h-full xl:grid-rows-[minmax(0,1fr)]"
+							style={weekGridStyle(shownDays.length)}
 						>
-							{#each days as date (date)}
+							{#each shownDays as date (date)}
 								<DayColumn {date} tasks={weekTasks.filter((t) => t.date === date)} />
 							{/each}
 						</div>
@@ -54,7 +72,7 @@
 				{#snippet second()}
 					<!-- Mounted only while shown, so its count-up starts when the user opens it. -->
 					{#if page === 1}
-						<PeriodStats tasks={weekTasks} intro="week:{weekStart}" />
+						<PeriodStats tasks={weekTasks} days={shownDays} intro="week:{weekStart}" />
 					{/if}
 				{/snippet}
 			</PagedTab>

@@ -29,6 +29,35 @@ for (const { route, down, back: backName } of [
 	});
 }
 
+test('days with no tasks are hidden and the rest share the width', async ({ page }) => {
+	// A Wednesday; every task of the week falls Monday to Friday.
+	const today = '2026-10-14';
+	const fixture = seedFixture(today);
+	const weekday = ['2026-10-12', '2026-10-13', '2026-10-15', '2026-10-16'];
+	let i = 0;
+	for (const t of fixture.tasks) {
+		if (t.date && t.date !== today) t.date = weekday[i++ % weekday.length];
+	}
+	await page.setViewportSize({ width: 1600, height: 900 });
+	await openApp(page, '/weekly', { fixture, today });
+
+	// Long dates in either day/month order, depending on the machine's locale.
+	const day = (weekdayName: string, n: number) =>
+		page.getByRole('region', {
+			name: new RegExp(`^${weekdayName}.*(October ${n}|${n} October)`)
+		});
+	await expect(day('Friday', 16)).toBeVisible();
+	await expect(day('Wednesday', 14)).toBeVisible();
+	await expect(day('Saturday', 17)).toHaveCount(0);
+	await expect(day('Sunday', 18)).toHaveCount(0);
+
+	const column = await day('Monday', 12).boundingBox();
+	const grid = await day('Monday', 12).locator('..').boundingBox();
+	expect(column && grid).toBeTruthy();
+	// Five columns, so each is well over a seventh of the board.
+	expect(column!.width).toBeGreaterThan(grid!.width / 6);
+});
+
 test("a past day's breaks are one card, and its view lists every break taken that day", async ({
 	page
 }) => {

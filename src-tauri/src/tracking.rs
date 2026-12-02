@@ -122,7 +122,9 @@ fn run_timer(c: &mut Ctx, task_id: &str, backdated_secs: u64, extra_secs: u64) -
     let start = c
         .store
         .begin_timing(task_id, backdated_secs, extra_secs, &today_key())?;
-    c.set_timer(Some(Timer::started(task_id.to_string(), &start)));
+    let mut timer = Timer::started(task_id.to_string(), &start);
+    timer.continues = crate::blocks::continues(&c.store, &timer, crate::clock::now().fixed_offset());
+    c.set_timer(Some(timer));
     c.changes.updated.extend(start.task);
     Ok(())
 }
@@ -207,9 +209,9 @@ enum BreakFrom<'a> {
     /// `tracked` is credited (None: nothing was tracked, or its task is being deleted) and the
     /// break returns to its task, if any.
     Credited(Option<&'a Timer>),
-    /// The session was discarded as under the minimum: it only gives the break its task to
-    /// return to.
-    Discarded(&'a Timer),
+    /// The session was already settled (discarded as under the minimum, or credited by the
+    /// caller): it only gives the break its task to return to.
+    Settled(&'a Timer),
     /// The break takes over the time of the task (about to be deleted), see
     /// `Store::start_break_taking_over`; it returns to no task.
     TakingOver(&'a Timer),
@@ -224,7 +226,7 @@ fn begin_break(c: &mut Ctx, from: BreakFrom, carried_secs: u64) {
             let credit = tracked.map(|t| (t.task_id.as_str(), t.elapsed_secs));
             (c.store.start_break(credit, now), tracked)
         }
-        BreakFrom::Discarded(t) => (c.store.start_break(None, now), Some(t)),
+        BreakFrom::Settled(t) => (c.store.start_break(None, now), Some(t)),
         BreakFrom::TakingOver(t) => (
             c.store.start_break_taking_over(&t.task_id, t.elapsed_secs, now),
             None,
@@ -255,7 +257,7 @@ pub(crate) fn pause_timer_with<R: Runtime>(app: &AppHandle<R>) -> Result<(), Str
         let micro = prev.as_ref().and_then(|t| micro_session(c, t, 0, min_secs));
         if let (Some(own), Some(prev)) = (micro, prev.as_ref()) {
             discard_session(c, prev);
-            begin_break(c, BreakFrom::Discarded(prev), own);
+            begin_break(c, BreakFrom::Settled(prev), own);
             log_micro_session(c, &prev.task_id, own, "\"Break\"");
             return Ok(());
         }
@@ -265,6 +267,48 @@ pub(crate) fn pause_timer_with<R: Runtime>(app: &AppHandle<R>) -> Result<(), Str
         }
         Ok(())
     })
+}
+
+/// Pauses the tracked task into a break that began `back_secs` ago (the automatic breaks of
+/// `auto_break`; `why` ends the log line): the task is credited up to then and the break starts
+/// with those seconds, so on the timeline the task's stretch ends, and the break begins,
+/// `back_secs` in the past. Never further back than the task's current session. A session left
+/// under the minimum segment is discarded and the break starts where it began. The break returns
+/// to the task, as a pause does. A no-op during a break or with nothing timed.
+#[cfg(desktop)]
+pub(crate) fn pause_timer_back_with<R: Runtime>(
+    app: &AppHandle<R>,
+    back_secs: u64,
+    why: &str,
+) -> Result<(), String> {
+    let min_secs = crate::settings::min_segment_secs(app);
+    apply(app, |c| {
+        let Some(prev) = c.timer.clone().filter(|t| !t.is_break) else {
+            return Ok(());
+        };
+        pause_back(c, &prev, back_secs, min_secs);
+        c.log(format!("break started automatically: {why}"));
+        Ok(())
+    })
+}
+
+/// `pause_timer_back_with` on the locked state.
+fn pause_back(c: &mut Ctx, prev: &Timer, back_secs: u64, min_secs: u64) {
+    let session = session_secs(c, prev, 0).unwrap_or(0);
+    let back = back_secs.min(session);
+    // All of the session idle, or what is left under the minimum: the session is not credited.
+    if back == session || micro_session(c, prev, back, min_secs).is_some() {
+        discard_session(c, prev);
+        begin_break(c, BreakFrom::Settled(prev), session);
+        if back < session {
+            log_micro_session(c, &prev.task_id, session - back, "\"Break\"");
+        }
+        return;
+    }
+    let ended = crate::clock::now() - chrono::Duration::seconds(back as i64);
+    credit_task(c, &prev.task_id, prev.secs_before(back), ended);
+    begin_break(c, BreakFrom::Settled(prev), back);
+    log_tracking(c, "stopped", &prev.task_id);
 }
 
 /// Ends a break: its task is finalised. The back-dated seconds of a task started next belong to

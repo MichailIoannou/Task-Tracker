@@ -1,3 +1,5 @@
+#[cfg(desktop)]
+mod auto_break;
 mod blocks;
 mod changes;
 mod clock;
@@ -243,6 +245,9 @@ pub fn run() {
                 changes::notify_current(app.handle(), &timer);
             }
             spawn_timer_thread(app.handle().clone());
+            // Breaks on lock and after idle time (desktop); reads the timer state managed above.
+            #[cfg(desktop)]
+            auto_break::spawn(app.handle().clone());
             #[cfg(target_os = "linux")]
             if kwin::is_kde_wayland() {
                 if let Some(pos) = popup::logical_position(app.handle()) {
@@ -302,6 +307,8 @@ pub fn run() {
             settings::set_wheel_effect,
             settings::get_drag_as_text,
             settings::set_drag_as_text,
+            settings::get_auto_break,
+            settings::set_auto_break,
             settings::get_window_decorated,
             logs::log_message,
             logs::get_logs,

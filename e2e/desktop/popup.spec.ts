@@ -178,3 +178,29 @@ test('shortcuts: space pauses, -/+ change 15 minutes, a letter starts typing, Es
 	await page.keyboard.press(' ');
 	await expect.poll(async () => (await calls(page, 'pause_timer')).length).toBe(1);
 });
+
+test('during a break with a task to return to, the dot resumes it; a break with none has a plain dot', async ({
+	page
+}) => {
+	await openApp(page, '/popup');
+	const tick = (resumeTaskId: string | null) =>
+		page.evaluate(
+			(resumeTaskId) =>
+				window.__fake.emit('timer-tick', {
+					taskId: 'brk',
+					plannedSecs: 0,
+					elapsedSecs: 60,
+					isBreak: true,
+					resumeTaskId
+				}),
+			resumeTaskId
+		);
+
+	await tick(null);
+	await expect(page.getByRole('img', { name: 'Not tracking' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Resume timer' })).toHaveCount(0);
+
+	await tick('task-1');
+	await page.getByRole('button', { name: 'Resume timer' }).click();
+	await expect.poll(async () => (await calls(page, 'resume_timer')).length).toBe(1);
+});

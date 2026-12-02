@@ -116,7 +116,7 @@ describe('resizePreview', () => {
 
 	it('keeps the saved part of a merged running block', () => {
 		const r = task('r', { trackedSecs: 900, stretches: [str(at(9, 30), at(9, 45))] });
-		const blocks = buildBlocks([r], tags, timer('r', 1800), at(10));
+		const blocks = buildBlocks([r], tags, { ...timer('r', 1800), continues: true }, at(10));
 		expect(blocks[0]).toMatchObject({ running: true, start: at(9, 30), solidEnd: at(9, 45) });
 		expect(resizePreview(blocks, 0, 'start', at(9, 55), at(10))?.to).toBe(at(9, 44));
 	});

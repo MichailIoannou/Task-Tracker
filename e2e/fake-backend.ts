@@ -228,6 +228,7 @@ export function installFakeBackend({
 	let skipRecentAnimations = true;
 	let wheelEffect = true;
 	let dragAsText = false;
+	let autoBreak = { onLock: true, onIdle: true, idleMins: 10 };
 	const state = {
 		tasks: clone(fixture.tasks) as Task[],
 		tags: clone(fixture.tags) as Tag[],
@@ -423,6 +424,7 @@ export function installFakeBackend({
 				// The open block with nothing saved: only the timer's elapsed time moves (Rust `set_start`).
 				if (state.timer?.taskId === b.taskId) {
 					state.timer.elapsedSecs = Math.max(0, state.timer.elapsedSecs + secs);
+					state.timer.continues = rules().continuesStretch(b.task, c.start);
 					announceTimer();
 				}
 				continue;
@@ -694,6 +696,11 @@ export function installFakeBackend({
 				isBreak: false,
 				resumeTaskId: null
 			};
+			// Decided once, from the open start now (`blocks::continues`).
+			state.timer.continues = rules().continuesStretch(
+				task,
+				Date.now() - Math.max(0, state.timer.elapsedSecs - task.trackedSecs) * 1000
+			);
 			announceTimer();
 		},
 		pause_timer: () => {
@@ -821,6 +828,9 @@ export function installFakeBackend({
 		set_wheel_effect: (a) => void (wheelEffect = Boolean(a.on)),
 		get_drag_as_text: () => dragAsText,
 		set_drag_as_text: (a) => void (dragAsText = Boolean(a.on)),
+		// Rust clamps idleMins to 1..=240 (settings.rs `set_auto_break`); this does not.
+		get_auto_break: () => ({ ...autoBreak }),
+		set_auto_break: (a) => void (autoBreak = { ...(a.value as typeof autoBreak) }),
 		log_message: (a) => void state.logs.push({ time: now(), ...a }),
 		get_logs: () => clone(state.logs),
 		clear_logs: () => void (state.logs = []),

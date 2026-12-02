@@ -234,6 +234,7 @@ mod tests {
             is_break: false,
             resume_task_id: None,
             prior_duration: None,
+            continues: false,
         }
     }
 

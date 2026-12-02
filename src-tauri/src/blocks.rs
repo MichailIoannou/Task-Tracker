@@ -1,12 +1,13 @@
 //! Blocks: the single owner of the open block and its saved part.
 //!
 //! A block is one saved stretch of a task. The task being timed also has an open block, from
-//! `now - (elapsed - tracked_secs)` to now; the last saved stretch of that task touching it (the open
-//! start within `TOUCH_GAP_MS` after its end, or inside it; `Task::continued_by`) is part of it, even
-//! when a later (planned) stretch follows. `src/lib/timelineRules.ts`
+//! `now - (elapsed - tracked_secs)` to now. When the timer `continues` a saved stretch (decided once,
+//! by `continues`, when the timer starts or its open start is moved; never from the start computed at
+//! a later call, which wobbles by up to a second with the whole-second timer), the last saved stretch
+//! starting at or before the open start is part of it, even when a later (planned) stretch follows. `src/lib/timelineRules.ts`
 //! (`taskSpans`) and the e2e fake backend follow the same rule.
 
-use crate::store::{parse_time as parse, touches, Store, Time};
+use crate::store::{parse_time as parse, touches, Store, Task, Time};
 use crate::timer::Timer;
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 
@@ -58,14 +59,37 @@ pub(crate) fn day_snapped(start: Time, end: Time) -> Time {
     next.filter(|&m| end >= m && touches(start, m)).unwrap_or(start)
 }
 
+/// Where the open block of `timer` on `t` starts at `now`: `elapsed - tracked_secs` before it.
+fn open_start(t: &Task, timer: &Timer, now: Time) -> Time {
+    now - Duration::seconds(timer.elapsed_secs.saturating_sub(t.tracked_secs) as i64)
+}
+
+/// Whether the open block of `timer` continues a saved stretch of its task: its start at `now` lies
+/// inside one or within `TOUCH_GAP_MS` after its end (`Task::continued_by`). Called only when the
+/// timer starts (or is restored from a file without the answer) and when its open start is moved; the
+/// answer is kept in `Timer::continues`, so later calls, whose computed start wobbles, cannot flip it.
+/// `continuesStretch` in `src/lib/timelineRules.ts` is the same rule.
+pub(crate) fn continues(store: &Store, timer: &Timer, now: Time) -> bool {
+    store
+        .tasks
+        .iter()
+        .find(|t| t.id == timer.task_id)
+        .is_some_and(|t| t.continued_by(open_start(t, timer, now)).is_some())
+}
+
 pub(crate) fn all_blocks(store: &Store, timer: &Option<Timer>, now: Time) -> Vec<Block> {
     let mut out = vec![];
     for (ti, t) in store.tasks.iter().enumerate() {
-        let open_start = timer
-            .as_ref()
-            .filter(|r| r.task_id == t.id)
-            .map(|r| now - Duration::seconds(r.elapsed_secs.saturating_sub(t.tracked_secs) as i64));
-        let merged = open_start.and_then(|os| t.continued_by(os));
+        let timed = timer.as_ref().filter(|r| r.task_id == t.id);
+        let open_start = timed.map(|r| open_start(t, r, now));
+        // The last saved stretch starting at or before the open start, when the timer continues one.
+        let merged = timed.filter(|r| r.continues).and_then(|_| {
+            let os = open_start?;
+            t.stretches.iter().enumerate().rev().find_map(|(i, s)| {
+                let (a, b) = (parse(&s.start)?, parse(&s.end)?);
+                (a <= os).then_some((i, a, b))
+            })
+        });
         for (si, s) in t.stretches.iter().enumerate() {
             if merged.is_some_and(|(i, ..)| i == si) {
                 continue;
@@ -118,4 +142,64 @@ pub(crate) fn first_start(
     blocks(store, timer, now.fixed_offset(), day)
         .first()
         .map(|b| b.start)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{NewTask, Stretch, TaskStatus};
+
+    fn t(s: &str) -> Time {
+        DateTime::parse_from_rfc3339(&format!("2026-03-10T{s}+00:00")).unwrap()
+    }
+
+    /// A task with one 10-minute stretch ending 11:41:50.623, timed again from `restart`: the
+    /// blocks read at many later moments, with the whole-second elapsed time behind by 0 to 2 s.
+    fn reads(restart: &str) -> Vec<Vec<(Option<usize>, Time)>> {
+        let mut s = Store::default();
+        let task = s.create_task(NewTask {
+            title: "Ydep APIs".into(),
+            date: None,
+            duration: 1.0,
+            status: TaskStatus::Todo,
+            tag_ids: vec![],
+        });
+        let k = &mut s.tasks[0];
+        k.stretches.push(Stretch {
+            start: t("11:31:50.623").to_rfc3339(),
+            end: t("11:41:50.623").to_rfc3339(),
+            plan_end: None,
+        });
+        k.tracked_secs = 600;
+        let mut timer = Timer::new(task.id, 3600, 600);
+        timer.continues = continues(&s, &timer, t(restart));
+        let timer = Some(timer);
+        let mut out = vec![];
+        for n in [5i64, 60, 61, 300] {
+            for (frac, behind) in [(0, 0), (300, 1), (999, 0), (500, 2)] {
+                let now = t(restart) + Duration::seconds(n) + Duration::milliseconds(frac);
+                let mut r = timer.clone();
+                r.as_mut().unwrap().elapsed_secs = 600 + (n - behind) as u64;
+                let bs = all_blocks(&s, &r, now);
+                out.push(bs.iter().map(|b| (b.saved, b.start)).collect());
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_restart_within_a_second_stays_one_block_at_every_read() {
+        for got in reads("11:41:51.482") {
+            assert_eq!(got, vec![(Some(0), t("11:31:50.623"))]);
+        }
+    }
+
+    #[test]
+    fn a_later_restart_stays_two_blocks_at_every_read() {
+        for got in reads("11:41:52.300") {
+            assert_eq!(got.len(), 2);
+            assert_eq!(got[0], (Some(0), t("11:31:50.623")));
+            assert_eq!(got[1].0, None);
+        }
+    }
 }

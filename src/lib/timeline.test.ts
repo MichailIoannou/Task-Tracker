@@ -19,7 +19,7 @@ import {
 	taskSpans,
 	timeOf
 } from './timeline';
-import { MINUTE } from './timelineRules';
+import { continuesStretch, MINUTE } from './timelineRules';
 import type { Tag, Task, Timer } from './types';
 
 const at = (h: number, m = 0, s = 0, day = 9) => new Date(2026, 9, day, h, m, s).getTime();
@@ -52,7 +52,9 @@ const timer = (taskId: string, elapsedSecs: number, isBreak = false): Timer => (
 	plannedSecs: 3600,
 	elapsedSecs,
 	isBreak,
-	resumeTaskId: null
+	resumeTaskId: null,
+	// The open block continues the saved stretch it touches (as `blocks::continues` decides at start).
+	continues: true
 });
 
 describe('blockGradient', () => {
@@ -128,7 +130,7 @@ describe('buildBlocks', () => {
 	it('derives the running stretch from the timer', () => {
 		const a = task('a', { trackedSecs: 3600, stretches: [str(at(8), at(9))] });
 		// 600 s into this session, the last saved stretch ended 30 minutes ago
-		const blocks = buildBlocks([a], tags, timer('a', 4200), at(10));
+		const blocks = buildBlocks([a], tags, { ...timer('a', 4200), continues: false }, at(10));
 		expect(blocks).toHaveLength(2);
 		expect(blocks[1]).toMatchObject({ start: at(9, 50), end: at(10), running: true });
 	});
@@ -141,6 +143,33 @@ describe('buildBlocks', () => {
 		expect(blocks[0]).toMatchObject({ start: at(8), end: at(9, 30), running: true });
 		const near = buildBlocks([a], tags, timer('a', 3600 + 1799), at(9, 30, 0));
 		expect(near).toHaveLength(1);
+	});
+
+	it('keeps a restart within a second of the stretch end joined at every reading (as blocks() in Rust)', () => {
+		const end = at(11, 41, 50) + 623;
+		const a = task('a', { trackedSecs: 600, stretches: [str(end - 600_000, end)] });
+		const restart = end + 859;
+		const t = { ...timer('a', 600), continues: continuesStretch(a, restart) };
+		expect(t.continues).toBe(true);
+		// Read later with the whole-second elapsed time behind by 0 to 2 s: the computed start wobbles
+		// on both sides of `end + TOUCH_GAP_MS`, the block does not.
+		for (const n of [5, 60, 300])
+			for (const [frac, behind] of [
+				[0, 0],
+				[300, 1],
+				[999, 0],
+				[500, 2]
+			]) {
+				const readAt = restart + n * 1000 + frac;
+				const spans = taskSpans(a, { ...t, elapsedSecs: 600 + n - behind }, readAt, readAt);
+				expect(spans).toHaveLength(1);
+				expect(spans[0]).toMatchObject({ start: end - 600_000, running: true });
+			}
+		// A restart 1.7 s later is two blocks at every reading, however close the computed start comes.
+		const later = { ...timer('a', 600), continues: continuesStretch(a, end + 1700) };
+		expect(later.continues).toBe(false);
+		for (const behind of [0, 1, 2])
+			expect(taskSpans(a, { ...later, elapsedSecs: 660 - behind }, end + 61_700)).toHaveLength(2);
 	});
 
 	it('does not merge a running stretch that starts before the last saved one (as blocks() in Rust)', () => {

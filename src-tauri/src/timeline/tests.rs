@@ -276,7 +276,10 @@ fn the_running_block_is_never_consumed() {
     let a = task(&mut s, "A", &[(9, 0, 9, 20)]);
     let b = task(&mut s, "B", &[(9, 20, 9, 30)]);
     let r = task(&mut s, "R", &[]);
-    let mut timer = Some(Timer::new(r.clone(), 3600, 1800)); // open from 9:30 at 10:00
+    let mut timer = Some(Timer {
+        continues: true,
+        ..Timer::new(r.clone(), 3600, 1800)
+    }); // open from 9:30 at 10:00
     resize_at(&mut s, &mut timer, (10, 0), &a, (9, 0), Edge::End, (10, 0)).unwrap();
     is(&s, &a, 0, (9, 0), (9, 59));
     assert!(get(&s, &b).stretches.is_empty());
@@ -311,8 +314,11 @@ fn the_running_blocks_start_moves_both_ways() {
     let mut s = Store::default();
     let p = task(&mut s, "P", &[(9, 0, 9, 30)]);
     let r = task(&mut s, "R", &[]);
-    let mut timer = Some(Timer::new(r.clone(), 3600, 1800)); // open from 9:30 at 10:00
-                                                             // Earlier: takes time from P.
+    let mut timer = Some(Timer {
+        continues: true,
+        ..Timer::new(r.clone(), 3600, 1800)
+    }); // open from 9:30 at 10:00
+        // Earlier: takes time from P.
     let out = resize_at(&mut s, &mut timer, (10, 0), &r, (9, 30), Edge::Start, (9, 20)).unwrap();
     assert!(out.timer);
     assert_eq!(timer.as_ref().unwrap().elapsed_secs, 2400);
@@ -334,7 +340,10 @@ fn the_running_blocks_start_with_a_merged_saved_stretch() {
     let p = task(&mut s, "P", &[(9, 0, 9, 30)]);
     let r = task(&mut s, "R", &[(9, 30, 9, 45)]);
     // R tracked 15 minutes up to 9:45 and has run on since: open 9:45-10:00, one block 9:30-10:00.
-    let mut timer = Some(Timer::new(r.clone(), 3600, 1800));
+    let mut timer = Some(Timer {
+        continues: true,
+        ..Timer::new(r.clone(), 3600, 1800)
+    });
     let out = resize_at(&mut s, &mut timer, (10, 0), &r, (9, 30), Edge::Start, (9, 20)).unwrap();
     assert!(out.timer);
     is(&s, &p, 0, (9, 0), (9, 20));
@@ -356,7 +365,10 @@ fn growing_the_block_before_the_running_one_takes_its_start() {
     let mut s = Store::default();
     let p = task(&mut s, "P", &[(9, 0, 9, 30)]);
     let r = task(&mut s, "R", &[]);
-    let mut timer = Some(Timer::new(r.clone(), 3600, 1800));
+    let mut timer = Some(Timer {
+        continues: true,
+        ..Timer::new(r.clone(), 3600, 1800)
+    });
     resize_at(&mut s, &mut timer, (10, 0), &p, (9, 0), Edge::End, (9, 40)).unwrap();
     assert_eq!(timer.as_ref().unwrap().elapsed_secs, 1200);
     assert_eq!(get(&s, &p).tracked_secs, 2400);
@@ -384,7 +396,10 @@ fn moving_the_running_blocks_start_is_logged() {
     let mut s = Store::default();
     let p = task(&mut s, "P", &[(9, 0, 9, 30)]);
     let r = task(&mut s, "R", &[]);
-    let mut timer = Some(Timer::new(r.clone(), 3600, 1800));
+    let mut timer = Some(Timer {
+        continues: true,
+        ..Timer::new(r.clone(), 3600, 1800)
+    });
     let out = resize_at(&mut s, &mut timer, (10, 0), &r, (9, 30), Edge::Start, (9, 20)).unwrap();
     assert_eq!(
         out.log,
@@ -503,7 +518,10 @@ fn the_running_task_and_its_open_block_cannot_be_moved() {
     let mut s = Store::default();
     let r = task(&mut s, "R", &[(9, 30, 9, 45)]);
     // R tracked 15 minutes up to 9:45 and runs on: one open block 9:30-10:00 merged with the stretch.
-    let mut timer = Some(Timer::new(r.clone(), 3600, 1800));
+    let mut timer = Some(Timer {
+        continues: true,
+        ..Timer::new(r.clone(), 3600, 1800)
+    });
     let res = normalised_edit(&mut s, &mut timer, |s, t| {
         move_block(s, t, at(10, 0), &sref(&r, &iso(9, 30)), &iso(9, 0), true)
     });
@@ -520,7 +538,10 @@ fn a_planned_block_moved_over_the_running_plan_leaves_the_open_block_and_timer()
         s.tasks.iter_mut().find(|t| &t.id == id).unwrap().stretches[0].plan_end = Some(until);
     }
     // R tracked 15 minutes up to 9:45 and runs on, planned until 11:00.
-    let mut timer = Some(Timer::new(r.clone(), 3600, 1800));
+    let mut timer = Some(Timer {
+        continues: true,
+        ..Timer::new(r.clone(), 3600, 1800)
+    });
     let out = move_block(
         &mut s,
         &mut timer,
@@ -563,7 +584,10 @@ fn joining_stretches_of_the_timed_task_keeps_its_timer_and_open_block() {
     // A's saved stretches 9:00-9:30 and 9:30-10:00 touch; its open block starts at 10:00.
     let mut s = Store::default();
     let a = task(&mut s, "A", &[(9, 0, 9, 30), (9, 30, 10, 0)]);
-    let mut timer = Some(Timer::new(a.clone(), 7200, 3600 + 1800));
+    let mut timer = Some(Timer {
+        continues: true,
+        ..Timer::new(a.clone(), 7200, 3600 + 1800)
+    });
     let out = merge_check(&mut s, &mut timer);
     assert!(!out);
     assert_eq!(get(&s, &a).stretches.len(), 1);

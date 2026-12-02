@@ -73,7 +73,9 @@ fn case_store(
     if let Some((id, start)) = running {
         let tracked = s.tasks.iter().find(|t| t.id == id).unwrap().tracked_secs;
         let elapsed = (now - start).num_seconds() as u64 + tracked;
-        timer = Some(Timer::new(id, 3600, elapsed));
+        let mut t = Timer::new(id, 3600, elapsed);
+        t.continues = crate::blocks::continues(&s, &t, now.fixed_offset());
+        timer = Some(t);
     }
     // Each named task's plan before the edit (minutes; 0 when not given).
     if let Some(plans) = case["plans"].as_object() {
@@ -204,6 +206,7 @@ fn the_shared_cases() {
             }
             kind => panic!("{name}: unknown op {kind}"),
         };
+        let _clock = crate::clock::pin(now);
         let result = normalised_edit(&mut s, &mut timer, edit);
         let expect = &case["expect"];
         if expect.get("refused").is_some() {
@@ -253,6 +256,11 @@ fn expected(
     now: DateTime<Local>,
     hm_of: &dyn Fn(DateTime<FixedOffset>) -> String,
 ) -> Vec<(String, String, String, Option<String>)> {
+    // A time with a fraction of a second, as the runner prints it (the fraction dropped, then ":00").
+    let norm = |s: &str| match s.split_once('.') {
+        Some((whole, _)) => whole.strip_suffix(":00").unwrap_or(whole).to_string(),
+        None => s.to_string(),
+    };
     case["expect"]["blocks"]
         .as_array()
         .unwrap()
@@ -260,13 +268,13 @@ fn expected(
         .map(|b| {
             let end = b["end"]
                 .as_str()
-                .map(str::to_string)
+                .map(norm)
                 .unwrap_or_else(|| hm_of(now.fixed_offset()));
             (
                 b["task"].as_str().unwrap().to_string(),
-                b["start"].as_str().unwrap().to_string(),
+                norm(b["start"].as_str().unwrap()),
                 end,
-                b["planEnd"].as_str().map(str::to_string),
+                b["planEnd"].as_str().map(norm),
             )
         })
         .collect()
