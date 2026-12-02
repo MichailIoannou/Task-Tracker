@@ -19,8 +19,12 @@ test('settings: the minimum segment is the app own stepper, not a native number 
 	await decrease.click();
 	await decrease.click();
 	await expect(field).toHaveValue('59');
-	await expect.poll(async () => (await calls(page, 'set_min_segment_secs')).length).toBe(3);
-	expect((await calls(page, 'set_min_segment_secs')).at(-1)!.args).toMatchObject({ secs: 59 });
+	const saved = async () =>
+		(await calls(page, 'update_settings')).filter(
+			(c) => 'minSegmentSecs' in (c.args.patch as object)
+		);
+	await expect.poll(async () => (await saved()).length).toBe(3);
+	expect((await saved()).at(-1)!.args).toEqual({ patch: { minSegmentSecs: 59 } });
 
 	await field.focus();
 	await page.keyboard.press('ArrowUp');

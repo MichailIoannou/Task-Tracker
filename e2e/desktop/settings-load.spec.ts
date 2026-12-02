@@ -1,18 +1,16 @@
 import { expect, test } from '@playwright/test';
 import { calls, openApp } from '../helpers';
 
-test('Settings still opens and shows its controls when one settings command fails', async ({
+test('Settings still opens and shows its controls when reading the settings fails', async ({
 	page
 }) => {
 	await openApp(page, '/today');
-	// Only the window-decorations read fails, as on a backend that does not have the command.
+	// Only the settings read fails, as on a backend that does not have the command.
 	await page.evaluate(() => {
 		const internals = (window as any).__TAURI_INTERNALS__;
 		const invoke = internals.invoke;
 		internals.invoke = (cmd: string, args: unknown) =>
-			cmd === 'get_native_decorations'
-				? Promise.reject('Command get_native_decorations not found')
-				: invoke(cmd, args);
+			cmd === 'get_settings' ? Promise.reject('Command get_settings not found') : invoke(cmd, args);
 	});
 
 	await page.getByRole('link', { name: 'Settings', exact: true }).click();
@@ -22,7 +20,5 @@ test('Settings still opens and shows its controls when one settings command fail
 
 	// The failure is logged to the backend rather than swallowed.
 	const logged = (await calls(page, 'log_message')).map((c) => String(c.args.message));
-	expect(logged.some((m) => m.includes('Could not read the window decorations setting'))).toBe(
-		true
-	);
+	expect(logged.some((m) => m.includes('Could not read the settings'))).toBe(true);
 });

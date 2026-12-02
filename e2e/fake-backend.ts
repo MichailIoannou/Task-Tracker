@@ -13,7 +13,6 @@
 // grew past it; planned segments never change it).
 //
 // Known differences from the real Rust backend (src-tauri/src/):
-// - The minimum segment is not clamped to 0..=3600 on set (settings.rs `set_min_segment_secs`).
 // - `add_break_at` does not move the day's start as `applyChanges` does.
 // - `place_task_at` starts no timer and no day, where Rust's `place_task` begins timing when the rules say `running`.
 // - The window frame follows the setting at once on every platform. Rust does so only where the platform
@@ -226,12 +225,16 @@ export function installFakeBackend({
 	const breakTagId = 'tag-break';
 	const breakTagName = 'Break'; // same as BREAK_TAG_NAME, for the same reason
 
-	let minSegmentSecs = 60;
-	let nativeDecorations = true;
-	let skipRecentAnimations = true;
-	let wheelEffect = true;
-	let dragAsText = false;
-	let autoBreak = { onLock: true, onIdle: true, idleMins: 10 };
+	// The per-device settings (settings.rs `Settings`); `update_settings` clamps as Rust does.
+	const settings = {
+		popupMonitor: null as string | null,
+		minSegmentSecs: 60,
+		nativeDecorations: true,
+		skipRecentAnimations: true,
+		wheelEffect: true,
+		dragAsText: false,
+		autoBreak: { onLock: true, onIdle: true, idleMins: 10 }
+	};
 	const state = {
 		tasks: clone(fixture.tasks) as Task[],
 		tags: clone(fixture.tags) as Tag[],
@@ -710,7 +713,7 @@ export function installFakeBackend({
 				prev && !prev.isBreak && prev.taskId !== taskId
 					? sessionSecs(prev, elapsedSecs ?? 0)
 					: null;
-			const micro = session !== null && session < minSegmentSecs && !isBreakTask(task);
+			const micro = session !== null && session < settings.minSegmentSecs && !isBreakTask(task);
 			// A short break is absorbed by the task started next: its card goes and its exact seconds move onto that task (`settle_break`).
 			const extra = short ? prev!.elapsedSecs : micro ? session! : 0;
 			if (short) {
@@ -756,7 +759,7 @@ export function installFakeBackend({
 			if (!running || running.isBreak) return;
 			// A session under the minimum is not credited: its seconds start the break (`pause_timer_with`).
 			const session = sessionSecs(running);
-			beginBreak(running.taskId, session < minSegmentSecs ? session : 0);
+			beginBreak(running.taskId, session < settings.minSegmentSecs ? session : 0);
 			announceTimer();
 		},
 		resume_timer: () => {
@@ -867,22 +870,27 @@ export function installFakeBackend({
 			{ name: 'Fake monitor', width: 1920, height: 1080, primary: true, chosen: true }
 		],
 		set_popup_monitor: () => null,
-		// Applied on start and pause (`micro_session`). Rust clamps the stored value to 3600 s (settings.rs); this does not.
-		get_min_segment_secs: () => minSegmentSecs,
-		set_min_segment_secs: (a) => void (minSegmentSecs = Number(a.secs)),
-		get_native_decorations: () => nativeDecorations,
+		get_settings: () => clone(settings),
+		// The same clamps as settings.rs `Settings::apply` (minimum segment 0..=3600 s, idle time 1..=240 min).
+		update_settings: (a) => {
+			const p = a.patch as Partial<typeof settings>;
+			const whole = (n: unknown, lo: number, hi: number) =>
+				Math.min(hi, Math.max(lo, Math.floor(Number(n))));
+			if (p.minSegmentSecs !== undefined)
+				settings.minSegmentSecs = whole(p.minSegmentSecs, 0, 3600);
+			for (const key of [
+				'nativeDecorations',
+				'skipRecentAnimations',
+				'wheelEffect',
+				'dragAsText'
+			] as const)
+				if (p[key] !== undefined) settings[key] = Boolean(p[key]);
+			if (p.autoBreak !== undefined)
+				settings.autoBreak = { ...p.autoBreak, idleMins: whole(p.autoBreak.idleMins, 1, 240) };
+			return clone(settings);
+		},
 		auto_show_popup: () => undefined,
-		get_window_decorated: () => nativeDecorations, // the window follows at once (not Wayland)
-		set_native_decorations: (a) => void (nativeDecorations = Boolean(a.on)),
-		get_skip_recent_animations: () => skipRecentAnimations,
-		set_skip_recent_animations: (a) => void (skipRecentAnimations = Boolean(a.on)),
-		get_wheel_effect: () => wheelEffect,
-		set_wheel_effect: (a) => void (wheelEffect = Boolean(a.on)),
-		get_drag_as_text: () => dragAsText,
-		set_drag_as_text: (a) => void (dragAsText = Boolean(a.on)),
-		// Rust clamps idleMins to 1..=240 (settings.rs `set_auto_break`); this does not.
-		get_auto_break: () => ({ ...autoBreak }),
-		set_auto_break: (a) => void (autoBreak = { ...(a.value as typeof autoBreak) }),
+		get_window_decorated: () => settings.nativeDecorations, // the window follows at once (not Wayland)
 		log_message: (a) => void state.logs.push({ time: now(), ...a }),
 		get_logs: () => clone(state.logs),
 		clear_logs: () => void (state.logs = []),

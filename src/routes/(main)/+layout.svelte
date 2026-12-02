@@ -4,12 +4,7 @@
 	import { listen } from '@tauri-apps/api/event';
 	import { toast } from 'svelte-sonner';
 	import { Toaster } from '$lib/components/ui/sonner';
-	import {
-		loadNativeDecorations,
-		loadSkipRecentAnimations,
-		loadWheelEffect,
-		loadDragAsText
-	} from '$lib/stores/settings';
+	import { loadSettings, loadWindowDecorated } from '$lib/stores/settings';
 	import AppHeader from '$lib/components/layout/AppHeader.svelte';
 	import PhoneShell from '$lib/components/phone/PhoneShell.svelte';
 	import { isPhone } from '$lib/platform';
@@ -32,10 +27,8 @@
 	}
 
 	onMount(() => {
-		if (!isPhone) loadNativeDecorations();
-		loadSkipRecentAnimations();
-		loadWheelEffect();
-		loadDragAsText();
+		if (!isPhone) loadWindowDecorated();
+		loadSettings();
 		const unlisten = listen<string>('open-task', (e) => openTask(e.payload));
 		// A save that failed in any window (the popup has no toasts) or in a call that caught its
 		// error. The toast id is the text, so the same error from a rejection here shows once.

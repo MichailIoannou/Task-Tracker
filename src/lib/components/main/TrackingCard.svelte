@@ -1,13 +1,7 @@
 <script lang="ts">
 	import * as Card from '$lib/components/ui/card';
 	import { Switch } from '$lib/components/ui/switch';
-	import {
-		getAutoBreak,
-		getMinSegmentSecs,
-		setAutoBreak,
-		setMinSegmentSecs,
-		type AutoBreak
-	} from '$lib/api';
+	import { getSettings, updateSettings, type AutoBreak } from '$lib/api';
 	import { onMount } from 'svelte';
 	import NumberField from '$lib/components/shared/NumberField.svelte';
 	import { isPhone } from '$lib/platform';
@@ -19,7 +13,7 @@
 	async function saveMinSegment(raw: number) {
 		minSegment = clamp(Math.round(raw), 0, 3600);
 		try {
-			await setMinSegmentSecs(minSegment);
+			await updateSettings({ minSegmentSecs: minSegment });
 		} catch {}
 	}
 
@@ -27,22 +21,20 @@
 		autoBreak = { ...autoBreak, ...change };
 		autoBreak.idleMins = clamp(Math.round(autoBreak.idleMins), 1, 240);
 		try {
-			await setAutoBreak(autoBreak);
+			await updateSettings({ autoBreak });
 		} catch (e) {
 			console.error('Could not save the automatic breaks:', e);
 		}
 	}
 
 	onMount(() => {
-		getMinSegmentSecs()
-			.then((n) => (minSegment = n))
-			.catch((e) => console.error('Could not read the minimum segment:', e));
-		// Automatic breaks watch the desktop session; the phone has none.
-		if (!isPhone) {
-			getAutoBreak()
-				.then((a) => (autoBreak = a))
-				.catch((e) => console.error('Could not read the automatic breaks:', e));
-		}
+		getSettings()
+			.then((s) => {
+				minSegment = s.minSegmentSecs;
+				// Automatic breaks watch the desktop session; the phone has none.
+				if (!isPhone) autoBreak = s.autoBreak;
+			})
+			.catch((e) => console.error('Could not read the tracking settings:', e));
 	});
 </script>
 

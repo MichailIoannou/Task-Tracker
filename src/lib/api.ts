@@ -105,27 +105,34 @@ export const getPopupMonitors = () => invoke<PopupMonitor[]>('get_popup_monitors
 /** `null` puts the popup on the primary monitor. */
 export const setPopupMonitor = (name: string | null) => invoke<void>('set_popup_monitor', { name });
 
-/** Seconds: a stretch shorter than this is given to the task switched to (0: off). Saved per device. */
-export const getMinSegmentSecs = () => invoke<number>('get_min_segment_secs');
-export const setMinSegmentSecs = (secs: number) => invoke<void>('set_min_segment_secs', { secs });
 /** Automatic breaks (desktop): on screen lock (the task continues on unlock) and after `idleMins` without input. */
 export type AutoBreak = { onLock: boolean; onIdle: boolean; idleMins: number };
-export const getAutoBreak = () => invoke<AutoBreak>('get_auto_break');
-export const setAutoBreak = (value: AutoBreak) => invoke<void>('set_auto_break', { value });
-
-/** Desktop: the main window's native title bar and borders (default on). Off: the page draws its own bar. Saved per device. */
-export const getNativeDecorations = () => invoke<boolean>('get_native_decorations');
+/** The settings saved per device in `settings.json` (settings.rs `Settings`). */
+export interface Settings {
+	/** `null` puts the popup on the primary monitor; changed with `setPopupMonitor`. */
+	popupMonitor: string | null;
+	/** Seconds: a stretch shorter than this is given to the task switched to (0: off; 0..=3600). */
+	minSegmentSecs: number;
+	/** Desktop: the main window's native title bar and borders (default on). Off: the page draws its own bar. */
+	nativeDecorations: boolean;
+	/** Skip a tab's opening animation if it ran in the last 30 minutes (default on). */
+	skipRecentAnimations: boolean;
+	/** Long status lists scale and fade toward their edges (default on). */
+	wheelEffect: boolean;
+	/** A dragged task card also carries its text line for other programs (default off). */
+	dragAsText: boolean;
+	/** `idleMins` is 1..=240. */
+	autoBreak: AutoBreak;
+}
+/** The settings to change; the rest stay as they are. */
+export type SettingsPatch = Partial<Omit<Settings, 'popupMonitor'>>;
+export const getSettings = () => invoke<Settings>('get_settings');
+/** Changes the settings in `patch` (the backend clamps the numbers; a new `nativeDecorations` applies to the
+ * window at once where the platform allows) and returns all the settings as they now are. */
+export const updateSettings = (patch: SettingsPatch) =>
+	invoke<Settings>('update_settings', { patch });
+/** Whether the main window really has its native frame now (it can differ from the setting until a restart). */
 export const getWindowDecorated = () => invoke<boolean>('get_window_decorated');
-export const setNativeDecorations = (on: boolean) => invoke<void>('set_native_decorations', { on });
-
-/** Skip a tab's opening animation if it ran in the last 30 minutes (default on). Saved per device. */
-export const getSkipRecentAnimations = () => invoke<boolean>('get_skip_recent_animations');
-export const setSkipRecentAnimations = (on: boolean) =>
-	invoke<void>('set_skip_recent_animations', { on });
-export const getWheelEffect = () => invoke<boolean>('get_wheel_effect');
-export const setWheelEffect = (on: boolean) => invoke<void>('set_wheel_effect', { on });
-export const getDragAsText = () => invoke<boolean>('get_drag_as_text');
-export const setDragAsText = (on: boolean) => invoke<void>('set_drag_as_text', { on });
 
 export const logMessage = (level: string, source: string, message: string) =>
 	invoke<void>('log_message', { level, source, message });
