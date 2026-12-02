@@ -18,7 +18,7 @@ test('Settings still opens and shows its controls when one settings command fail
 	await page.getByRole('link', { name: 'Settings', exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Catppuccin' })).toBeVisible();
-	await expect(page.getByLabel('Minimum segment (seconds)')).toHaveValue('60');
+	await expect(page.getByLabel('Minimum segment (seconds)', { exact: true })).toHaveValue('60');
 
 	// The failure is logged to the backend rather than swallowed.
 	const logged = (await calls(page, 'log_message')).map((c) => String(c.args.message));

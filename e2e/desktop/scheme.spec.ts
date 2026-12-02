@@ -52,7 +52,7 @@ test('Settings switches the colour scheme to Islands in dark and light', async (
 
 test('Settings shows the minimum segment (60 s) and saves a change', async ({ page }) => {
 	await openApp(page, '/settings');
-	const field = page.getByLabel('Minimum segment (seconds)');
+	const field = page.getByLabel('Minimum segment (seconds)', { exact: true });
 	await expect(field).toHaveValue('60');
 	await field.fill('90');
 	await field.blur();
