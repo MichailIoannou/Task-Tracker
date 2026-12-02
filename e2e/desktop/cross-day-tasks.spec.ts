@@ -246,3 +246,36 @@ test('the list is grouped by last use and can be sorted by name or time', async 
 	await list.getByRole('button', { name: 'Sort: Name' }).click();
 	expect(await order()).toEqual(['Old project', 'Standup', 'Stadnup', 'Daily standup']);
 });
+
+test('with no task picked, an overview shows totals, duplicates and the most used', async ({
+	page
+}) => {
+	await open(page);
+	const overview = page.getByTestId('tasks-overview');
+	await expect(overview).toContainText(/Task names\s*4/);
+	await expect(overview).toContainText(/Used on more than one day\s*1/);
+	const dups = overview.getByRole('region', { name: 'Possible duplicates' });
+	await expect(dups).toContainText('Stadnup');
+	await expect(
+		overview.getByRole('list', { name: 'Used most often' }).getByRole('listitem').first()
+	).toContainText('Standup');
+
+	await dups.getByRole('button', { name: 'Not the same' }).click();
+	await expect(dups).toHaveCount(0);
+
+	await overview
+		.getByRole('list', { name: 'Used most often' })
+		.getByRole('button', { name: /^Old project/ })
+		.click();
+	await expect(page).toHaveURL(/task=old(\+|%20)project/);
+});
+
+test('a duplicate is merged from the overview', async ({ page }) => {
+	await open(page);
+	await page
+		.getByRole('region', { name: 'Possible duplicates' })
+		.getByRole('button', { name: 'Merge into “Standup”' })
+		.click();
+	await expect.poll(async () => (await fakeTask(page, 's3')).trackedSecs).toBe(50 * 60);
+	await expect(page.getByRole('region', { name: 'Possible duplicates' })).toHaveCount(0);
+});

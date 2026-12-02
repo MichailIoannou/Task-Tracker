@@ -191,3 +191,30 @@ export function usageWeeks(days: Task[], today: string, weeks = 52): UsageCell[]
 		})
 	);
 }
+
+/**
+ * Every likely-duplicate pair once (see `similarTasks`), as the smaller task (fewer days; on a tie the
+ * later in `all`) and the bigger one it would merge into, in the order of `all`.
+ */
+export function duplicatePairs(
+	all: CrossDayTask[],
+	dismissed: ReadonlySet<string> = new Set()
+): { small: CrossDayTask; big: CrossDayTask }[] {
+	const seen = new Set<string>();
+	const out: { small: CrossDayTask; big: CrossDayTask }[] = [];
+	for (const t of all)
+		for (const o of similarTasks(t, all, dismissed)) {
+			const pair = pairKey(t.key, o.key);
+			if (seen.has(pair)) continue;
+			seen.add(pair);
+			out.push(t.days.length < o.days.length ? { small: t, big: o } : { small: o, big: t });
+		}
+	return out;
+}
+
+/** The `n` tasks used on the most days, then the most tracked. */
+export function mostUsed(all: CrossDayTask[], n = 4): CrossDayTask[] {
+	return [...all]
+		.sort((a, b) => b.days.length - a.days.length || b.trackedSecs - a.trackedSecs)
+		.slice(0, n);
+}

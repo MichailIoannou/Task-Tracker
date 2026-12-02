@@ -7,6 +7,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Switch } from '$lib/components/ui/switch';
 	import CrossDayTaskView from '$lib/components/main/CrossDayTaskView.svelte';
+	import TasksOverview from '$lib/components/main/TasksOverview.svelte';
 	import {
 		crossDayTasks,
 		filterCrossDay,
@@ -148,13 +149,7 @@
 		{#if selected}
 			<CrossDayTaskView task={selected} {all} onselect={select} />
 		{:else}
-			<div class="mt-24 flex flex-col items-center gap-2 text-center">
-				<p class="text-lg font-medium">Pick a task</p>
-				<p class="max-w-sm text-sm text-muted-foreground">
-					See every day it was used, rename it everywhere, change its tags on all days, merge a
-					duplicate or split days off.
-				</p>
-			</div>
+			<TasksOverview {all} onselect={select} />
 		{/if}
 	</section>
 </div>

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	crossDayTasks,
+	duplicatePairs,
+	mostUsed,
 	filterCrossDay,
 	newestFirst,
 	pairKey,
@@ -187,5 +189,28 @@ describe('usageWeeks', () => {
 		expect(weeks[0][1].secs).toBe(0);
 		expect(weeks[0][0].secs).toBeNull();
 		expect(weeks[1][3].future).toBe(true);
+	});
+});
+
+describe('duplicatePairs', () => {
+	const list = crossDayTasks(
+		[
+			task('1', 'Standup', '2026-10-01'),
+			task('2', 'Standup', '2026-10-02'),
+			task('3', 'Stadnup', '2026-10-03'),
+			task('4', 'Review', '2026-10-03', 600)
+		],
+		[]
+	);
+	it('lists each pair once, smaller into bigger', () => {
+		expect(duplicatePairs(list).map((p) => [p.small.key, p.big.key])).toEqual([
+			['stadnup', 'standup']
+		]);
+	});
+	it('leaves out dismissed pairs', () => {
+		expect(duplicatePairs(list, new Set([pairKey('standup', 'stadnup')]))).toEqual([]);
+	});
+	it('orders the most used by days, then tracked time', () => {
+		expect(mostUsed(list, 2).map((t) => t.key)).toEqual(['standup', 'review']);
 	});
 });
