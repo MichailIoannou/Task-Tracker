@@ -182,9 +182,74 @@ test('each day has its own notes', async ({ page }) => {
 
 test('the task page links to the task across days', async ({ page }) => {
 	await open(page, '/task/s1');
-	await page.getByRole('link', { name: /Used on 3 days/ }).click();
+	await expect(page.getByText('Used on 3 days')).toBeVisible();
+	await page.getByRole('link', { name: 'Manage across days' }).click();
 	await expect(page).toHaveURL(/\/tasks\?task=standup/);
 	await expect(selected(page).getByTestId('task-usage')).toContainText(/Days used\s*3/);
+});
+
+/** The task popup opened from the Tasks page's days table (newest first: s3, s2, s1). */
+async function openPopup(page: Page, day: number) {
+	await open(page, '/tasks?task=standup');
+	await selected(page).getByRole('link', { name: /^Open/ }).nth(day).click();
+	const popup = page.getByLabel('Task', { exact: true });
+	await expect(popup).toBeVisible();
+	return popup;
+}
+const currentDay = (popup: ReturnType<Page['getByLabel']>) =>
+	popup
+		.getByRole('region', { name: 'Days' })
+		.getByRole('button')
+		.evaluateAll((b) => b.findIndex((x) => x.getAttribute('aria-current') === 'true'));
+
+test('the task popup opens on its day and steps through the other days', async ({ page }) => {
+	const popup = await openPopup(page, 0);
+	await expect(popup.getByRole('textbox', { name: 'Title' })).toHaveValue('Standup');
+	await expect(popup.getByRole('region', { name: 'Days' }).getByRole('button')).toHaveCount(3);
+	expect(await currentDay(popup)).toBe(0);
+	await expect(popup.getByRole('button', { name: 'Later day' })).toBeDisabled();
+
+	await popup.getByRole('button', { name: 'Earlier day' }).click();
+	await expect.poll(() => currentDay(popup)).toBe(1);
+	// The other spelling of the name is shown on its day.
+	await expect(popup.getByRole('region', { name: 'Days' })).toContainText('as “standup”');
+
+	// The used days of the calendar are buttons: the oldest one shows s1.
+	const used = popup
+		.getByRole('region', { name: 'When it was used' })
+		.getByRole('button', { name: /^Show/ });
+	await expect(used).toHaveCount(3);
+	await used.first().click();
+	await expect.poll(() => currentDay(popup)).toBe(2);
+	await expect(popup.getByRole('button', { name: 'Earlier day' })).toBeDisabled();
+
+	await popup.getByRole('region', { name: 'Days' }).getByRole('button').first().click();
+	await expect.poll(() => currentDay(popup)).toBe(0);
+});
+
+test('a narrow task popup shows This day and All days as tabs', async ({ page }) => {
+	await page.setViewportSize({ width: 900, height: 800 });
+	const popup = await openPopup(page, 0);
+	const tabs = popup.getByRole('tab');
+	await expect(tabs).toHaveCount(2);
+	await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+	await expect(popup.getByRole('region', { name: 'Days' })).toBeHidden();
+	await popup.getByRole('tab', { name: /^All days · 3/ }).click();
+	const list = popup.getByRole('region', { name: 'Days' });
+	await expect(list).toBeVisible();
+	await list.getByRole('button').nth(2).click();
+	await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+	await expect(list).toBeHidden();
+	await expect(popup.getByRole('button', { name: 'Earlier day' })).toBeDisabled();
+});
+
+test('a wide task popup shows both columns without tabs', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	const popup = await openPopup(page, 1);
+	await expect(popup.getByRole('tab')).toHaveCount(0);
+	await expect(popup.getByRole('tab').first()).toBeHidden();
+	await expect(popup.getByRole('region', { name: 'Days' })).toBeVisible();
+	await expect(popup.getByRole('textbox', { name: 'Description' })).toBeVisible();
 });
 
 test('chosen days are moved into another task', async ({ page }) => {

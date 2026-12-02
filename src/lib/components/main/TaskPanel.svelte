@@ -20,7 +20,7 @@
 		onmousedown={(e) => e.target === e.currentTarget && closeTask()}
 	>
 		<div
-			class="h-[70vh] min-h-[24rem] w-[65vw] min-w-[min(40rem,100%)] overflow-y-auto rounded-xl border bg-background p-6 text-foreground shadow-2xl"
+			class="h-[80vh] min-h-[24rem] w-[80vw] max-w-6xl min-w-[min(40rem,100%)] overflow-y-auto rounded-xl border bg-background p-6 text-foreground shadow-2xl"
 			aria-label="Task"
 			in:scale={{ duration: ms, start: 0.95, easing: cubicOut }}
 			out:scale={{ duration: ms, start: 0.95, easing: cubicOut }}

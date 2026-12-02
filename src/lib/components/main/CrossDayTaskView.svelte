@@ -29,6 +29,7 @@
 		renameImpact,
 		sharedDates,
 		similarTasks,
+		usageLevel,
 		usageWeeks,
 		type CrossDayTask
 	} from '$lib/crossDay';
@@ -259,14 +260,7 @@
 			return m !== prev && i < heat.length - 2 ? m : '';
 		})
 	);
-	const level = (secs: number | null) =>
-		secs === null
-			? 'bg-foreground/8'
-			: secs >= 1800
-				? 'bg-primary'
-				: secs >= 900
-					? 'bg-primary/70'
-					: 'bg-primary/40';
+	const level = usageLevel;
 	const tagsOfDay = (ids: string[]) =>
 		ids.map((id) => $tags.find((t) => t.id === id)).filter((t) => !!t);
 </script>

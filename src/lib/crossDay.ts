@@ -218,3 +218,13 @@ export function mostUsed(all: CrossDayTask[], n = 4): CrossDayTask[] {
 		.sort((a, b) => b.days.length - a.days.length || b.trackedSecs - a.trackedSecs)
 		.slice(0, n);
 }
+
+/** The shade of a used day in the usage calendars (Tasks page and task popup), by its tracked time. */
+export const usageLevel = (secs: number | null) =>
+	secs === null
+		? 'bg-foreground/8'
+		: secs >= 1800
+			? 'bg-primary'
+			: secs >= 900
+				? 'bg-primary/70'
+				: 'bg-primary/40';
