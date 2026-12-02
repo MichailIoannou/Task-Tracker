@@ -179,10 +179,10 @@ pub fn run() {
 /// place (the settings before the windows, the log state before anything is logged, the timer
 /// state before the threads that read it).
 fn setup(app: &mut App, panic_dir: &OnceLock<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
-    open_windows(app)?;
+    let settings_error = open_windows(app)?;
     let loaded = load_data(app)?;
     start_logs(app, panic_dir)?;
-    report_oops(app, loaded.oops);
+    report_oops(app, loaded.oops, settings_error);
     start_platform_hooks(app);
     log_restart(
         app,
@@ -196,15 +196,17 @@ fn setup(app: &mut App, panic_dir: &OnceLock<PathBuf>) -> Result<(), Box<dyn std
 }
 
 /// The settings, then the main window and the popup's position (both read them), then notifications.
-fn open_windows(app: &App) -> tauri::Result<()> {
+/// Returns why a damaged settings file was not loaded, for `report_oops` to log.
+fn open_windows(app: &App) -> tauri::Result<Option<String>> {
     // First: the popup position below reads the monitor choice from it.
-    app.manage(settings::SettingsState::load(settings::settings_path(app)));
+    let (settings, settings_error) = settings::SettingsState::load(settings::settings_path(app));
+    app.manage(settings);
     #[cfg(desktop)]
     settings::create_main_window(app)?;
     #[cfg(desktop)]
     popup::position_bottom_right(app)?;
     notify::start(app.handle());
-    Ok(())
+    Ok(settings_error)
 }
 
 /// What `load_data` found, for the later steps to report and run.
@@ -260,8 +262,12 @@ fn start_logs(app: &App, panic_dir: &OnceLock<PathBuf>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Logs the start-up problems and keeps them for the page to ask about.
-fn report_oops(app: &App, oops: Vec<oops::Oops>) {
+/// Logs the start-up problems (and a damaged settings file, which only the log tells about) and
+/// keeps the oopses for the page to ask about.
+fn report_oops(app: &App, oops: Vec<oops::Oops>, settings_error: Option<String>) {
+    if let Some(error) = settings_error {
+        logs::record(app.handle(), "error", "backend", error);
+    }
     for o in &oops {
         match o {
             oops::Oops::CorruptData { path, reason } => logs::record(

@@ -90,12 +90,18 @@ pub struct SettingsState {
 }
 
 impl SettingsState {
-    pub fn load(path: Option<PathBuf>) -> Self {
-        let settings = path.as_deref().map(load).unwrap_or_default();
-        SettingsState {
+    /// Loads the file (see `load`). The error, when the file was damaged, is returned for the caller
+    /// to log once the log state exists.
+    pub fn load(path: Option<PathBuf>) -> (Self, Option<String>) {
+        let (settings, error) = match path.as_deref() {
+            Some(p) => load(p, chrono::Local::now()),
+            None => (Settings::default(), None),
+        };
+        let state = SettingsState {
             path,
             settings: Mutex::new(settings),
-        }
+        };
+        (state, error)
     }
 
     /// Reads one value out of the settings.
@@ -119,15 +125,43 @@ pub fn settings_path<R: Runtime>(app: &impl Manager<R>) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join("settings.json"))
 }
 
-/// A missing or unreadable file gives the defaults; unreadable ones are logged.
-fn load(path: &Path) -> Settings {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Settings::default();
+/// A missing file gives the defaults, silently. One that cannot be read or parsed gives the
+/// defaults too, and is renamed to `settings.broken-<ts>.json` beside it so the next change does not
+/// overwrite it; the error says what happened.
+fn load(path: &Path, now: chrono::DateTime<chrono::Local>) -> (Settings, Option<String>) {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Settings::default(), None),
+        Err(e) => {
+            let error = set_aside(path, now, format!("could not be read ({e})"));
+            return (Settings::default(), Some(error));
+        }
     };
-    serde_json::from_str(&text).unwrap_or_else(|e| {
-        eprintln!("warning: settings.json unreadable, using the defaults: {e}");
-        Settings::default()
-    })
+    match serde_json::from_str(&text) {
+        Ok(settings) => (settings, None),
+        Err(e) => {
+            let error = set_aside(path, now, format!("could not be parsed ({e})"));
+            (Settings::default(), Some(error))
+        }
+    }
+}
+
+/// Moves a damaged settings file aside and describes it, `reason` being why it was not loaded.
+fn set_aside(path: &Path, now: chrono::DateTime<chrono::Local>, reason: String) -> String {
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("settings");
+    let name = format!("{stem}.broken-{}.json", now.format("%Y-%m-%d-%H-%M-%S"));
+    let target = path.with_file_name(name);
+    match std::fs::rename(path, &target) {
+        Ok(()) => format!(
+            "{} {reason}; using the defaults, the file was moved to {}",
+            path.display(),
+            target.display()
+        ),
+        Err(e) => format!(
+            "{} {reason}; using the defaults, and the file could not be moved aside ({e}), so the next settings change replaces it",
+            path.display()
+        ),
+    }
 }
 
 fn save(path: &Path, settings: &Settings) -> Result<(), String> {
@@ -335,13 +369,70 @@ mod tests {
     fn a_change_is_written_and_keeps_the_other_fields() {
         let path = std::env::temp_dir().join(format!("task-tracker-settings-{}.json", uuid::Uuid::new_v4()));
         std::fs::write(&path, r#"{"popupMonitor":"DP-2"}"#).unwrap();
-        let state = SettingsState::load(Some(path.clone()));
+        let (state, error) = SettingsState::load(Some(path.clone()));
+        assert_eq!(error, None);
         state.update(|s| s.min_segment_secs = 30).unwrap();
-        let again = load(&path);
+        let (again, _) = load(&path, chrono::Local::now());
         let _ = std::fs::remove_file(&path);
         assert_eq!(
             (again.popup_monitor.as_deref(), again.min_segment_secs),
             (Some("DP-2"), 30)
         );
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("tt-settings-{name}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_good_file_loads_as_it_is() {
+        let dir = temp_dir("good");
+        let path = dir.join("settings.json");
+        std::fs::write(&path, r#"{"minSegmentSecs":5,"wheelEffect":false}"#).unwrap();
+        let (state, error) = SettingsState::load(Some(path.clone()));
+        let s = state.read(|s| s.clone()).unwrap();
+        assert_eq!((s.min_segment_secs, s.wheel_effect, error), (5, false, None));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_file_gives_the_defaults_silently() {
+        let dir = temp_dir("missing");
+        let (state, error) = SettingsState::load(Some(dir.join("settings.json")));
+        assert_eq!(state.read(|s| s.clone()).unwrap(), Settings::default());
+        assert_eq!(error, None);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_broken_file_is_moved_aside_and_reported() {
+        let dir = temp_dir("broken");
+        let path = dir.join("settings.json");
+        std::fs::write(&path, b"{ not json").unwrap();
+        let (state, error) = SettingsState::load(Some(path.clone()));
+        assert_eq!(state.read(|s| s.clone()).unwrap(), Settings::default());
+        let error = error.expect("an error");
+        assert!(error.contains("could not be parsed"), "{error}");
+        assert!(!path.exists());
+        let moved: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(moved.len(), 1);
+        let name = moved[0].file_name().unwrap().to_string_lossy().into_owned();
+        assert!(
+            name.starts_with("settings.broken-") && name.ends_with(".json"),
+            "{name}"
+        );
+        assert!(error.contains(&name), "{error}");
+        assert_eq!(std::fs::read(&moved[0]).unwrap(), b"{ not json");
+        // The next change writes a fresh file and leaves the broken copy alone.
+        state.update(|s| s.wheel_effect = false).unwrap();
+        assert_eq!(std::fs::read(&moved[0]).unwrap(), b"{ not json");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
