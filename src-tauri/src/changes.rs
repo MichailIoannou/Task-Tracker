@@ -24,6 +24,8 @@ pub struct Changes {
     pub order: Option<Vec<String>>,
     /// A tag was created, changed or deleted (`tags-changed`).
     pub tags: bool,
+    /// The titles hidden from autocomplete changed (`hidden-titles-changed`, with the list).
+    pub hidden: bool,
     /// Everything was replaced (an import, undo, redo; see `reload_everything`): `tags-changed`
     /// makes the frontend reload tasks and tags from the backend.
     pub reload_all: bool,
@@ -52,7 +54,7 @@ impl Changes {
             && self.created.is_empty()
             && self.deleted.is_empty()
             && self.order.is_none()
-            && !(self.tags || self.reload_all || self.day || self.timer)
+            && !(self.tags || self.hidden || self.reload_all || self.day || self.timer)
     }
 
     /// Puts `task` over its earlier copy in `created` or `updated`, else appends it to `updated`.
@@ -207,7 +209,7 @@ pub(crate) fn normalise(store: &mut Store, timer: &mut Option<Timer>, changes: &
 }
 
 /// Tells every window what changed, always in this order: `task-updated`, `task-deleted`,
-/// `task-created`, `tasks-reordered`, `tags-changed`, then the log messages, then `day-changed` and
+/// `task-created`, `tasks-reordered`, `tags-changed`, `hidden-titles-changed`, then the log messages, then `day-changed` and
 /// `timer-tick`, and last, if the day or the timer changed, `notify::tracking_changed`.
 /// A task is created before the `timer-tick` that names it, and a removed task is deleted before
 /// its replacement is created. Call it with no lock held.
@@ -226,6 +228,10 @@ pub(crate) fn announce<R: Runtime>(app: &AppHandle<R>, changes: Changes) -> Resu
     }
     if changes.tags || changes.reload_all {
         app.emit("tags-changed", ()).map_err(err)?;
+    }
+    if changes.hidden {
+        let hidden = lock(&app.state::<AppState>())?.hidden_titles.clone();
+        app.emit("hidden-titles-changed", hidden).map_err(err)?;
     }
     for message in &changes.logs {
         logs::info(app, message.as_str());

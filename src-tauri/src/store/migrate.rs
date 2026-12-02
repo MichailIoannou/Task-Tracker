@@ -76,6 +76,7 @@ impl Store {
             });
         }
         self.timer = saved;
+        self.normalise_hidden_titles();
         let brk = self.ensure_break_tag();
         let other = self
             .tags

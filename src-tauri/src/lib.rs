@@ -4,6 +4,7 @@ mod blocks;
 mod changes;
 mod clock;
 mod commands;
+mod crossday;
 mod day;
 mod history;
 // The popup window, its monitor choice and its KWin rule exist on desktop only.
@@ -266,6 +267,13 @@ pub fn run() {
             commands::merge_tasks,
             commands::delete_task,
             commands::move_task,
+            crossday::get_hidden_titles,
+            crossday::get_task_days,
+            crossday::rename_task_everywhere,
+            crossday::merge_tasks_everywhere,
+            crossday::split_task_days,
+            crossday::set_tag_everywhere,
+            crossday::set_task_hidden,
             stats::get_stats,
             history::undo,
             history::redo,

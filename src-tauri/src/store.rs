@@ -405,6 +405,10 @@ pub struct Store {
     /// The task timer as of its last change, so it survives a restart (see `restore_timer`).
     #[serde(default, deserialize_with = "lenient")]
     pub timer: Option<SavedTimer>,
+    /// Title keys (`crossday::title_key`) of the cross-day tasks hidden from autocomplete. Missing
+    /// in older files and not written while empty.
+    #[serde(default, rename = "hiddenTitles", skip_serializing_if = "Vec::is_empty")]
+    pub hidden_titles: Vec<String>,
 }
 
 /// Data files the app refused to read; `save` leaves these alone so they are never overwritten.
@@ -553,6 +557,7 @@ impl Store {
     pub fn replace_data(&mut self, other: Store) {
         self.tasks = other.tasks;
         self.tags = other.tags;
+        self.hidden_titles = other.hidden_titles;
         self.migrate();
     }
 }
