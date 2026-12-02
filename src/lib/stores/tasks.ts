@@ -1,16 +1,19 @@
 import { get, writable } from 'svelte/store';
 import { listen } from '@tauri-apps/api/event';
-import { getTags, getTasks, updateTask } from '$lib/api';
+import { getHiddenTitles, getTags, getTasks, updateTask } from '$lib/api';
 import type { Tag, Task } from '$lib/types';
 
 export const tasks = writable<Task[]>([]);
 export const tags = writable<Tag[]>([]);
+/** Title keys (`normalizeTitle`) of the cross-day tasks hidden from autocomplete. */
+export const hiddenTitles = writable<string[]>([]);
 export const loaded = writable(false);
 
 async function reload() {
-	const [t, g] = await Promise.all([getTasks(), getTags()]);
+	const [t, g, h] = await Promise.all([getTasks(), getTags(), getHiddenTitles()]);
 	tasks.set(t);
 	tags.set(g);
+	hiddenTitles.set(h);
 	loaded.set(true);
 }
 
@@ -47,6 +50,7 @@ export function initTaskStores() {
 					return [...ordered, ...l.filter((t) => !known.has(t.id))];
 				})
 			),
+			listen<string[]>('hidden-titles-changed', (e) => hiddenTitles.set(e.payload)),
 			listen('tags-changed', reload)
 		]);
 		await reload();

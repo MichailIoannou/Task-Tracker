@@ -108,3 +108,14 @@ export type Oops =
 			stoppedAt: string;
 			elapsedSecs: number;
 	  };
+
+/** One day of a cross-day task (every task with the same title key), as `get_task_days` lists it. */
+export interface TaskDay {
+	id: string;
+	date: string | null;
+	status: TaskStatus;
+	trackedSecs: number;
+	duration: number;
+	description: string;
+	tagIds: string[];
+}
