@@ -135,12 +135,8 @@ fn save(path: &Path, settings: &Settings) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    // Write beside the target, then rename, like the data file.
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    // Write beside the target, flush, then rename, like the data file.
+    crate::atomic_write::write(path, text).map_err(|e| e.to_string())
 }
 
 /// Reads one value out of the managed settings; `None` without managed state (bare test apps) or when the lock is poisoned.

@@ -1,3 +1,4 @@
+mod atomic_write;
 #[cfg(desktop)]
 mod auto_break;
 mod blocks;
