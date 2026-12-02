@@ -1,0 +1,105 @@
+# The fast suites (svelte-check, vitest, prettier, rustfmt, cargo test) on Linux and Windows, the two
+# systems the app is developed on. The Playwright UI suite and the Android build are not run here.
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fast:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # Keep LF on Windows too: prettier checks for LF line endings.
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      # Tauri's Linux build needs WebKitGTK and friends; libwayland for auto_break/linux.rs
+      # (wayland-client); the app indicator is loaded at run time but the -dev package is what
+      # Tauri's prerequisites list.
+      - name: Install Linux system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libssl-dev \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libwayland-dev
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Cache bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install JS dependencies
+        run: bun install --frozen-lockfile
+
+      - name: svelte-check
+        run: bun run check
+
+      - name: vitest
+        run: bunx vitest run
+
+      - name: prettier
+        run: bunx prettier --check src e2e playwright.config.ts
+
+      - name: cargo fmt
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: cargo test
+        if: runner.os != 'Windows'
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      # On Windows the unit-test exe links comctl32 v6 (through Tauri's common-controls-v6
+      # feature) but, unlike the app's own exe, gets no embedded manifest asking for that version,
+      # so it dies at start with STATUS_ENTRYPOINT_NOT_FOUND (0xc0000139). Build the tests first,
+      # then put a side-by-side `<exe>.manifest` beside each test exe before running them.
+      - name: cargo test (Windows, with a common-controls manifest)
+        if: runner.os == 'Windows'
+        working-directory: src-tauri
+        shell: pwsh
+        run: |
+          cargo test --locked --no-run
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $manifest = @'
+          <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+            <dependency>
+              <dependentAssembly>
+                <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+              </dependentAssembly>
+            </dependency>
+          </assembly>
+          '@
+          $exes = Get-ChildItem target/debug/deps -Filter 'task_tracker_lib-*.exe'
+          if (-not $exes) { Write-Error 'no task_tracker_lib test exe found'; exit 1 }
+          foreach ($exe in $exes) {
+            Set-Content -Path "$($exe.FullName).manifest" -Value $manifest.Trim() -Encoding utf8NoBOM
+            Write-Host "wrote $($exe.Name).manifest"
+          }
+          cargo test --locked
