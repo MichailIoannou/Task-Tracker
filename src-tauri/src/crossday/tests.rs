@@ -219,7 +219,7 @@ fn splitting_renames_only_the_chosen_days() {
     assert_eq!(task(&app, &a3).unwrap().title, "Support (client X)");
     assert_eq!(store(&app).task_days("support").len(), 1);
     // The same name splits nothing.
-    assert!(run(&app, |c| split_days(c, &[a1.clone()], " support")).is_err());
+    assert!(run(&app, |c| split_days(c, std::slice::from_ref(&a1), " support")).is_err());
     assert!(run(&app, |c| split_days(c, &[], "X")).is_err());
     assert!(run(&app, |c| split_days(c, &["nope".into()], "X")).is_err());
     step(app.handle(), true).unwrap();
@@ -232,11 +232,11 @@ fn splitting_into_an_existing_name_merges_a_day_that_has_it() {
     let a1 = add(&app, "Mail", Some(D1), 60);
     let b1 = add(&app, "Inbox", Some(D1), 30);
     let brk = add_break(&app, D1);
-    run(&app, |c| split_days(c, &[a1.clone()], "Inbox")).unwrap();
+    run(&app, |c| split_days(c, std::slice::from_ref(&a1), "Inbox")).unwrap();
     let s = store(&app);
     assert!(s.task(&b1).is_none());
     assert_eq!(s.task(&a1).unwrap().tracked_secs, 90);
-    assert!(run(&app, |c| split_days(c, &[brk.clone()], "X")).is_err());
+    assert!(run(&app, |c| split_days(c, std::slice::from_ref(&brk), "X")).is_err());
 }
 
 #[test]
