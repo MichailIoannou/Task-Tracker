@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { exactPastTask, existingTagIds, pastTasks, suggestTasks } from './taskSuggest';
+import {
+	exactPastTask,
+	existingTagIds,
+	pastTasks,
+	suggestTasks,
+	withoutHidden
+} from './taskSuggest';
 import type { Tag, Task } from './types';
 
 const tag = (id: string, name = id): Tag => ({ id, name, color: 'nord8', track: true });
@@ -19,6 +25,14 @@ describe('pastTasks', () => {
 	const past = pastTasks(tasks, tags);
 	it('keeps one task per name, the newest, and drops breaks', () => {
 		expect(past.map((t) => t.id)).toEqual(['3', '2', '4']);
+	});
+});
+
+describe('withoutHidden', () => {
+	const past = pastTasks(tasks, tags);
+	it('drops the names hidden from autocomplete, by key', () => {
+		expect(withoutHidden(past, ['write report']).map((t) => t.id)).toEqual(['3', '4']);
+		expect(withoutHidden(past, [])).toBe(past);
 	});
 });
 

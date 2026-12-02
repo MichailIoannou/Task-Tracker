@@ -8,6 +8,7 @@ import type {
 	PopupMonitor,
 	Tag,
 	Task,
+	TaskDay,
 	Timer
 } from '$lib/types';
 
@@ -21,6 +22,26 @@ export const mergeTasks = (keepId: string, absorbedId: string) =>
 export const moveTask = (id: string, beforeId: string | null) =>
 	invoke<void>('move_task', { id, beforeId });
 export const deleteTask = (id: string) => invoke<void>('delete_task', { id });
+
+// Cross-day tasks: every task with the same title key (`normalizeTitle`) is one task across days.
+/** The title keys hidden from autocomplete. */
+export const getHiddenTitles = () => invoke<string[]>('get_hidden_titles');
+/** Every day-task of the task named `title`: undated first, then newest day first. */
+export const getTaskDays = (title: string) => invoke<TaskDay[]>('get_task_days', { title });
+/** Renames the task on every day; a name another task has merges the days that have both. Resolves to the number of day-tasks renamed. */
+export const renameTaskEverywhere = (title: string, newTitle: string) =>
+	invoke<number>('rename_task_everywhere', { title, newTitle });
+/** Every day of `absorbedTitle` takes `keepTitle`'s name; a day that had both ends with one task. */
+export const mergeTasksEverywhere = (keepTitle: string, absorbedTitle: string) =>
+	invoke<number>('merge_tasks_everywhere', { keepTitle, absorbedTitle });
+/** Gives the day-tasks `ids` the name `newTitle`, so they are no longer the task they were. */
+export const splitTaskDays = (ids: string[], newTitle: string) =>
+	invoke<number>('split_task_days', { ids, newTitle });
+/** Adds (`on`) or removes a tag on every day of the task; resolves to the number of day-tasks changed. */
+export const setTagEverywhere = (title: string, tagId: string, on: boolean) =>
+	invoke<number>('set_tag_everywhere', { title, tagId, on });
+export const setTaskHidden = (title: string, hidden: boolean) =>
+	invoke<void>('set_task_hidden', { title, hidden });
 
 export type PeriodKind = 'week' | 'month';
 export interface Stats {

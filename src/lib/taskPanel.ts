@@ -20,3 +20,9 @@ export function closeTask() {
 	else if (isPhone) goto('/today');
 	else replaceState('', {});
 }
+
+/** Shows another task in place of the open one (no new history entry): the panel, or the task page. */
+export function switchTask(id: string) {
+	if (isPhone || page.url.pathname.startsWith('/task/')) goto(taskHref(id), { replaceState: true });
+	else replaceState('', { taskId: id });
+}

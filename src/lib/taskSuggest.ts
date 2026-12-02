@@ -21,6 +21,13 @@ export function pastTasks(tasks: Task[], tags: Tag[]): Task[] {
 	return out;
 }
 
+/** `past` without the names hidden from autocomplete (`hidden` holds `normalizeTitle` keys). */
+export function withoutHidden(past: Task[], hidden: readonly string[]): Task[] {
+	if (!hidden.length) return past;
+	const keys = new Set(hidden);
+	return past.filter((t) => !keys.has(normalizeTitle(t.title)));
+}
+
 /** Past tasks whose name resembles `query`: names starting with it first, then names containing it, newest first within each. */
 export function suggestTasks(past: Task[], query: string, limit = 5): Task[] {
 	const needle = normalizeTitle(query);

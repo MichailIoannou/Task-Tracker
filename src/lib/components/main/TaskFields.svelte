@@ -18,7 +18,11 @@
 	import type { Task } from '$lib/types';
 
 	/** The task's property rows, tracked times and description, shared by the desktop page and the phone page. */
-	let { task, phone = false }: { task: Task; phone?: boolean } = $props();
+	let {
+		task,
+		phone = false,
+		notesLabel = ''
+	}: { task: Task; phone?: boolean; notesLabel?: string } = $props();
 
 	const patch = (changes: Partial<Task>) => patchTask(task, changes);
 </script>
@@ -68,6 +72,10 @@
 <TrackedTimes {task} />
 
 <Separator />
+{#if notesLabel}<span
+		class="-mb-2 px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+		>{notesLabel}</span
+	>{/if}
 
 <!-- One editor per task: opening another task from here must not carry unsaved text over. -->
 {#key task.id}

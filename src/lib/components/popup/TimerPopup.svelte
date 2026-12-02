@@ -7,7 +7,7 @@
 	import { popupKeyAction } from '$lib/popupKeys';
 	import { searchTags, tagKeyAction } from '$lib/tagPicker';
 	import { submitNewTask } from '$lib/newTask';
-	import { tags, tasks } from '$lib/stores/tasks';
+	import { hiddenTitles, tags, tasks } from '$lib/stores/tasks';
 	import type { Tag } from '$lib/types';
 	import { createTaskSuggest } from '$lib/taskSuggest.svelte';
 	import { runningTaskId, timer } from '$lib/stores/timer.svelte';
@@ -127,6 +127,7 @@
 		tags: () => $tags,
 		text: () => text,
 		hidden: () => !!pending,
+		hiddenTitles: () => $hiddenTitles,
 		limit: 3
 	});
 	const suggestions = $derived(suggest.suggestions);

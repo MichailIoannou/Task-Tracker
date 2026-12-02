@@ -13,6 +13,7 @@ For the development loop: read this index, not the whole file, and open only the
 | Feature Specification → Tab 3: Daily | Daily tab, day tracker, day progress bar | Daily / day-tracker tasks |
 | Feature Specification → Tab 4: Stats | Stats tab: week / month switch, summary cards, bars, counting rules | Stats tasks |
 | Feature Specification → Task Detail Page | The `/task/[id]` page, duration control | Task page tasks |
+| Feature Specification → Tasks View (cross-day tasks) | The `/tasks` page: a task across the days it was used, rename / merge / split / tags / hide everywhere, per-day notes (design: `CROSS-DAY-TASKS.md`) | Cross-day task work |
 | Feature Specification → Timer Popup Window | Popup content, hiding, turning red | Popup tasks |
 | Feature Specification → Settings | Settings page, import / export, appearance | Settings tasks |
 | Data Model | Saved structures (tasks, tags, tracker) | Anything that changes saved fields |
@@ -266,6 +267,22 @@ On the desktop, clicking a task (card, timeline block, menu **Open**, the popup'
 
 ---
 
+### Tasks View (cross-day tasks)
+
+The design, with the reasoning and edge cases, is in `Project Overview/CROSS-DAY-TASKS.md`.
+
+**What a cross-day task is.** Every task is one day's task (its `date`, or undated). All non-break tasks whose titles have the same **title key** (trimmed, inner whitespace collapsed, lower-cased: `crossday::title_key`, `normalizeTitle` in `taskSuggest.ts`) are one task across days; there is no id linking them, the name is the identity. Its display title is the title of its newest day-task (an undated one first).
+
+**Where.** Desktop only: the **Manage tasks** button in the header (list icon, next to the shortcuts and Settings) opens `/tasks`; the task page shows "Used on N days · manage across days" under the title when its name is used on more than one day, linking to `/tasks?task=<key>`. The selected task is in the URL (`?task=<title key>`). The phone has no Tasks view.
+
+**Layout.** Left (`section` "Task names"): heading **Tasks**, a search box (name contains the text, ignoring case and spacing), a **Show hidden** switch, and the list of cross-day tasks, most recently used first (by latest date; undated-only tasks last): title and `N days · H:MM · <last date> · hidden`. Right (`section` "Selected task", `main/CrossDayTaskView.svelte`):
+- the name field and **Rename everywhere**: every day gets the new name. When the new name is another task's, a dialog asks first ("Merge with “X”?", naming the days that have both, which become one task: segments, notes and tags combined, as a day-twin merge); a case-only rename just respells it,
+- the usage line: `Used on N days (first – last) · H:MM tracked · n undated`,
+- a card with **Tags on its days** (each tag with `count/total` and × "Remove tag X from every day"; "Add to every day…" lists the tags not on every day; never Break), **Hide from suggestions** (switch) and **Merge into…** (pick another task; a dialog names the days both have; every day of this task takes the other's name),
+- **Days**: one row per day-task (undated first, then newest day first): a check box, the date (`Wed, 2 Dec 2026` / "No date"), status badge, tracked time, the day's title when spelled differently, **Notes** / **Add notes** (opens that day's own description in the block editor, one at a time; a one-line preview otherwise) and an open link (the task panel). **Split off N days…** asks for a new name and gives the checked days that name, so they are no longer this task (a name another task has moves them into it).
+
+Each action is one undo step (Undo puts back every day it touched, merges included); the dialogs say so. **Hidden** names are left out of the new-task suggestions (TaskQuickAdd, the popup's Start new task); typing a hidden name in full still copies its tags. Hiding does not change any day.
+
 ### Timer Popup Window
 
 **Purpose:** See and change what is being tracked in a couple of seconds, then get out of the way.
@@ -282,7 +299,7 @@ On the desktop, clicking a task (card, timeline block, menu **Open**, the popup'
 
 **Keyboard shortcuts** (`popupKeys.ts`, handled in `TimerPopup.svelte` once the popup has focus): Space pauses / resumes (same as the dot; resumes a break that has a task to return to), `-` / `_` and `=` / `+` (shifted or not) subtract / add 15 minutes (same as the −15m / +15m buttons), any letter starts typing a new task (focuses the input, the letter lands in it). Enter or Esc leaves typing mode (the input loses focus; Esc also clears the text), which turns the shortcuts back on. They are off while any text field is focused, so spaces and `-` can be typed; keys with Ctrl / Alt / Meta are ignored.
 
-**Suggestions while typing:** while text is typed in "Start new task", up to 3 past tasks with a similar name (`suggestTasks` in `taskSuggest.ts`: names starting with the text first, then containing it; one per name, newest first, never breaks) replace the hidden running-task row as pills; clicking one starts a task of that name. A task started with a name equal to a past task (picked or typed) gets that task's tags. The New Task editor in the board columns (`TaskQuickAdd`) lists the same suggestions under its name field (Up/Down/Enter or click); picking one, or typing an exact name, fills in the tags.
+**Suggestions while typing:** while text is typed in "Start new task", up to 3 past tasks with a similar name (`suggestTasks` in `taskSuggest.ts`: names starting with the text first, then containing it; one per name, newest first, never breaks, never a name hidden in the Tasks view) replace the hidden running-task row as pills; clicking one starts a task of that name. A task started with a name equal to a past task (picked or typed) gets that task's tags. The New Task editor in the board columns (`TaskQuickAdd`) lists the same suggestions under its name field (Up/Down/Enter or click); picking one, or typing an exact name, fills in the tags.
 
 **Only while the day is tracked:** the popup is hidden at start-up and when the day is stopped, and appears when the day is started (or a task is started, which starts the day). While the day is not tracked it cannot be shown (header button, shortcut, time-up alert all do nothing).
 
@@ -391,6 +408,9 @@ interface Timer {                // one at a time; saved to data.json on every c
   resumeTaskId: string | null;   // the task a break returns to, if any
 }
 
+// data.json top level, besides tasks, tags, day and timer:
+// hiddenTitles?: string[]      // title keys of the cross-day tasks hidden from autocomplete (see Tasks View); missing in older files, not written while empty
+
 interface DayTracker {           // today's working-day clock, stored in data.json
   date: string;                  // local YYYY-MM-DD
   startedAt: string;             // RFC 3339: rounded down to the minute at start, then always the start of the day's earliest tracked stretch (a break counts; `Store::trim_day_start`, run by `changes::apply` after every operation, moves it later when the first stretches are deleted or cut away; kept while nothing is tracked)
@@ -411,6 +431,7 @@ A task's tracked time is also kept as **stretches** (start–end intervals), so 
 ## Storage & Persistence
 
 - One JSON file, `data.json` in the app data dir (tasks, tags, today's day tracker, the running timer), rewritten on every change — written to `data.json.tmp` and renamed over the file, so a kill in the middle of a save cannot cut it off.
+- `data.json` also holds `hiddenTitles` (the names hidden from autocomplete; optional, `Store.hidden_titles`, normalised to title keys by `Store::migrate` on every load and import; an import replaces it, an export writes it; covered by undo).
 - `settings.json` beside it (per device, all platforms; `src-tauri/src/settings.rs`): `popupMonitor` (desktop only), `minSegmentSecs` (default 60, `#[serde(default)]`) and `nativeDecorations` (default true via `#[serde(default = "default_true")]`; desktop only, read before the main window is built in setup; `update_settings` also applies a new value live except on Wayland), `autoBreak` (`{ onLock, onIdle, idleMins }`, defaults true / true / 10, each field defaulted on its own; read by the automatic-break thread every round). Loaded once into managed `SettingsState`. The frontend reads them all with `get_settings` and changes any of them with `update_settings(patch)` (every field optional, camelCase, unknown fields refused; it clamps the minimum segment to 0..=3600 and the idle time to 1..=240, rewrites the file and returns all the settings as they now are); the popup monitor keeps its own `set_popup_monitor`, and `get_window_decorated` stays separate (the window, not the setting). Tracking reads the state, never the file. A missing file gives the defaults silently; one that cannot be read or parsed gives the defaults too and is renamed to `settings.broken-<timestamp>.json` beside it (so the next change cannot overwrite it), and the error is written to the app log at start-up (`report_oops` in `lib.rs`, once the log state exists); there is no popup for it.
 - Export / import of tasks and tags from Settings. On Android the files are read and written through the system file pickers' `content://` addresses (Storage Access Framework), never a path. An import ends a running timer whose task is not in the imported data.
 - Undo / redo (`history.rs`): in-memory only, never saved; up to 100 steps (`CAP`), each a snapshot of the store and timer taken before an operation that changed something. Settings (`settings.json`) are not covered. Undo / redo announce a full reload. The seconds a timer ran since the snapshot are not rewound: the same task's timer gets the snapshot's elapsed time plus the seconds run since (each snapshot keeps the elapsed time of the state that replaced it), so an edit of the elapsed time (moving the open block's start) is undone with it and the open block never overlaps the restored stretches. Background changes (midnight roll-over, resolving an interrupted tracking) are not recorded.
@@ -508,10 +529,11 @@ On the desktop no control shows the system's own widget: numbers use `NumberFiel
 Decisions made during implementation.
 
 - `Store::create_or_merge_task` creates a task and, if a same-name task exists that day (`find_day_twin`), merges it into that one (the new task brings no duration) and returns the survivor and the absorbed id; if the merge fails the created task is kept with its duration restored. Twins that arise any other way are merged by `changes::normalise`.
+- **Cross-day tasks** (`crossday.rs`, see Tasks View and `CROSS-DAY-TASKS.md`): commands `get_hidden_titles`, `get_task_days(title)` (`TaskDay[]`), `rename_task_everywhere(title, newTitle)`, `merge_tasks_everywhere(keepTitle, absorbedTitle)`, `split_task_days(ids, newTitle)`, `set_tag_everywhere(title, tagId, on)`, `set_task_hidden(title, hidden)`; each goes through `changes::apply` (one save, one undo step) and only retitles, tags or hides: the days that end with two tasks of one name are merged by `normalise`'s `merge_day_twins` in the same step. A rename also respells the task already named so; a hidden name hands its hidden state to a new name (not to an existing one). Renaming the timed task sets `changes.timer` (popup, notification). Event `hidden-titles-changed` (the keys) from `Changes.hidden`; the frontend's `hiddenTitles` store (`stores/tasks.ts`) also reloads on `tags-changed`. The Tasks view groups from the task store (`crossDayTasks` in `crossDay.ts`), not from `get_task_days`, so it updates from the task events like every other view.
 - Timeline body drags end on a window-level `pointerup`/`pointercancel` listener (the pointer may leave the strip), removed on release and on Escape cancel.
 - **The main window is created undecorated, not toggled.** On Wayland (KDE) a `set_decorations(false)` on an existing window does nothing: tao enables client-side decorations only while building the window (`platform_impl/linux/window.rs`), and the runtime request is a bare `gtk_window_set_decorated`. So `main` is left out of the auto-created windows (`"create": false`; Android's own config keeps it) and built in `setup` after `settings.json` is loaded; on Wayland the switch takes effect after a restart.
 - **Tailwind v4, CSS-first.** There is no `tailwind.config.js`. The Nord scale (`--color-nord0`…`--color-nord15`) and the shadcn token mapping live in `src/app.css` (`@theme`, `:root` = dark, `:root[data-theme="light"]` = light); the Catppuccin and Islands scheme blocks live in `src/themes/` (`catppuccin.css`, `islands.css`, `@import`ed by `app.css`). The `dark:` variant is wired to "root is not `data-theme=light`".
-- **SvelteKit routes instead of an active-tab store.** `/calendar`, `/weekly`, `/today`, `/stats` and `/task/[id]` (on the desktop a task opens as a panel over the tab instead, see Task Detail Page) live under `src/routes/(main)/` (shared header + tabs); the popup is `/popup`. The URL is the UI state.
+- **SvelteKit routes instead of an active-tab store.** `/calendar`, `/weekly`, `/today`, `/stats`, `/tasks` (cross-day tasks, reached from the header) and `/task/[id]` (on the desktop a task opens as a panel over the tab instead, see Task Detail Page) live under `src/routes/(main)/` (shared header + tabs); the popup is `/popup`. The URL is the UI state.
 - **Folder layout.** Components are in `src/lib/components/{layout,main,shared,popup,ui}` (`ui` = generated shadcn-svelte), stores in `src/lib/stores/`, helpers in `src/lib/{api,types,constants,utils,dates}.ts`.
 - **Tasks reference tags by id.** `Task.tagIds: string[]` points into the shared tag list (no embedded `Tag` objects); deleting a tag strips it from every task. `Task.date` is a local `YYYY-MM-DD` string or `null` (undated) and timestamps are RFC 3339 strings. Custom properties (`text`, `number`, `date`, `checkbox`; no `select` yet) are stored on the task as `customProperties`.
 - **Storage** is one JSON file, `data.json` in the app data dir, rewritten on every change (`src-tauri/src/store.rs`).
@@ -540,6 +562,7 @@ src-tauri/src/
 ├── lib.rs             // app setup, windows, the once-a-second timer thread
 ├── changes.rs         // `Changes` (what an operation changed), `apply` / `apply_unrecorded` (both go through `run`; locks in the order timer, store, history; one save; only `apply` records an undo step), `normalise` (one ordered pass after every operation: `merge_day_twins`, `merge_adjacent_stretches`, `trim_day_start`, then the saved-timer capture)  and `announce` (the only place events are emitted)
 ├── commands.rs        // task / tag / data commands
+├── crossday.rs        // cross-day tasks: `title_key`, `TaskDay`, the Store helpers (`members`, `task_days`, `display_title`, hidden titles) and the operations + commands (rename / merge / split / tag everywhere, hide); tests in crossday/tests.rs
 ├── history.rs         // undo / redo: in-memory snapshot history (cap 100) recorded by `changes::apply`, `undo` / `redo` commands announce a full reload (unit-tested)
 ├── popup.rs           // the timer popup window: show / hide (only while the day is tracked), bottom-right position
 ├── tracking.rs        // task-timer and day-tracker commands (tests on the mock runtime in tracking/tests.rs; day.rs and store.rs keep theirs in day/tests.rs and store/tests.rs too)
@@ -598,7 +621,7 @@ e2e/
 
 src/
 ├── routes/
-│   ├── (main)/        // calendar, weekly, today, stats, task/[id], settings, logs — shared header + tabs; stats/+page.svelte is the Stats tab (week / month switch, previous / next, tracked / planned / completed, CSS bars per day and per tag from `getStats`, empty message; one page for desktop and phone)
+│   ├── (main)/        // calendar, weekly, today, stats, tasks (cross-day tasks: the list, search and Show hidden; renders `CrossDayTaskView`), task/[id], settings, logs — shared header + tabs; stats/+page.svelte is the Stats tab (week / month switch, previous / next, tracked / planned / completed, CSS bars per day and per tag from `getStats`, empty message; one page for desktop and phone)
 │   └── popup/         // the timer popup window
 ├── themes/        // colour schemes: catppuccin.css and islands.css (imported by app.css; the Nord defaults stay in app.css)
 └── lib/
@@ -628,7 +651,8 @@ src/
     ├── countUp.svelte.ts // the shared count-up animation for Timeline, StatusColumn, WeekStats and the Stats page — details under "`countUp.svelte.ts`" below the tree
     ├── rename.ts      // `renameTask` (the one way a task gets renamed: asks the same-day merge question through `mergePrompt` when a twin exists), `titleEdit` (the trimmed title, or null when empty or unchanged) and `commitTitle` (title fields)
     ├── taskPanel.ts   // the task panel: `taskHref`, `openTask` (phone navigates, desktop pushes `taskId` state), `taskOpen`, `closeTask` (history.back or phone /today / desktop replaceState)
-    ├── taskSuggest.ts // pure helpers for suggesting past tasks while a name is typed: `pastTasks`, `suggestTasks`, `exactPastTask`, `existingTagIds`
+    ├── taskSuggest.ts // pure helpers for suggesting past tasks while a name is typed: `normalizeTitle` (the title key), `pastTasks`, `withoutHidden`, `suggestTasks`, `exactPastTask`, `existingTagIds`
+    ├── crossDay.ts    // cross-day tasks, pure: `crossDayTasks` (group by title key: days newest first, tracked total, first / last date, hidden, tag counts), `newestFirst`, `filterCrossDay`, `sharedDates`, `renameImpact`
     ├── taskSuggest.svelte.ts // `createTaskSuggest` (past tasks, suggestions, exact-name tags and the arrow-key highlight, shared by TaskQuickAdd and TimerPopup) and `moveHighlight`
     ├── newTask.ts     // `startNewTask` (also `submitNewTask`, the shared submit of TimerPopup and TimerCard): a typed title becomes a task for today, In Progress, with its timer started at once
     └── components/
@@ -673,6 +697,7 @@ src/
 **`main/` files** (the `(main)` layout's components, one per line):
 - `TaskPanel.svelte` — the task panel over the tab, shallow route on `page.state.taskId`
 - `TaskView.svelte` — the task page: title, timer, delete; the desktop layout, switching to `PhoneTask` on the phone
+- `CrossDayTaskView.svelte` — the selected task of the Tasks view: rename everywhere, tags on every day, hide, merge into, split off, the days with their notes, the confirmation dialogs
 - `TaskFields.svelte` — property rows, tracked times and description, shared by `TaskView` and `PhoneTask`; `phone` prop
 - `OopsPopup.svelte`
 - `BreakBox.svelte` — the box at the bottom left above the timeline with the day's total break time and number of breaks (see Break box under Daily)
@@ -720,6 +745,7 @@ src/
 - **Tag colours are synced.** `NEW_TAG_COLORS` in `src/lib/tagColors.ts` must equal `TAG_COLORS` in `store/task.rs`; `tagColors.test.ts` checks it, and the e2e helpers pass the TS list to the fake.
 - **Tag picker split.** `src/lib/tagPicker.ts` holds the pure key-press rules (`tagKeyAction`, tested in `tagPicker.test.ts`). `src/lib/components/shared/TagPicker.svelte` holds the search state, the matches and the DOM, and calls `tagKeyAction` on each key.
 - **Renames always go through `renameTask`** (`src/lib/rename.ts`): the rename dialog, the title fields and the timeline menu all call it, so the same-day merge question is never skipped.
+- **The title key is one rule.** `crossday::title_key` (Rust) and `normalizeTitle` (`taskSuggest.ts`) both trim, collapse inner whitespace and lower-case; the cross-day grouping, hidden names and suggestions use it. (The day-twin rule below only trims and lower-cases; the cross-day operations write one exact title, so both rules agree on what they produce.) The e2e fake mirrors the cross-day commands (`retitleEverywhere`, `mergeDayTwins`).
 - **Day names are unique, after every operation.** A day's tasks have unique names (trimmed, case-insensitive): `changes::normalise` runs `Store::merge_day_twins` after any operation (a move to another day, an import, old data), `find_day_twin` in `store/merge.rs` and `renameTask` find the twin. Undated tasks and breaks are exempt.
 
 ---
