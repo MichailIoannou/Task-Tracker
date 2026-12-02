@@ -23,6 +23,7 @@
 // - No midnight rollover: a timer running past midnight is not split (day.rs `roll_over`).
 // - No normalise pass: timeline edits do join touching stretches (through the shared rules), but other edits do not, and the day start is trimmed but the late-start lead-in (`late_secs`) is not kept
 //   (changes.rs `normalise`, which the Rust `apply` runs after every operation).
+// - Cross-day operations announce no timer change for a renamed timed task and log nothing (crossday.rs `record`).
 // - Nothing is written when a timer starts (Rust writes the open stretch when the timer stops): an edit of
 //   an open block with no saved stretch only moves the timer's elapsed time (as Rust's `set_start`).
 
@@ -32,6 +33,8 @@ import type { EditResult, RuleBlock } from '../src/lib/timelineRules';
 export interface Fixture {
 	tasks: Task[];
 	tags: Tag[];
+	/** Title keys hidden from autocomplete (`hiddenTitles` in data.json). */
+	hiddenTitles?: string[];
 	day?: DayTracker | null;
 }
 
@@ -50,6 +53,7 @@ export interface FakeOptions {
 export interface FakeHandle {
 	tasks: Task[];
 	tags: Tag[];
+	hiddenTitles: string[];
 	timer: Timer | null;
 	day: DayTracker | null;
 	/** Every command the page invoked, in order (plugin:event traffic left out). */
@@ -230,6 +234,7 @@ export function installFakeBackend({
 	let dragAsText = false;
 	let autoBreak = { onLock: true, onIdle: true, idleMins: 10 };
 	const state = {
+		hiddenTitles: clone(fixture.hiddenTitles ?? []) as string[],
 		tasks: clone(fixture.tasks) as Task[],
 		tags: clone(fixture.tags) as Tag[],
 		timer: null as Timer | null,
@@ -476,6 +481,57 @@ export function installFakeBackend({
 		emit('task-updated', task);
 	};
 
+	// --- cross-day tasks (crossday.rs) ---
+	/** Rust `title_key`: trimmed, inner whitespace collapsed, lower-cased. */
+	const titleKey = (title: string) => String(title).trim().replace(/\s+/g, ' ').toLowerCase();
+	const members = (key: string) =>
+		key ? state.tasks.filter((t) => titleKey(t.title) === key && !isBreakTask(t)) : [];
+	/** Undated first, then the newest date (Rust `members_newest_first`). */
+	const newestFirst = (list: Task[]) =>
+		[...list].sort((a, b) =>
+			!a.date || !b.date
+				? (a.date ? 1 : 0) - (b.date ? 1 : 0)
+				: a.date < b.date
+					? 1
+					: a.date > b.date
+						? -1
+						: 0
+		);
+	const retitle = (list: Task[], title: string) => {
+		for (const t of list.filter((t) => t.title !== title)) {
+			t.title = title;
+			t.updatedAt = now();
+			emit('task-updated', t);
+		}
+	};
+	/** Rust `merge_day_twins` (run by `normalise`): a day's same-named tasks become the earliest one. */
+	const mergeDayTwins = () => {
+		const first = new Map<string, Task>();
+		for (const t of [...state.tasks]) {
+			if (!t.date || isBreakTask(t)) continue;
+			const k = `${t.date}|${t.title.trim().toLowerCase()}`;
+			const kept = first.get(k);
+			if (kept) handlers.merge_tasks({ keepId: kept.id, absorbedId: t.id });
+			else first.set(k, t);
+		}
+	};
+	/** Rust `retitle_everywhere`: `from`'s days and the days of the task already named `title` get `title`; a hidden `from` hands its state to a new name. */
+	const retitleEverywhere = (from: string, title: string) => {
+		const to = titleKey(title);
+		const list = members(from);
+		if (to !== from) {
+			const target = members(to);
+			if (state.hiddenTitles.includes(from)) {
+				state.hiddenTitles = state.hiddenTitles.filter((k) => k !== from);
+				if (!target.length) state.hiddenTitles.push(to);
+				emit('hidden-titles-changed', state.hiddenTitles);
+			}
+			list.push(...target);
+		}
+		retitle(list, title);
+		mergeDayTwins();
+	};
+
 	const handlers: Record<string, (a: any) => unknown> = {
 		get_tasks: () => clone(state.tasks),
 		// Mirrors stats.rs: breaks and Track-off tags are left out of the tracked sums.
@@ -602,6 +658,68 @@ export function installFakeBackend({
 			emit('task-updated', keep);
 			emit('task-deleted', absorbedId);
 			return clone(keep);
+		},
+		// Cross-day tasks (crossday.rs): every non-break task with the same title key is one task.
+		get_hidden_titles: () => clone(state.hiddenTitles),
+		get_task_days: ({ title }) =>
+			newestFirst(members(titleKey(title))).map((t) => ({
+				id: t.id,
+				date: t.date,
+				status: t.status,
+				trackedSecs: t.trackedSecs,
+				duration: t.duration,
+				description: t.description,
+				tagIds: t.tagIds
+			})),
+		rename_task_everywhere: ({ title, newTitle }) => {
+			const next = String(newTitle).trim();
+			if (!next) throw 'a task needs a name';
+			const from = titleKey(title);
+			const n = members(from).length;
+			if (!n) throw `no task named "${String(title).trim()}"`;
+			retitleEverywhere(from, next);
+			return n;
+		},
+		merge_tasks_everywhere: ({ keepTitle, absorbedTitle }) => {
+			const [keep, gone] = [titleKey(keepTitle), titleKey(absorbedTitle)];
+			if (keep === gone) throw 'cannot merge a task into itself';
+			const kept = newestFirst(members(keep))[0];
+			const n = members(gone).length;
+			if (!kept || !n) throw 'no such task';
+			retitleEverywhere(gone, kept.title);
+			return n;
+		},
+		split_task_days: ({ ids, newTitle }) => {
+			const next = String(newTitle).trim();
+			if (!next) throw 'a task needs a name';
+			const list = (ids as string[]).map((id) => find(id));
+			if (
+				!list.length ||
+				list.some((t) => !t || isBreakTask(t) || titleKey(t.title) === titleKey(next))
+			)
+				throw 'cannot split these days off under that name';
+			retitle(list as Task[], next);
+			mergeDayTwins();
+			return list.length;
+		},
+		set_tag_everywhere: ({ title, tagId, on }) => {
+			if (!state.tags.some((g) => g.id === tagId)) throw 'tag not found';
+			if (tagId === breakTagId) throw "the Break tag cannot be set on a task's days";
+			const list = members(titleKey(title)).filter((t) => t.tagIds.includes(tagId) !== on);
+			for (const t of list) {
+				t.tagIds = on ? [...t.tagIds, tagId] : t.tagIds.filter((g) => g !== tagId);
+				t.updatedAt = now();
+				emit('task-updated', t);
+			}
+			return list.length;
+		},
+		set_task_hidden: ({ title, hidden }) => {
+			const key = titleKey(title);
+			if (hidden === state.hiddenTitles.includes(key)) return;
+			state.hiddenTitles = hidden
+				? [...state.hiddenTitles, key]
+				: state.hiddenTitles.filter((k) => k !== key);
+			emit('hidden-titles-changed', state.hiddenTitles);
 		},
 		move_task: ({ id, beforeId }) => {
 			const task = find(id);
@@ -902,6 +1020,9 @@ export function installFakeBackend({
 		},
 		get tags() {
 			return state.tags;
+		},
+		get hiddenTitles() {
+			return state.hiddenTitles;
 		},
 		get timer() {
 			return state.timer;

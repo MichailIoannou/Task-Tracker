@@ -9,11 +9,21 @@
 	import PhoneTask from '$lib/components/phone/PhoneTask.svelte';
 	import { isPhone } from '$lib/platform';
 	import { commitTitle } from '$lib/rename';
-	import { loaded, tasks } from '$lib/stores/tasks';
+	import { loaded, tags, tasks } from '$lib/stores/tasks';
+	import { isBreakTask } from '$lib/constants';
+	import { normalizeTitle } from '$lib/taskSuggest';
 
 	let { id, ongone }: { id: string; ongone: () => void } = $props();
 
 	const task = $derived($tasks.find((t) => t.id === id));
+
+	// The cross-day task it belongs to: every task with its name (see crossDay.ts).
+	const key = $derived(task ? normalizeTitle(task.title) : '');
+	const usedOn = $derived(
+		task && !isBreakTask(task, $tags)
+			? $tasks.filter((t) => normalizeTitle(t.title) === key && !isBreakTask(t, $tags)).length
+			: 0
+	);
 
 	let deleteOpen = $state(false);
 	let shown = false;
@@ -49,6 +59,14 @@
 				placeholder="Untitled"
 				class="w-full rounded-md bg-transparent px-2 text-4xl font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
 			/>
+
+			{#if usedOn > 1}
+				<a
+					href="/tasks?task={encodeURIComponent(key)}"
+					class="-mt-4 px-2 text-sm text-muted-foreground underline-offset-4 hover:underline"
+					>Used on {usedOn} days · manage across days</a
+				>
+			{/if}
 
 			<TaskFields {task} />
 		</div>
