@@ -58,10 +58,10 @@ Logs: `renamed "A" to "B" on 5 days`, `merged "A" into "B" (3 days)`, `split 2 d
 
 ## 4. Frontend
 
-- `src/lib/crossDay.ts` (pure, tested): `crossDayTasks(tasks, tags, hidden)` groups the non-break tasks by key into `{ key, title, days (Task[], newest first), trackedSecs, lastDate, firstDate, hidden, tagCounts }` sorted by last use; `renameImpact(tasks, tags, key, newTitle)` gives the existing task the new name would merge with and the dates both have; `taskDays` mirrors `get_task_days` for the reactive view.
+- `src/lib/crossDay.ts` (pure, tested): `crossDayTasks(tasks, tags, hidden)` groups the non-break tasks by key into `{ key, title, days (Task[], newest first), trackedSecs, lastDate, firstDate, hidden, tagCounts }` sorted by last use; `renameImpact(list, key, newTitle)` gives the existing task the new name would merge with and the dates both have; each group's `days` are in the order of `get_task_days`, so the view updates from the task events instead of calling it.
 - `hiddenTitles` store in `src/lib/stores/tasks.ts`, loaded with tasks and tags, updated by `hidden-titles-changed`.
 - Autocomplete: `createTaskSuggest` takes `hiddenTitles`; `pastTasks(..., hidden)` leaves hidden names out of the suggestions (TaskQuickAdd, the popup's Start new task). Typing a hidden name in full still copies that task's tags (`exact` is not a suggestion).
-- **Tasks view** (`/tasks`, desktop; a "Manage tasks" button in the header next to Settings, and a "Used on N days — Manage" link on the task page): left, the list of cross-day tasks with a search box and a "Show hidden" switch (title, days, total tracked, last used); right, the selected task:
+- **Tasks view** (`/tasks`, desktop; a "Manage tasks" button in the header next to Settings, and a "Used on N days · manage across days" link on the task page): left, the list of cross-day tasks with a search box and a "Show hidden" switch (title, days, total tracked, last used); right, the selected task:
   - title field + **Rename** (asks before merging with an existing name, listing the days that will be combined),
   - **Tags**: each tag with the number of days carrying it; × removes it from every day, "Add tag to all days" adds one,
   - **Hide from suggestions** switch,
