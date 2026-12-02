@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { crossDayTasks, filterCrossDay, newestFirst, renameImpact, sharedDates } from './crossDay';
+import {
+	crossDayTasks,
+	filterCrossDay,
+	newestFirst,
+	pairKey,
+	recencyGroups,
+	renameImpact,
+	sharedDates,
+	similarTasks,
+	sortCrossDay,
+	usageWeeks
+} from './crossDay';
 import type { Tag, Task } from './types';
 
 const tag = (id: string, name = id): Tag => ({ id, name, color: 'nord8', track: true });
@@ -74,5 +85,107 @@ describe('renameImpact and sharedDates', () => {
 	it('ignores undated days when comparing', () => {
 		const [review, write] = list;
 		expect(sharedDates(write, review)).toEqual(['2026-10-03']);
+	});
+});
+
+describe('sortCrossDay', () => {
+	const list = crossDayTasks(tasks, tags);
+	it('keeps the last-used order', () => {
+		expect(sortCrossDay(list, 'last-used')).toBe(list);
+	});
+	it('orders by name', () => {
+		expect(sortCrossDay(list, 'name').map((t) => t.key)).toEqual([
+			'review',
+			'someday',
+			'write report'
+		]);
+	});
+	it('orders by most tracked, then name', () => {
+		expect(sortCrossDay(list, 'tracked').map((t) => t.key)).toEqual([
+			'write report',
+			'review',
+			'someday'
+		]);
+	});
+});
+
+describe('recencyGroups', () => {
+	it('groups by the last date, relative to today, leaving out empty groups', () => {
+		const list = crossDayTasks(
+			[
+				task('a', 'Now', '2026-10-07'),
+				task('b', 'Week edge', '2026-09-30'),
+				task('c', 'Month', '2026-09-20'),
+				task('d', 'Old', '2026-06-01'),
+				task('e', 'Undated', null)
+			],
+			[]
+		);
+		expect(
+			recencyGroups(list, '2026-10-07').map((g) => [g.label, g.items.map((t) => t.key)])
+		).toEqual([
+			['This week', ['now']],
+			['This month', ['week edge', 'month']],
+			['Older', ['old']],
+			['No date', ['undated']]
+		]);
+		expect(
+			recencyGroups(crossDayTasks([task('a', 'x', null)], []), '2026-10-07').map((g) => g.label)
+		).toEqual(['No date']);
+	});
+});
+
+describe('similarTasks', () => {
+	const list = crossDayTasks(
+		[
+			task('1', 'Standup', '2026-10-01'),
+			task('2', 'Standup', '2026-10-02'),
+			task('3', 'Stadnup', '2026-10-02'),
+			task('4', 'Standups', '2026-10-03'),
+			task('5', 'Daily standup', '2026-10-03'),
+			task('6', 'abc', '2026-10-03'),
+			task('7', 'abd', '2026-10-03')
+		],
+		[]
+	);
+	const of = (key: string, dismissed?: Set<string>) =>
+		similarTasks(
+			list.find((t) => t.key === key)!,
+			list,
+			dismissed
+		).map((t) => t.key);
+	it('finds names one edit or one swap apart, most days first', () => {
+		expect(of('stadnup')).toEqual(['standup']);
+		expect(of('standup').sort()).toEqual(['stadnup', 'standups']);
+		expect(of('daily standup')).toEqual([]);
+	});
+	it('ignores short names', () => {
+		expect(of('abc')).toEqual([]);
+	});
+	it('leaves out dismissed pairs, in either order', () => {
+		expect(of('stadnup', new Set([pairKey('standup', 'stadnup')]))).toEqual([]);
+		expect(pairKey('a', 'b')).toBe(pairKey('b', 'a'));
+	});
+});
+
+describe('usageWeeks', () => {
+	it('gives Monday-first weeks ending with the week of today, summing each day', () => {
+		const weeks = usageWeeks(
+			[
+				task('a', 'x', '2026-10-07', 600),
+				task('b', 'x', '2026-10-07', 60),
+				task('c', 'x', '2026-09-29', 0),
+				task('d', 'x', null, 99)
+			],
+			'2026-10-07',
+			2
+		);
+		expect(weeks).toHaveLength(2);
+		expect(weeks[0][0].date).toBe('2026-09-28');
+		expect(weeks[1][6].date).toBe('2026-10-11');
+		expect(weeks[1][2]).toEqual({ date: '2026-10-07', secs: 660, future: false });
+		expect(weeks[0][1].secs).toBe(0);
+		expect(weeks[0][0].secs).toBeNull();
+		expect(weeks[1][3].future).toBe(true);
 	});
 });

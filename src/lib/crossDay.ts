@@ -1,4 +1,5 @@
 import { isBreakTask } from '$lib/constants';
+import { addDays, startOfWeek } from '$lib/dates';
 import { normalizeTitle } from '$lib/taskSuggest';
 import type { Tag, Task } from '$lib/types';
 
@@ -97,4 +98,96 @@ export function renameImpact(
 	const me = list.find((t) => t.key === key);
 	const target = to !== key ? (list.find((t) => t.key === to) ?? null) : null;
 	return { target, shared: me && target ? sharedDates(me, target) : [] };
+}
+
+/** How the Tasks list is ordered. */
+export type CrossDaySort = 'last-used' | 'name' | 'tracked';
+
+/** `list` in the `sort` order; `crossDayTasks` already gives the last-used order. */
+export function sortCrossDay(list: CrossDayTask[], sort: CrossDaySort): CrossDayTask[] {
+	if (sort === 'last-used') return list;
+	const byName = (a: CrossDayTask, b: CrossDayTask) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+	return [...list].sort(
+		sort === 'name' ? byName : (a, b) => b.trackedSecs - a.trackedSecs || byName(a, b)
+	);
+}
+
+/** The list (in last-used order) in groups by when last used, relative to `today`; empty groups left out. */
+export function recencyGroups(
+	list: CrossDayTask[],
+	today: string
+): { label: string; items: CrossDayTask[] }[] {
+	const weekAgo = addDays(today, -7);
+	const monthAgo = addDays(today, -30);
+	const out = ['This week', 'This month', 'Older', 'No date'].map((label) => ({
+		label,
+		items: [] as CrossDayTask[]
+	}));
+	for (const t of list) {
+		const g = !t.lastDate ? 3 : t.lastDate > weekAgo ? 0 : t.lastDate > monthAgo ? 1 : 2;
+		out[g].items.push(t);
+	}
+	return out.filter((g) => g.items.length);
+}
+
+/** Edit distance with adjacent swaps counted as one edit ("stadnup" is one from "standup"). */
+function editDistance(a: string, b: string): number {
+	const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+	for (let j = 1; j <= b.length; j++) d[0][j] = j;
+	for (let i = 1; i <= a.length; i++)
+		for (let j = 1; j <= b.length; j++) {
+			d[i][j] = Math.min(
+				d[i - 1][j] + 1,
+				d[i][j - 1] + 1,
+				d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+			);
+			if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+				d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+		}
+	return d[a.length][b.length];
+}
+
+/** The key of a pair of tasks, the same in both orders (for "not a duplicate" dismissals). */
+export const pairKey = (a: string, b: string) => (a < b ? `${a}\n${b}` : `${b}\n${a}`);
+
+/**
+ * The other tasks whose names look like a typo of `t`'s (one edit apart, names over 3 characters),
+ * most days first, leaving out pairs in `dismissed` (`pairKey`s).
+ */
+export function similarTasks(
+	t: CrossDayTask,
+	all: CrossDayTask[],
+	dismissed: ReadonlySet<string> = new Set()
+): CrossDayTask[] {
+	if (t.key.length <= 3) return [];
+	return all
+		.filter(
+			(o) =>
+				o.key !== t.key &&
+				o.key.length > 3 &&
+				Math.abs(o.key.length - t.key.length) <= 1 &&
+				!dismissed.has(pairKey(t.key, o.key)) &&
+				editDistance(t.key, o.key) <= 1
+		)
+		.sort((a, b) => b.days.length - a.days.length);
+}
+
+/** One day of the usage calendar: its tracked seconds, null when the task was not used that day. */
+export interface UsageCell {
+	date: string;
+	secs: number | null;
+	future: boolean;
+}
+
+/** The last `weeks` weeks up to `today`, one Monday-first column of 7 cells per week, oldest first. */
+export function usageWeeks(days: Task[], today: string, weeks = 52): UsageCell[][] {
+	const byDate = new Map<string, number>();
+	for (const d of days) if (d.date) byDate.set(d.date, (byDate.get(d.date) ?? 0) + d.trackedSecs);
+	const start = addDays(startOfWeek(today), -(weeks - 1) * 7);
+	return Array.from({ length: weeks }, (_, w) =>
+		Array.from({ length: 7 }, (_, i) => {
+			const date = addDays(start, w * 7 + i);
+			return { date, secs: byDate.get(date) ?? null, future: date > today };
+		})
+	);
 }

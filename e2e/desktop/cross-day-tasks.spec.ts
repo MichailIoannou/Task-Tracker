@@ -62,11 +62,12 @@ test('the header opens the Tasks view, which groups same-named tasks across days
 	await page.getByRole('link', { name: 'Manage tasks' }).click();
 	await expect(page).toHaveURL(/\/tasks/);
 	const list = names(page);
-	await expect(list.getByRole('button')).toHaveCount(4);
+	await expect(list.getByRole('listitem')).toHaveCount(4);
 	await list.getByRole('button', { name: /^Standup/ }).click();
 	await expect(page).toHaveURL(/task=standup/);
-	await expect(selected(page).getByTestId('task-usage')).toContainText('Used on 3 days');
-	await expect(selected(page).getByTestId('task-usage')).toContainText('0:45 tracked');
+	const usage = selected(page).getByTestId('task-usage');
+	await expect(usage).toContainText(/Days used\s*3/);
+	await expect(usage).toContainText(/Tracked\s*0:45/);
 	await expect(selected(page).getByRole('listitem')).toHaveCount(3);
 });
 
@@ -79,7 +80,7 @@ test('renaming everywhere into an existing name asks, then merges the shared day
 	await view.getByRole('button', { name: 'Rename everywhere' }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText('Merge with “Daily standup”?');
-	await expect(dialog).toContainText('1 day has both');
+	await expect(dialog).toContainText('One day has both');
 	await dialog.getByRole('button', { name: 'Rename and merge' }).click();
 
 	await expect(page).toHaveURL(/task=daily(\+|%20)standup/);
@@ -111,11 +112,14 @@ test('a tag is added to and removed from every day', async ({ page }) => {
 
 test('a hidden task leaves the list and the new-task suggestions', async ({ page }) => {
 	await open(page, '/tasks?task=old+project');
-	await selected(page).getByRole('switch', { name: 'Hide from suggestions' }).click();
+	await selected(page).getByRole('button', { name: 'Hide from suggestions' }).click();
 	await expect.poll(() => page.evaluate(() => window.__fake.hiddenTitles)).toEqual(['old project']);
 	await expect(names(page).getByRole('button', { name: /^Old project/ })).toHaveCount(0);
 	await names(page).getByRole('switch', { name: 'Show hidden' }).click();
-	await expect(names(page).getByRole('button', { name: /^Old project/ })).toContainText('hidden');
+	await expect(names(page).getByRole('button', { name: /^Old project/ })).toBeVisible();
+	await expect(
+		selected(page).getByRole('button', { name: 'Hidden from suggestions' })
+	).toHaveAttribute('aria-pressed', 'true');
 
 	// In-app navigation: a reload would start the fake backend again from the fixture.
 	await page.getByRole('link', { name: 'Daily' }).click();
@@ -131,7 +135,8 @@ test('chosen days are split off under a new name', async ({ page }) => {
 	await open(page, '/tasks?task=standup');
 	const view = selected(page);
 	await view.getByRole('checkbox').nth(1).check();
-	await view.getByRole('button', { name: 'Split off 1 day…' }).click();
+	await expect(view.getByText('1 day chosen')).toBeVisible();
+	await view.getByRole('button', { name: 'Split off as a new task…' }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog.getByRole('textbox', { name: 'New name' }).fill('Standup (client)');
 	await dialog.getByRole('button', { name: 'Split off' }).click();
@@ -179,5 +184,65 @@ test('the task page links to the task across days', async ({ page }) => {
 	await open(page, '/task/s1');
 	await page.getByRole('link', { name: /Used on 3 days/ }).click();
 	await expect(page).toHaveURL(/\/tasks\?task=standup/);
-	await expect(selected(page).getByTestId('task-usage')).toContainText('Used on 3 days');
+	await expect(selected(page).getByTestId('task-usage')).toContainText(/Days used\s*3/);
+});
+
+test('chosen days are moved into another task', async ({ page }) => {
+	await open(page, '/tasks?task=standup');
+	const view = selected(page);
+	// Newest first: d3 (s3), d2 (s2), d1 (s1). d2 already has "Daily standup".
+	await view.getByRole('checkbox').nth(1).check();
+	await view.getByRole('button', { name: 'Move to another task…' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Move to' }).click();
+	await page.getByRole('option', { name: 'Daily standup' }).click();
+	await expect(dialog).toContainText('One day has both');
+	await dialog.getByRole('button', { name: 'Move', exact: true }).click();
+	await expect
+		.poll(() =>
+			page.evaluate(
+				(day) => window.__fake.tasks.filter((t) => t.date === day).map((t) => t.title),
+				d2
+			)
+		)
+		.toEqual(['Daily standup']);
+	await expect(view.getByRole('listitem')).toHaveCount(2);
+});
+
+test('a likely duplicate is flagged and merged in one click, or dismissed', async ({ page }) => {
+	await open(page, '/tasks?task=stadnup');
+	await expect(
+		names(page)
+			.getByRole('button', { name: /^Stadnup/ })
+			.getByLabel('Possible duplicate')
+	).toBeVisible();
+	const view = selected(page);
+	await expect(view).toContainText('Looks like a duplicate of “Standup”');
+	await view.getByRole('button', { name: 'Merge into “Standup”' }).click();
+	await expect(page.getByRole('dialog')).toContainText('Merge “Stadnup” into “Standup”?');
+	await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+
+	await names(page)
+		.getByRole('button', { name: /^Standup/ })
+		.click();
+	await expect(view).toContainText('“Stadnup” looks like a duplicate of this task');
+	await view.getByRole('button', { name: 'Not a duplicate' }).click();
+	await expect(view.getByText('looks like a duplicate')).toHaveCount(0);
+	await expect(names(page).getByLabel('Possible duplicate')).toHaveCount(0);
+	expect(await page.evaluate(() => window.__fake.tasks.some((t) => t.id === 'typo'))).toBe(true);
+});
+
+test('the list is grouped by last use and can be sorted by name or time', async ({ page }) => {
+	await open(page);
+	const list = names(page);
+	await expect(list.getByRole('heading', { name: 'This week' })).toBeVisible();
+	await list.getByRole('button', { name: 'Sort: Last used' }).click();
+	await expect(list.getByRole('heading', { level: 2 })).toHaveCount(0);
+	const order = () =>
+		list
+			.getByRole('listitem')
+			.evaluateAll((li) => li.map((l) => l.querySelector('.font-medium')?.textContent?.trim()));
+	expect(await order()).toEqual(['Daily standup', 'Old project', 'Stadnup', 'Standup']);
+	await list.getByRole('button', { name: 'Sort: Name' }).click();
+	expect(await order()).toEqual(['Old project', 'Standup', 'Stadnup', 'Daily standup']);
 });

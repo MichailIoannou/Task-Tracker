@@ -3,6 +3,12 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import NotebookPen from '@lucide/svelte/icons/notebook-pen';
 	import X from '@lucide/svelte/icons/x';
+	import EyeOff from '@lucide/svelte/icons/eye-off';
+	import GitMerge from '@lucide/svelte/icons/git-merge';
+	import Scissors from '@lucide/svelte/icons/scissors';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Plus from '@lucide/svelte/icons/plus';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -19,10 +25,18 @@
 		splitTaskDays
 	} from '$lib/api';
 	import { isBreakTagName } from '$lib/constants';
-	import { renameImpact, sharedDates, type CrossDayTask } from '$lib/crossDay';
+	import {
+		renameImpact,
+		sharedDates,
+		similarTasks,
+		usageWeeks,
+		type CrossDayTask
+	} from '$lib/crossDay';
 	import { formatDate } from '$lib/dates';
+	import { markNotDuplicate, notDuplicates } from '$lib/stores/notDuplicates';
 	import { saveDescription, tags } from '$lib/stores/tasks';
-	import { tagColorClass } from '$lib/tagColors';
+	import { today } from '$lib/stores/today';
+	import { tagBgClass, tagColorClass } from '$lib/tagColors';
 	import { taskHref } from '$lib/taskPanel';
 	import { normalizeTitle } from '$lib/taskSuggest';
 	import { formatSecsHM } from '$lib/utils';
@@ -58,6 +72,9 @@
 		text: string;
 		yes: string;
 		run: () => Promise<void>;
+		from?: { title: string; days: number };
+		to?: { title: string; days: number };
+		shared?: string[];
 	} | null>(null);
 	// The two pickers act on a choice and go back to empty, so the same item can be picked again.
 	let addTag = $state('');
@@ -68,6 +85,8 @@
 	};
 	let splitOpen = $state(false);
 	let splitName = $state('');
+	let moveOpen = $state(false);
+	let moveKey = $state('');
 
 	const others = $derived(all.filter((t) => t.key !== task.key));
 	const total = $derived(task.days.length);
@@ -127,7 +146,10 @@
 					? ` ${both(shared.length)} (their segments, notes and tags are combined): ${dateList(shared)}.`
 					: ''),
 			yes: 'Rename and merge',
-			run: go
+			run: go,
+			from: { title: task.title, days: total },
+			to: { title: target.title, days: target.days.length },
+			shared
 		};
 	}
 
@@ -141,9 +163,29 @@
 				`Every day of “${task.title}” (${days(total)}) takes the name “${target.title}”.` +
 				(shared.length ? ` ${both(shared.length)}: ${dateList(shared)}.` : ''),
 			yes: 'Merge',
+			from: { title: task.title, days: total },
+			to: { title: target.title, days: target.days.length },
+			shared,
 			run: async () => {
 				await mergeTasksEverywhere(target.title, task.title);
 				onselect(target.key);
+			}
+		};
+	}
+
+	function mergeHere(key: string) {
+		const other = others.find((t) => t.key === key);
+		if (!other) return;
+		const shared = sharedDates(task, other);
+		confirm = {
+			title: `Merge “${other.title}” into “${task.title}”?`,
+			text: '',
+			yes: 'Merge',
+			from: { title: other.title, days: other.days.length },
+			to: { title: task.title, days: total },
+			shared,
+			run: async () => {
+				await mergeTasksEverywhere(task.title, other.title);
 			}
 		};
 	}
@@ -165,6 +207,36 @@
 		const ids = chosen;
 		chosen = [];
 		await splitTaskDays(ids, next);
+		// Every day split off: this task is gone, so follow the days.
+		if (ids.length === total) onselect(normalizeTitle(next));
+	}
+
+	function openMove() {
+		moveKey = '';
+		moveOpen = true;
+	}
+
+	const moveTarget = $derived(others.find((t) => t.key === moveKey) ?? null);
+	/** The chosen days' dates the move target already has: each of those ends with one task. */
+	const moveShared = $derived(
+		moveTarget
+			? task.days.flatMap((d) =>
+					chosen.includes(d.id) && d.date && moveTarget.days.some((m) => m.date === d.date)
+						? [d.date]
+						: []
+				)
+			: []
+	);
+
+	async function move(e: SubmitEvent) {
+		e.preventDefault();
+		const target = moveTarget;
+		if (!target) return;
+		moveOpen = false;
+		const ids = chosen;
+		chosen = [];
+		await splitTaskDays(ids, target.title);
+		if (ids.length === total) onselect(target.key);
 	}
 
 	async function answer(yes: boolean) {
@@ -172,185 +244,348 @@
 		confirm = null;
 		if (yes && c) await c.run();
 	}
+
+	const similar = $derived(similarTasks(task, all, $notDuplicates));
+	const shortDay = (d: string) =>
+		formatDate(d, { weekday: 'short', day: 'numeric', month: 'short' });
+	const fmtDay = (d: string | null) =>
+		d ? formatDate(d, { day: 'numeric', month: 'short' }) : '-';
+	/** A year of days, Monday-first week columns, for "When it was used". */
+	const heat = $derived(usageWeeks(task.days, $today));
+	const months = $derived(
+		heat.map((col, i) => {
+			const m = formatDate(col[0].date, { month: 'short' });
+			const prev = i ? formatDate(heat[i - 1][0].date, { month: 'short' }) : '';
+			return m !== prev && i < heat.length - 2 ? m : '';
+		})
+	);
+	const level = (secs: number | null) =>
+		secs === null
+			? 'bg-foreground/8'
+			: secs >= 1800
+				? 'bg-primary'
+				: secs >= 900
+					? 'bg-primary/70'
+					: 'bg-primary/40';
+	const tagsOfDay = (ids: string[]) =>
+		ids.map((id) => $tags.find((t) => t.id === id)).filter((t) => !!t);
 </script>
 
-<div class="flex flex-col gap-4">
-	<form class="flex items-center gap-2" onsubmit={rename}>
-		<Input
-			bind:value={name}
-			aria-label="Task name"
-			class="h-10 text-xl font-semibold md:text-xl"
-			placeholder="Task name"
-		/>
-		<Button type="submit" variant="outline" disabled={!name.trim() || name.trim() === task.title}
-			>Rename everywhere</Button
-		>
-	</form>
-
-	<p class="text-sm text-muted-foreground" data-testid="task-usage">{usage}</p>
-
-	<Card.Root>
-		<Card.Content class="flex flex-col gap-4">
-			<div class="flex flex-col gap-2">
-				<span class="text-sm font-medium">Tags on its days</span>
-				<div class="flex flex-wrap items-center gap-2">
-					{#each tagRows as { tag, count } (tag.id)}
-						<span
-							class="inline-flex items-center gap-1 rounded-md py-0.5 pr-0.5 pl-2 text-xs font-medium {tagColorClass(
-								tag.color
-							)}"
-						>
-							{tag.name}
-							<span class="opacity-75">{count}/{total}</span>
-							<button
-								type="button"
-								class="rounded p-0.5 hover:bg-black/10"
-								aria-label="Remove tag {tag.name} from every day"
-								onclick={() => setTagEverywhere(task.title, tag.id, false)}
-							>
-								<X class="size-3" />
-							</button>
-						</span>
-					{:else}
-						<span class="text-sm text-muted-foreground">No tags.</span>
-					{/each}
-					{#if addable.length}
-						<Select.Root
-							type="single"
-							bind:value={addTag}
-							onValueChange={(id) =>
-								id &&
-								picked(
-									() => (addTag = ''),
-									() => setTagEverywhere(task.title, id, true)
-								)}
-						>
-							<Select.Trigger size="sm" aria-label="Add a tag to every day"
-								>Add to every day…</Select.Trigger
-							>
-							<Select.Content>
-								{#each addable as tag (tag.id)}
-									<Select.Item value={tag.id}>{tag.name}</Select.Item>
-								{/each}
-							</Select.Content>
-						</Select.Root>
-					{/if}
-				</div>
-			</div>
-
-			<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<div class="flex flex-col">
-					<span id="hide-task-label" class="text-sm font-medium">Hide from suggestions</span>
-					<span class="text-xs text-muted-foreground"
-						>Not offered while typing a new task's name. Its days stay as they are.</span
-					>
-				</div>
-				<Switch
-					checked={task.hidden}
-					labelledby="hide-task-label"
-					onchange={(on) => setTaskHidden(task.title, on)}
-				/>
-			</div>
-
-			{#if others.length}
-				<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-					<div class="flex flex-col">
-						<span class="text-sm font-medium">Merge into another task</span>
-						<span class="text-xs text-muted-foreground"
-							>For a duplicate under another name: its days take the other task's name.</span
-						>
-					</div>
-					<Select.Root
-						type="single"
-						bind:value={mergeKey}
-						onValueChange={(key) =>
-							key &&
-							picked(
-								() => (mergeKey = ''),
-								() => mergeInto(key)
-							)}
-					>
-						<Select.Trigger size="sm" aria-label="Merge into another task"
-							>Merge into…</Select.Trigger
-						>
-						<Select.Content>
-							{#each others as t (t.key)}
-								<Select.Item value={t.key}>{t.title}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</div>
+<div class="flex flex-col gap-5 pb-6">
+	<!-- Header: the name is the heading; Rename appears once it is edited. -->
+	<div class="flex items-start gap-3">
+		<form class="flex min-w-0 flex-1 items-center gap-2" onsubmit={rename}>
+			<Input
+				bind:value={name}
+				aria-label="Task name"
+				class="h-11 border-transparent bg-transparent px-2 text-2xl font-semibold shadow-none hover:border-border focus-visible:border-border md:text-2xl dark:bg-transparent"
+				placeholder="Task name"
+			/>
+			{#if name.trim() && name.trim() !== task.title}
+				<Button type="submit">Rename everywhere</Button>
 			{/if}
-		</Card.Content>
-	</Card.Root>
-
-	<div class="flex items-center justify-between gap-2">
-		<h2 class="text-lg font-semibold">Days</h2>
-		<Button variant="outline" size="sm" disabled={!chosen.length} onclick={openSplit}
-			>Split off {chosen.length ? days(chosen.length) : 'days'}…</Button
-		>
-	</div>
-	<ul class="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
-		{#each task.days as day (day.id)}
-			<li class="flex flex-col gap-2 px-3 py-2" aria-label={dayLabel(day.date)}>
-				<div class="flex items-center gap-3">
-					<input
-						type="checkbox"
-						class="size-4 accent-primary"
-						aria-label="Choose {dayLabel(day.date)}"
-						checked={chosen.includes(day.id)}
-						onchange={(e) => toggle(day.id, e.currentTarget.checked)}
-					/>
-					<span class="w-40 shrink-0 text-sm">{dayLabel(day.date)}</span>
-					<StatusBadge status={day.status} />
-					<span class="text-sm text-muted-foreground tabular-nums" title="Tracked"
-						>{formatSecsHM(day.trackedSecs)}</span
+		</form>
+		<div class="flex shrink-0 items-center gap-1 pt-1">
+			<Button
+				variant={task.hidden ? 'secondary' : 'ghost'}
+				size="sm"
+				aria-pressed={task.hidden}
+				onclick={() => setTaskHidden(task.title, !task.hidden)}
+			>
+				<EyeOff />{task.hidden ? 'Hidden from suggestions' : 'Hide from suggestions'}
+			</Button>
+			{#if others.length}
+				<Select.Root
+					type="single"
+					bind:value={mergeKey}
+					onValueChange={(key) =>
+						key &&
+						picked(
+							() => (mergeKey = ''),
+							() => mergeInto(key)
+						)}
+				>
+					<Select.Trigger size="sm" aria-label="Merge into another task"
+						><GitMerge class="size-4" />Merge into…</Select.Trigger
 					>
-					{#if day.title !== task.title}
-						<span class="truncate text-xs text-muted-foreground">as “{day.title}”</span>
-					{/if}
-					<div class="ml-auto flex shrink-0 items-center gap-1">
-						<Button
-							variant={notesOpen === day.id ? 'secondary' : 'ghost'}
-							size="sm"
+					<Select.Content>
+						{#each others as t (t.key)}<Select.Item value={t.key}>{t.title}</Select.Item>{/each}
+					</Select.Content>
+				</Select.Root>
+			{/if}
+		</div>
+	</div>
+
+	{#if similar.length}
+		{@const s = similar[0]}
+		{@const smaller = total <= s.days.length}
+		<div class="flex items-center gap-3 rounded-lg border border-nord13/40 bg-nord13/10 px-4 py-3">
+			<TriangleAlert class="size-4 shrink-0 text-nord13" />
+			<p class="flex-1 text-sm">
+				{#if smaller}
+					Looks like a duplicate of <span class="font-medium">“{s.title}”</span>
+					<span class="text-muted-foreground"
+						>({days(s.days.length)}, last used {fmtDay(s.lastDate)})</span
+					>
+				{:else}
+					<span class="font-medium">“{s.title}”</span> looks like a duplicate of this task
+					<span class="text-muted-foreground"
+						>({days(s.days.length)}, last used {fmtDay(s.lastDate)})</span
+					>
+				{/if}
+			</p>
+			{#if smaller}
+				<Button size="sm" variant="outline" onclick={() => mergeInto(s.key)}
+					><GitMerge />Merge into “{s.title}”</Button
+				>
+			{:else}
+				<Button size="sm" variant="outline" onclick={() => mergeHere(s.key)}
+					><GitMerge />Merge it here</Button
+				>
+			{/if}
+			<Button
+				size="sm"
+				variant="ghost"
+				aria-label="Not a duplicate"
+				title="Not a duplicate"
+				onclick={() => markNotDuplicate(task.key, s.key)}><X /></Button
+			>
+		</div>
+	{/if}
+
+	<!-- Numbers, then the usage strip: when it was used, at a glance. -->
+	<div class="grid grid-cols-4 gap-3" data-testid="task-usage">
+		{#each [{ k: 'Days used', v: String(task.days.length) }, { k: 'Tracked', v: formatSecsHM(task.trackedSecs) }, { k: 'First used', v: fmtDay(task.firstDate) }, { k: 'Last used', v: fmtDay(task.lastDate) }] as stat (stat.k)}
+			<div class="rounded-lg border border-border bg-card px-3 py-2">
+				<div class="text-xs text-muted-foreground">{stat.k}</div>
+				<div class="text-lg font-semibold tabular-nums">{stat.v}</div>
+			</div>
+		{/each}
+	</div>
+	<div
+		class="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3"
+		aria-label="When it was used"
+	>
+		<div class="flex items-center justify-between text-xs text-muted-foreground">
+			<span class="text-sm font-medium text-foreground">When it was used</span>
+			<span class="inline-flex items-center gap-1"
+				>less
+				<span class="size-2.5 rounded-[2px] bg-foreground/8"></span><span
+					class="size-2.5 rounded-[2px] bg-primary/40"
+				></span><span class="size-2.5 rounded-[2px] bg-primary/70"></span><span
+					class="size-2.5 rounded-[2px] bg-primary"
+				></span>
+				more</span
+			>
+		</div>
+		<div class="flex gap-2 overflow-x-auto">
+			<div
+				class="flex flex-col justify-between pt-[1px] pb-[15px] text-[10px] leading-none text-muted-foreground"
+			>
+				<span>Mon</span><span>Thu</span><span>Sun</span>
+			</div>
+			<div class="flex flex-1 flex-col gap-1">
+				<div class="flex gap-[3px]">
+					{#each heat as col, i (i)}
+						<div class="flex flex-col gap-[3px]">
+							{#each col as cell (cell.date)}
+								<span
+									class="size-3 rounded-[2px] {cell.future ? 'bg-transparent' : level(cell.secs)}"
+									title={cell.secs === null
+										? shortDay(cell.date)
+										: `${shortDay(cell.date)} · ${formatSecsHM(cell.secs)}`}
+								></span>
+							{/each}
+						</div>
+					{/each}
+				</div>
+				<div class="flex gap-[3px] text-[10px] leading-none text-muted-foreground">
+					{#each months as m, i (i)}<span class="w-3 shrink-0 overflow-visible whitespace-nowrap"
+							>{m}</span
+						>{/each}
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<!-- Tags across its days: the count shows how many days carry each tag. -->
+	<div class="flex flex-wrap items-center gap-2">
+		<span class="mr-1 text-sm font-medium">Tags</span>
+		{#each tagRows as { tag, count } (tag.id)}
+			<span
+				class="inline-flex items-center gap-1 rounded-md py-0.5 pr-0.5 pl-2 text-xs font-medium {tagColorClass(
+					tag.color
+				)}"
+			>
+				{tag.name}
+				<span class="opacity-75">{count === total ? 'all days' : `${count} of ${total}`}</span>
+				<button
+					type="button"
+					class="rounded p-0.5 hover:bg-black/10"
+					aria-label="Remove tag {tag.name} from every day"
+					onclick={() => setTagEverywhere(task.title, tag.id, false)}><X class="size-3" /></button
+				>
+			</span>
+			{#if count < total}
+				<button
+					type="button"
+					class="text-xs text-muted-foreground underline-offset-2 hover:underline"
+					onclick={() => setTagEverywhere(task.title, tag.id, true)}>add to all</button
+				>
+			{/if}
+		{/each}
+		{#if addable.length}
+			<Select.Root
+				type="single"
+				bind:value={addTag}
+				onValueChange={(id) =>
+					id &&
+					picked(
+						() => (addTag = ''),
+						() => setTagEverywhere(task.title, id, true)
+					)}
+			>
+				<Select.Trigger
+					size="sm"
+					aria-label="Add a tag to every day"
+					class="h-6 border-dashed px-2 text-xs"
+					><Plus class="size-3" />Tag every day</Select.Trigger
+				>
+				<Select.Content>
+					{#each addable as tag (tag.id)}<Select.Item value={tag.id}>{tag.name}</Select.Item>{/each}
+				</Select.Content>
+			</Select.Root>
+		{/if}
+	</div>
+
+	<!-- Days as a table; choosing days brings up the action bar. -->
+	<div class="overflow-hidden rounded-lg border border-border bg-card">
+		<div
+			class="grid grid-cols-[1.5rem_9.5rem_6.5rem_3.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground"
+		>
+			<span></span><span>Day</span><span>Status</span><span class="text-right">Tracked</span><span
+				>Notes</span
+			><span></span>
+		</div>
+		<ul class="flex flex-col divide-y divide-border">
+			{#each task.days as day (day.id)}
+				{@const on = chosen.includes(day.id)}
+				<li class="flex flex-col {on ? 'bg-primary/10' : ''}" aria-label={dayLabel(day.date)}>
+					<div
+						class="grid grid-cols-[1.5rem_9.5rem_6.5rem_3.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 px-3 py-2"
+					>
+						<input
+							type="checkbox"
+							class="size-4 accent-primary"
+							aria-label="Choose {dayLabel(day.date)}"
+							checked={on}
+							onchange={(e) => toggle(day.id, e.currentTarget.checked)}
+						/>
+						<span class="flex flex-col">
+							<span class="text-sm">{day.date ? shortDay(day.date) : 'No date'}</span>
+							{#if day.title !== task.title}<span class="text-xs text-muted-foreground"
+									>as “{day.title}”</span
+								>{/if}
+						</span>
+						<span><StatusBadge status={day.status} /></span>
+						<span class="text-right text-sm tabular-nums">{formatSecsHM(day.trackedSecs)}</span>
+						<button
+							type="button"
+							class="flex min-w-0 items-center gap-2 text-left text-sm"
 							aria-expanded={notesOpen === day.id}
 							aria-label="Notes of {dayLabel(day.date)}"
 							onclick={() => (notesOpen = notesOpen === day.id ? null : day.id)}
 						>
-							<NotebookPen />{day.description.trim() ? 'Notes' : 'Add notes'}
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							href={taskHref(day.id)}
-							aria-label="Open {dayLabel(day.date)}"
+							{#if day.description.trim()}
+								<span class="truncate text-muted-foreground"
+									>{day.description.trim().split('\n')[0]}</span
+								>
+							{:else}
+								<span class="inline-flex items-center gap-1 text-muted-foreground/70"
+									><NotebookPen class="size-3.5" />Add a note</span
+								>
+							{/if}
+						</button>
+						<span class="flex items-center justify-end gap-1">
+							{#each tagsOfDay(day.tagIds) as tag (tag.id)}<span
+									class="size-2 rounded-full {tagBgClass(tag.color)}"
+									title={tag.name}
+								></span>{/each}
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								href={taskHref(day.id)}
+								aria-label="Open {dayLabel(day.date)}"><ExternalLink /></Button
+							>
+						</span>
+					</div>
+					{#if notesOpen === day.id}
+						<div
+							class="mx-3 mb-3 ml-[2.25rem] rounded-md border border-border bg-background/60 px-1 py-1 [&_.block-editor]:min-h-20!"
 						>
-							<ExternalLink />
-						</Button>
-					</div>
-				</div>
-				{#if notesOpen === day.id}
-					<div class="pl-7">
-						<BlockEditor
-							value={day.description}
-							onchange={(d) => saveDescription(day.id, d)}
-							aria-label="Notes of {dayLabel(day.date)}"
-						/>
-					</div>
-				{:else if day.description.trim()}
-					<p class="truncate pl-7 text-xs text-muted-foreground">{day.description.trim()}</p>
-				{/if}
-			</li>
-		{/each}
-	</ul>
+							<BlockEditor
+								value={day.description}
+								onchange={(d) => saveDescription(day.id, d)}
+								aria-label="Notes of {dayLabel(day.date)}"
+							/>
+						</div>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</div>
+	{#if chosen.length}
+		<div
+			class="sticky bottom-3 z-10 flex items-center gap-3 rounded-lg border border-border bg-popover px-3 py-2 shadow-lg"
+		>
+			<span class="text-sm font-medium">{days(chosen.length)} chosen</span>
+			<Button size="sm" onclick={openSplit}><Scissors />Split off as a new task…</Button>
+			{#if others.length}<Button size="sm" variant="outline" onclick={openMove}
+					><ArrowRight />Move to another task…</Button
+				>{/if}
+			<Button size="sm" variant="ghost" class="ml-auto" onclick={() => (chosen = [])}>Clear</Button>
+		</div>
+	{/if}
 </div>
 
 <Dialog.Root open={confirm !== null} onOpenChange={(open) => !open && answer(false)}>
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>{confirm?.title}</Dialog.Title>
-			<Dialog.Description>{confirm?.text} Undo takes it back.</Dialog.Description>
 		</Dialog.Header>
+		{#if confirm?.from && confirm?.to}
+			<div class="flex items-center gap-3">
+				<div class="min-w-0 flex-1 rounded-md border border-border px-3 py-2">
+					<div class="truncate text-sm font-medium">{confirm.from.title}</div>
+					<div class="text-xs text-muted-foreground">{days(confirm.from.days)}</div>
+				</div>
+				<ArrowRight class="size-4 shrink-0 text-muted-foreground" />
+				<div class="min-w-0 flex-1 rounded-md border border-primary/60 bg-primary/10 px-3 py-2">
+					<div class="truncate text-sm font-medium">{confirm.to.title}</div>
+					<div class="text-xs text-muted-foreground">
+						{days(confirm.to.days)} → {days(
+							confirm.from.days + confirm.to.days - (confirm.shared?.length ?? 0)
+						)}
+					</div>
+				</div>
+			</div>
+			{#if confirm.shared?.length}
+				<div class="rounded-md bg-muted px-3 py-2 text-sm">
+					<div class="font-medium">
+						{confirm.shared.length === 1
+							? 'One day has both'
+							: `${confirm.shared.length} days have both`}
+					</div>
+					<div class="text-muted-foreground">
+						{confirm.shared.map((d) => shortDay(d)).join(', ')}: their time, notes and tags are
+						combined into one task.
+					</div>
+				</div>
+			{/if}
+			<p class="text-xs text-muted-foreground">Undo takes it all back in one step.</p>
+		{:else}
+			<Dialog.Description>{confirm?.text} Undo takes it back.</Dialog.Description>
+		{/if}
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => answer(false)}>Cancel</Button>
 			<Button onclick={() => answer(true)}>{confirm?.yes}</Button>
@@ -363,17 +598,73 @@
 		<form class="flex flex-col gap-4" onsubmit={split}>
 			<Dialog.Header>
 				<Dialog.Title>Split off {days(chosen.length)}</Dialog.Title>
-				<Dialog.Description>
-					The chosen days get a new name, so they are no longer “{task.title}”. A name another task
-					already has moves them into that task.
-				</Dialog.Description>
+				<Dialog.Description
+					>These days stop being “{task.title}”. Give them a new name, or the name of an existing
+					task to move them there.</Dialog.Description
+				>
 			</Dialog.Header>
+			<div class="flex flex-wrap gap-1">
+				{#each task.days.filter((d) => chosen.includes(d.id)) as d (d.id)}
+					<span class="rounded-md bg-muted px-2 py-0.5 text-xs"
+						>{d.date ? shortDay(d.date) : 'No date'} · {formatSecsHM(d.trackedSecs)}</span
+					>
+				{/each}
+			</div>
 			<Input bind:value={splitName} aria-label="New name" placeholder="New name" />
+			<p class="text-xs text-muted-foreground">
+				“{task.title}” keeps {days(total - chosen.length)}.
+			</p>
 			<Dialog.Footer>
 				<Button variant="outline" type="button" onclick={() => (splitOpen = false)}>Cancel</Button>
 				<Button type="submit" disabled={!splitName.trim() || normalizeTitle(splitName) === task.key}
-					>Split off</Button
+					><Scissors />Split off</Button
 				>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root bind:open={moveOpen}>
+	<Dialog.Content>
+		<form class="flex flex-col gap-4" onsubmit={move}>
+			<Dialog.Header>
+				<Dialog.Title>Move {days(chosen.length)} to another task</Dialog.Title>
+				<Dialog.Description
+					>These days stop being “{task.title}” and take the name of the task you pick.</Dialog.Description
+				>
+			</Dialog.Header>
+			<div class="flex flex-wrap gap-1">
+				{#each task.days.filter((d) => chosen.includes(d.id)) as d (d.id)}
+					<span class="rounded-md bg-muted px-2 py-0.5 text-xs"
+						>{d.date ? shortDay(d.date) : 'No date'} · {formatSecsHM(d.trackedSecs)}</span
+					>
+				{/each}
+			</div>
+			<Select.Root type="single" bind:value={moveKey}>
+				<Select.Trigger aria-label="Move to" class="w-full"
+					>{moveTarget?.title ?? 'Pick a task'}</Select.Trigger
+				>
+				<Select.Content>
+					{#each others as t (t.key)}<Select.Item value={t.key}>{t.title}</Select.Item>{/each}
+				</Select.Content>
+			</Select.Root>
+			{#if moveShared.length}
+				<div class="rounded-md bg-muted px-3 py-2 text-sm">
+					<div class="font-medium">
+						{moveShared.length === 1 ? 'One day has both' : `${moveShared.length} days have both`}
+					</div>
+					<div class="text-muted-foreground">
+						{moveShared.map((d) => shortDay(d)).join(', ')}: their time, notes and tags are combined
+						into one task.
+					</div>
+				</div>
+			{/if}
+			<p class="text-xs text-muted-foreground">
+				“{task.title}” keeps {days(total - chosen.length)}. Undo takes it back.
+			</p>
+			<Dialog.Footer>
+				<Button variant="outline" type="button" onclick={() => (moveOpen = false)}>Cancel</Button>
+				<Button type="submit" disabled={!moveTarget}><ArrowRight />Move</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>
