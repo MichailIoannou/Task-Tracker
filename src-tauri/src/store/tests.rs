@@ -694,8 +694,10 @@ fn touching_stretches_in_a_loaded_file_are_joined_and_the_timer_follows() {
 #[test]
 fn the_load_merge_reports_what_it_joined() {
     let note = |spans: &[(DateTime<Local>, DateTime<Local>)]| {
-        let mut s = Store::default();
-        s.tasks = vec![with_stretches(spans)];
+        let mut s = Store {
+            tasks: vec![with_stretches(spans)],
+            ..Default::default()
+        };
         s.tasks[0].title = "Loop 1".into();
         s.merge_stretches_noting(None).notes
     };
