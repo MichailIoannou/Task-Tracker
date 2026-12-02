@@ -20,7 +20,7 @@
 	import { formatDate } from '$lib/dates';
 	import { notDuplicates } from '$lib/stores/notDuplicates';
 	import { hiddenTitles, loaded, tags, tasks } from '$lib/stores/tasks';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import { tagBgClass } from '$lib/tagColors';
 	import { formatSecsHM } from '$lib/utils';
 
@@ -54,7 +54,7 @@
 
 	// Last used: grouped like a history. The other orders are one flat list.
 	const groups = $derived(
-		sort === 'last-used' ? recencyGroups(shown, $today) : [{ label: '', items: shown }]
+		sort === 'last-used' ? recencyGroups(shown, today.current) : [{ label: '', items: shown }]
 	);
 
 	const shortDate = (key: string) => formatDate(key, { day: 'numeric', month: 'short' });

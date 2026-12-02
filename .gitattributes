@@ -1,0 +1,25 @@
+# Normalise line endings: text files are stored and checked out with LF on
+# every machine (the repo is developed on both Linux and Windows).
+* text=auto eol=lf
+
+# Windows batch files need CRLF for cmd.exe to parse labels reliably.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: never touch line endings, never diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.bmp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.jar binary
+*.pyc binary
+*.zip binary
+*.pdf binary

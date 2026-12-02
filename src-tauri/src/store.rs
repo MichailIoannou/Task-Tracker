@@ -521,12 +521,8 @@ impl Store {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let text = self.to_json()?;
-        // Write beside the target, then rename: a crash mid-write must not truncate the data file.
-        let mut tmp = path.as_os_str().to_owned();
-        tmp.push(".tmp");
-        let tmp = std::path::PathBuf::from(tmp);
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+        // Write beside the target, flush, then rename: a crash mid-write must not truncate the data file.
+        crate::atomic_write::write(path, text).map_err(|e| e.to_string())
     }
 
     /// Test helper: the stretches of all tasks never overlap (each task's are in order).

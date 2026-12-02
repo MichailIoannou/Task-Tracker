@@ -6,9 +6,9 @@
 	import PhoneWeekly from '$lib/components/phone/PhoneWeekly.svelte';
 	import { tasksInWeek } from '$lib/boardTasks';
 	import { tags, tasks } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { isBreakTask } from '$lib/constants';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import { addDays, formatDate, startOfWeek, todayKey } from '$lib/dates';
 	import { isPhone } from '$lib/platform';
 	import { shownWeekDays, WEEK_GRID_CLASS, weekGridStyle } from '$lib/weekGrid';
@@ -17,7 +17,7 @@
 	let weekStart = $state(startOfWeek(todayKey()));
 
 	const days = $derived(Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)));
-	const currentWeekStart = $derived(startOfWeek($today));
+	const currentWeekStart = $derived(startOfWeek(today.current));
 	const weekTasks = $derived(tasksInWeek($tasks, days));
 	// Days with nothing on them (usually the weekend) give their width to the others. Breaks with no
 	// time are left out, as DayColumn does not show them, so they cannot keep an empty column.
@@ -25,9 +25,9 @@
 		shownWeekDays(
 			days,
 			weekTasks.filter(
-				(t) => !(t.trackedSecs === 0 && $timer?.taskId !== t.id && isBreakTask(t, $tags))
+				(t) => !(t.trackedSecs === 0 && timer.current?.taskId !== t.id && isBreakTask(t, $tags))
 			),
-			$today
+			today.current
 		)
 	);
 

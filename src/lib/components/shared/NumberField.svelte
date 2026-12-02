@@ -22,6 +22,8 @@
 		max?: number;
 		step?: number;
 		id?: string;
+		/** Names the input when there is no `id` for a `<label>`, and always names the
+		 *  steppers ("Increase …"), so several fields on one page can be told apart. */
 		label?: string;
 		/** `decimal` shows a keyboard with a point on the phone. */
 		inputmode?: 'numeric' | 'decimal';
@@ -70,7 +72,7 @@
 	<Button
 		variant="outline"
 		{size}
-		aria-label="Decrease"
+		aria-label={label ? `Decrease ${label}` : 'Decrease'}
 		disabled={value !== null && value <= min}
 		onclick={() => stepBy(-1)}
 	>
@@ -91,7 +93,7 @@
 	<Button
 		variant="outline"
 		{size}
-		aria-label="Increase"
+		aria-label={label ? `Increase ${label}` : 'Increase'}
 		disabled={value !== null && value >= max}
 		onclick={() => stepBy(1)}
 	>

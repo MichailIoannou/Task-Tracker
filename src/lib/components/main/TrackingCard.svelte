@@ -56,6 +56,7 @@
 				<label for="min-segment" class="text-sm">Minimum segment (seconds)</label>
 				<NumberField
 					id="min-segment"
+					label="Minimum segment (seconds)"
 					min={0}
 					max={3600}
 					value={minSegment}
@@ -98,6 +99,7 @@
 				<label for="idle-mins" class="text-sm">Idle time (minutes)</label>
 				<NumberField
 					id="idle-mins"
+					label="Idle time (minutes)"
 					min={1}
 					max={240}
 					value={autoBreak.idleMins}

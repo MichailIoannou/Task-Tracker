@@ -9,18 +9,18 @@
 	import { boardTasks } from '$lib/boardTasks';
 	import { addDays, clock, fromDateKey } from '$lib/dates';
 	import { todayDay } from '$lib/components/phone/viewState';
-	import { day } from '$lib/stores/day';
+	import { day } from '$lib/stores/day.svelte';
 	import BreakBox from '$lib/components/main/BreakBox.svelte';
 	import { tags, tasks } from '$lib/stores/tasks';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import { tooltipProps } from '$lib/tooltip';
 	import { dayRunning } from '$lib/tracking';
 	import PhoneToday from '$lib/components/phone/PhoneToday.svelte';
 	import { isPhone } from '$lib/platform';
 
 	// The day shown; any day but today hides the tracking controls (as on the phone).
-	const date = $derived($todayDay && $todayDay !== $today ? $todayDay : $today);
-	const isToday = $derived(date === $today);
+	const date = $derived($todayDay && $todayDay !== today.current ? $todayDay : today.current);
+	const isToday = $derived(date === today.current);
 	// Weekday as the title, then "10 October 2026" (day, month name, year; no commas).
 	const headerDate = $derived(fromDateKey(date));
 	const weekday = $derived(headerDate.toLocaleDateString('en-GB', { weekday: 'long' }));
@@ -31,7 +31,7 @@
 	const todays = $derived(boardTasks($tasks, date));
 	// Breaks are not listed as tasks; the break box shows them.
 	const listed = $derived(todays.filter((t) => !isBreakTask(t, $tags)));
-	const running = $derived(dayRunning($day));
+	const running = $derived(dayRunning(day.current));
 </script>
 
 {#if isPhone}
@@ -63,9 +63,9 @@
 					<span>{weekday}</span>
 					<span class="text-base font-normal text-muted-foreground">{dateLine}</span>
 				</h1>
-				{#if isToday && $day}
+				{#if isToday && day.current}
 					<span class="text-xs text-muted-foreground/70">
-						Started at {clock(new Date($day.startedAt))}
+						Started at {clock(new Date(day.current.startedAt))}
 					</span>
 				{/if}
 			</div>

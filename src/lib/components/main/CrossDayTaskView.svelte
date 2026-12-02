@@ -35,7 +35,7 @@
 	import { formatDate } from '$lib/dates';
 	import { markNotDuplicate, notDuplicates } from '$lib/stores/notDuplicates';
 	import { saveDescription, tags } from '$lib/stores/tasks';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import { tagBgClass, tagColorClass } from '$lib/tagColors';
 	import { taskHref } from '$lib/taskPanel';
 	import { normalizeTitle } from '$lib/taskSuggest';
@@ -251,7 +251,7 @@
 	const fmtDay = (d: string | null) =>
 		d ? formatDate(d, { day: 'numeric', month: 'short' }) : '-';
 	/** A year of days, Monday-first week columns, for "When it was used". */
-	const heat = $derived(usageWeeks(task.days, $today));
+	const heat = $derived(usageWeeks(task.days, today.current));
 	const months = $derived(
 		heat.map((col, i) => {
 			const m = formatDate(col[0].date, { month: 'short' });

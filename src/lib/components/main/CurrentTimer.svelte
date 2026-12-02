@@ -5,7 +5,7 @@
 	import TrackingDot from '$lib/components/shared/TrackingDot.svelte';
 	import { commitTitle } from '$lib/rename';
 	import { tasks } from '$lib/stores/tasks';
-	import { runningTaskId, timer } from '$lib/stores/timer';
+	import { runningTaskId, timer } from '$lib/stores/timer.svelte';
 	import {
 		canAdjustDuration,
 		canResume,
@@ -14,8 +14,8 @@
 		timerView
 	} from '$lib/tracking';
 
-	const current = $derived($tasks.find((t) => t.id === $runningTaskId));
-	const view = $derived(timerView($timer));
+	const current = $derived($tasks.find((t) => t.id === runningTaskId.current));
+	const view = $derived(timerView(timer.current));
 
 	function saveTitle(e: Event & { currentTarget: HTMLInputElement }) {
 		if (!current) return;
@@ -24,7 +24,7 @@
 </script>
 
 <div class="flex min-w-0 flex-1 items-center gap-x-4">
-	{#if $timer && current}
+	{#if timer.current && current}
 		<!-- The title is as wide as its text (up to 24rem); the progress bar takes the rest of the row. -->
 		<div class="flex max-w-96 min-w-0 shrink items-center gap-2">
 			<!-- The recording dot pauses the running task (also over time); a break's dot resumes the paused task (plain with none). The negative
@@ -32,7 +32,7 @@
 			<TrackingDot
 				tracking={view.tracking}
 				pausable={!view.onBreak}
-				resumable={canResume($timer)}
+				resumable={canResume(timer.current)}
 				class="-m-[9px]"
 			/>
 			<!-- The hidden copy of the title sizes the grid cell, so the input grows with its text. -->

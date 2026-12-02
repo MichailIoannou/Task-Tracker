@@ -4,7 +4,7 @@
 	import { deleteTask } from '$lib/api';
 	import { isBreakTask } from '$lib/constants';
 	import { tags } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import type { Task } from '$lib/types';
 
 	let { task, open = $bindable(false) }: { task: Task; open: boolean } = $props();
@@ -12,7 +12,8 @@
 	// Tracked time stays behind as a break (a task carrying the Break tag is a break and leaves nothing).
 	const isBreak = $derived(isBreakTask(task, $tags));
 	const keepsTime = $derived(
-		!isBreak && (task.trackedSecs > 0 || ($timer?.taskId === task.id && !$timer.isBreak))
+		!isBreak &&
+			(task.trackedSecs > 0 || (timer.current?.taskId === task.id && !timer.current.isBreak))
 	);
 
 	async function confirm() {

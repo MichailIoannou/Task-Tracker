@@ -17,5 +17,9 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     environment: "node",
+    // Keeps transformed modules on disk between runs (Vitest's doctor suggests it): repeated runs skip
+    // most of the transform. The cache is node_modules/.vitest-cache (gone with a reinstall);
+    // `bunx vitest run --clearCache` empties it.
+    fsModuleCache: true,
   },
 });

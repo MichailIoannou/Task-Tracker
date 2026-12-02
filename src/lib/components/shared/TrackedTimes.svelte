@@ -6,7 +6,7 @@
 	import { isBreakTask } from '$lib/constants';
 	import { tags, tasks } from '$lib/stores/tasks';
 	import { taskSpans } from '$lib/timeline';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { formatHM } from '$lib/utils';
 	import type { Task } from '$lib/types';
 
@@ -30,7 +30,7 @@
 	const days = $derived.by(() => {
 		const now = Date.now();
 		const spans = together
-			.flatMap((t) => taskSpans(t, $timer, now))
+			.flatMap((t) => taskSpans(t, timer.current, now))
 			.filter(listedSpan)
 			.sort((a, b) => a.start - b.start);
 		const out: { key: string; label: string; rows: { text: string; time: string }[] }[] = [];

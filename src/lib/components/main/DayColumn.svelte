@@ -6,13 +6,13 @@
 	import { updateTask } from '$lib/api';
 	import { tasks as allTasks, tags } from '$lib/stores/tasks';
 	import { formatDate } from '$lib/dates';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import { draggableTask, taskDropZone } from '$lib/dnd';
 	import { formatTasks } from '$lib/taskText';
 	import { createTasksFromText } from '$lib/textDrop';
 	import { isBreakTask, STATUSES } from '$lib/constants';
 	import { taskHref } from '$lib/taskPanel';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { chronological } from '$lib/order';
 	import { sumHours, tagsOf } from '$lib/totals';
 	import { formatDecimalHours, formatSecsHM } from '$lib/utils';
@@ -20,8 +20,8 @@
 
 	let { date, tasks }: { date: string; tasks: Task[] } = $props();
 
-	const total = $derived(sumHours(tasks, $tags, $timer));
-	const isToday = $derived(date === $today);
+	const total = $derived(sumHours(tasks, $tags, timer.current));
+	const isToday = $derived(date === today.current);
 
 	// The dragged card usually comes from another column, so look it up in the full list.
 	// `status` is set when dropped on a status group, left alone when dropped beside the groups.
@@ -37,10 +37,10 @@
 	// in the break box, and with none taken there is no card. Today's and later days' stay separate cards
 	// while breaks are taken, but those with no time (only planned, or cut at once) are not shown.
 	const breaks = $derived(
-		date < $today
+		date < today.current
 			? chronological(
 					tasks.filter((t) => isBreakTask(t, $tags)),
-					$timer
+					timer.current
 				)
 			: []
 	);
@@ -50,7 +50,7 @@
 		tasks.filter(
 			(t) =>
 				!breaks.includes(t) &&
-				!(t.trackedSecs === 0 && $timer?.taskId !== t.id && isBreakTask(t, $tags))
+				!(t.trackedSecs === 0 && timer.current?.taskId !== t.id && isBreakTask(t, $tags))
 		)
 	);
 
@@ -60,7 +60,7 @@
 			status: value,
 			tasks: chronological(
 				listed.filter((t) => t.status === value),
-				$timer
+				timer.current
 			)
 		}))
 	);
@@ -95,7 +95,7 @@
 				<div class="flex items-center gap-2 text-xs">
 					<StatusBadge status={group.status} />
 					<span class="text-muted-foreground">
-						{formatDecimalHours(sumHours(group.tasks, $tags, $timer))}
+						{formatDecimalHours(sumHours(group.tasks, $tags, timer.current))}
 					</span>
 				</div>
 				<ul class="flex flex-col gap-2">

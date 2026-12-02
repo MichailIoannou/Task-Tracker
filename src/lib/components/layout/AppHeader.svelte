@@ -9,7 +9,7 @@
 	import TimerIcon from '@lucide/svelte/icons/timer';
 	import ListTree from '@lucide/svelte/icons/list-tree';
 	import { showPopup } from '$lib/api';
-	import { day } from '$lib/stores/day';
+	import { day } from '$lib/stores/day.svelte';
 	import { dayRunning } from '$lib/tracking';
 	import TitleBar from './TitleBar.svelte';
 	import { windowDecorated } from '$lib/stores/settings';
@@ -24,7 +24,7 @@
 		</span>{/if}
 	<TabNavigation />
 	<div class="ml-auto flex shrink-0 items-center gap-1">
-		{#if dayRunning($day)}
+		{#if dayRunning(day.current)}
 			<Button
 				variant="ghost"
 				size="icon"
