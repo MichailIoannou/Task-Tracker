@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { addMonths, formatDate, todayKey } from '$lib/dates';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import Calendar from '$lib/components/shared/Calendar.svelte';
 	import PagedTab from '$lib/components/main/PagedTab.svelte';
 	import PeriodNav from '$lib/components/main/PeriodNav.svelte';
@@ -11,7 +11,7 @@
 	import { updateTask } from '$lib/api';
 	import { isPhone } from '$lib/platform';
 	import { tags, tasks } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { dayHours, tasksByDate } from '$lib/totals';
 
 	/** The first day of the month that `key` (a YYYY-MM-DD day) falls in. */
@@ -27,7 +27,7 @@
 
 	// Grouping depends only on the tasks; only the sums read the timer. Same sum as the Weekly day column.
 	const byDate = $derived(tasksByDate($tasks));
-	const totals = $derived(dayHours(byDate, $tags, $timer));
+	const totals = $derived(dayHours(byDate, $tags, timer.current));
 	const monthTasks = $derived($tasks.filter((t) => t.date?.startsWith(month.slice(0, 7))));
 	const dayTasks = $derived($tasks.filter((t) => t.date === selected));
 
@@ -44,12 +44,12 @@
 		<PeriodNav
 			unit="month"
 			title={formatDate(month, { month: 'long', year: 'numeric' })}
-			currentDisabled={month.slice(0, 7) === $today.slice(0, 7)}
+			currentDisabled={month.slice(0, 7) === today.current.slice(0, 7)}
 			onprev={() => (month = addMonths(month, -1))}
 			onnext={() => (month = addMonths(month, 1))}
 			oncurrent={() => {
-				selected = $today;
-				month = monthStart($today);
+				selected = today.current;
+				month = monthStart(today.current);
 			}}
 			bind:page
 			backLabel="Show calendar"

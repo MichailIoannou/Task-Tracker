@@ -3,7 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { addDays, addMonths, formatDate, monthGrid } from '$lib/dates';
 	import { taskDropZone } from '$lib/dnd';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import { cn, formatDecimalHours } from '$lib/utils';
 
 	let {
@@ -73,8 +73,8 @@
 			<Button
 				variant="outline"
 				class={cn(compact && 'h-11')}
-				disabled={month.slice(0, 7) === $today.slice(0, 7)}
-				onclick={() => select($today)}>Go To Current</Button
+				disabled={month.slice(0, 7) === today.current.slice(0, 7)}
+				onclick={() => select(today.current)}>Go To Current</Button
 			>
 			<h1 class={cn('ml-2 font-semibold', compact ? 'min-w-0 truncate text-lg' : 'text-2xl')}>
 				{formatDate(month, { month: compact ? 'short' : 'long', year: 'numeric' })}
@@ -113,7 +113,7 @@
 					mini ? 'h-8 text-xs' : compact ? 'min-h-11' : 'min-h-10',
 					day === selected ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
 					day !== selected && !day.startsWith(month.slice(0, 7)) && 'text-muted-foreground/50',
-					day === $today && 'ring-2 ring-ring',
+					day === today.current && 'ring-2 ring-ring',
 					'data-[drag-over]:bg-muted data-[drag-over]:ring-2 data-[drag-over]:ring-ring'
 				)}
 			>

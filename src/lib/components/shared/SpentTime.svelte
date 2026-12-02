@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { runningTaskId, timer } from '$lib/stores/timer';
+	import { runningTaskId, timer } from '$lib/stores/timer.svelte';
 	import { spentSecs } from '$lib/totals';
 	import { formatSpent } from '$lib/utils';
 	import type { Task } from '$lib/types';
@@ -9,7 +9,10 @@
 
 	const scheduledSecs = $derived(task.duration * 3600);
 	const text = $derived(
-		formatSpent(spentSecs(task, $runningTaskId === task.id ? $timer : null), scheduledSecs)
+		formatSpent(
+			spentSecs(task, runningTaskId.current === task.id ? timer.current : null),
+			scheduledSecs
+		)
 	);
 </script>
 

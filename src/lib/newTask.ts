@@ -1,13 +1,12 @@
-import { get } from 'svelte/store';
 import { createTask, startTimer } from '$lib/api';
 import { todayKey } from '$lib/dates';
-import { timer } from '$lib/stores/timer';
+import { timer } from '$lib/stores/timer.svelte';
 import type { Task } from '$lib/types';
 import { newTaskTiming } from '$lib/tracking';
 
 /** A typed title becomes a task for today, In Progress, with its timer started at once. */
 export async function startNewTask(title: string, tagIds: string[]): Promise<Task> {
-	const { overrunSecs, duration } = newTaskTiming(get(timer));
+	const { overrunSecs, duration } = newTaskTiming(timer.current);
 	const task = await createTask({
 		title,
 		date: todayKey(),

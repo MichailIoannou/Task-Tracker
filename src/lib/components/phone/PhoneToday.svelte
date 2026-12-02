@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { STATUSES } from '$lib/constants';
 	import { tags, tasks } from '$lib/stores/tasks';
-	import { today } from '$lib/stores/today';
-	import { timer } from '$lib/stores/timer';
+	import { today } from '$lib/stores/today.svelte';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { boardTasks } from '$lib/boardTasks';
 	import { addDays } from '$lib/dates';
 	import { chronological } from '$lib/order';
@@ -16,13 +16,13 @@
 	import { todayDay, todayStatus } from './viewState';
 
 	// Same set as the desktop board: the day's tasks plus the unfinished undated ones.
-	const date = $derived($todayDay && $todayDay !== $today ? $todayDay : $today);
-	const isToday = $derived(date === $today);
+	const date = $derived($todayDay && $todayDay !== today.current ? $todayDay : today.current);
+	const isToday = $derived(date === today.current);
 	const todays = $derived(boardTasks($tasks, date));
 	const shown = $derived(
 		chronological(
 			todays.filter((t) => t.status === $todayStatus),
-			$timer
+			timer.current
 		)
 	);
 	const label = $derived(STATUSES.find((s) => s.value === $todayStatus)?.label);
@@ -37,7 +37,7 @@
 		<div class="flex items-baseline justify-between px-1">
 			<h2 class="text-sm font-semibold">{label}</h2>
 			<span class="text-sm text-muted-foreground">
-				{formatDecimalHours(sumHours(shown, $tags, $timer))}
+				{formatDecimalHours(sumHours(shown, $tags, timer.current))}
 			</span>
 		</div>
 		{#each shown as task (task.id)}

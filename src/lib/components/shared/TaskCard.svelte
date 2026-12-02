@@ -5,7 +5,7 @@
 	import DeleteTaskDialog from './DeleteTaskDialog.svelte';
 	import { tags } from '$lib/stores/tasks';
 	import SpentTime from './SpentTime.svelte';
-	import { runningTaskId } from '$lib/stores/timer';
+	import { runningTaskId } from '$lib/stores/timer.svelte';
 	import { tagsOf } from '$lib/totals';
 	import type { Task } from '$lib/types';
 
@@ -13,7 +13,7 @@
 
 	let confirmOpen = $state(false);
 
-	const running = $derived($runningTaskId === task.id);
+	const running = $derived(runningTaskId.current === task.id);
 
 	const taskTags = $derived(tagsOf(task, $tags));
 </script>

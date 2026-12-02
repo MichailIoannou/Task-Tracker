@@ -1,8 +1,8 @@
 <script lang="ts">
 	import TagBadge from '$lib/components/shared/TagBadge.svelte';
 	import { tags } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
-	import { today } from '$lib/stores/today';
+	import { timer } from '$lib/stores/timer.svelte';
+	import { today } from '$lib/stores/today.svelte';
 	import { formatDate } from '$lib/dates';
 	import { dayTagHours } from '$lib/totals';
 	import { formatDecimalHours } from '$lib/utils';
@@ -17,7 +17,7 @@
 	const count = createCountUp(() => (intro ? `${intro}:days` : undefined), { always: true });
 	const progress = $derived(count.value);
 
-	const perDay = $derived(dayTagHours(tasks, days, $tags, $timer));
+	const perDay = $derived(dayTagHours(tasks, days, $tags, timer.current));
 </script>
 
 <!-- The Weekly statistics' top row: hours by tag for each shown day. Its box and grid are the Weekly
@@ -25,7 +25,7 @@
 <div class="shrink-0 rounded-lg border p-3" aria-label="Hours by tag per day" role="region">
 	<div class={WEEK_GRID_CLASS} style={weekGridStyle(days.length)}>
 		{#each perDay as day (day.date)}
-			{@const isToday = day.date === $today}
+			{@const isToday = day.date === today.current}
 			<section
 				data-testid="day-tag-stats"
 				aria-label={formatDate(day.date, { weekday: 'long', month: 'long', day: 'numeric' })}

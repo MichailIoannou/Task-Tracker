@@ -5,7 +5,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { STATUSES } from '$lib/constants';
 	import { addDays } from '$lib/dates';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import type { Task, TaskStatus } from '$lib/types';
 
 	/** The "Move to…" sheet of a task card: status, date, delete. Replaces drag and drop on the phone. */
@@ -17,7 +17,7 @@
 
 	// An undated task is stamped when it becomes In Progress or Done, so "No date" is for Todo / No Status.
 	const canClearDate = $derived(task.status === 'todo' || task.status === 'no-status');
-	const tomorrow = $derived(addDays($today, 1));
+	const tomorrow = $derived(addDays(today.current, 1));
 
 	function setStatus(status: TaskStatus) {
 		open = false;
@@ -61,7 +61,9 @@
 		<section class="flex flex-col gap-1" aria-label="Move to date">
 			<h3 class="text-xs font-medium text-muted-foreground">Move to date</h3>
 			<div class="grid grid-cols-2 gap-2">
-				<Button variant="outline" class={choice} onclick={() => setDate($today)}>Today</Button>
+				<Button variant="outline" class={choice} onclick={() => setDate(today.current)}
+					>Today</Button
+				>
 				<Button variant="outline" class={choice} onclick={() => setDate(tomorrow)}>Tomorrow</Button>
 				{#if canClearDate}
 					<Button variant="outline" class={choice} onclick={() => setDate(null)}>No date</Button>

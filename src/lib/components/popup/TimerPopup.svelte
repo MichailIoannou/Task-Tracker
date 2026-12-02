@@ -10,7 +10,7 @@
 	import { tags, tasks } from '$lib/stores/tasks';
 	import type { Tag } from '$lib/types';
 	import { createTaskSuggest } from '$lib/taskSuggest.svelte';
-	import { runningTaskId, timer } from '$lib/stores/timer';
+	import { runningTaskId, timer } from '$lib/stores/timer.svelte';
 	import { openTaskInMain } from '$lib/windows';
 	import DurationStep from '$lib/components/shared/DurationStep.svelte';
 	import TimerBar from '$lib/components/shared/TimerBar.svelte';
@@ -36,9 +36,9 @@
 	const [send, receive] = crossfade({ duration: 300 });
 
 	// The timer store changes every second; effects must depend on this instead so a tick doesn't re-run them.
-	const taskId = $derived($runningTaskId ?? undefined);
+	const taskId = $derived(runningTaskId.current ?? undefined);
 	const task = $derived($tasks.find((t) => t.id === taskId));
-	const view = $derived(timerView($timer));
+	const view = $derived(timerView(timer.current));
 	// A boolean, so it changes only when tracking starts or stops. `view` is a new object every
 	// tick, and effects that read `view.tracking` would re-run each second and restart the idle hide.
 	const tracking = $derived(view.tracking);
@@ -221,7 +221,7 @@
 		}
 		e.preventDefault();
 		if (action === 'toggle-pause') {
-			const timerAction = currentTimerAction($timer);
+			const timerAction = currentTimerAction(timer.current);
 			if (timerAction === 'resume') resumeTimer();
 			else if (timerAction === 'pause') pauseTimer();
 		} else if (canAdjustDuration(view) && task) {
@@ -252,11 +252,11 @@
 		     margin leaves the 28 px button the dot's own room in the row, so the title stays where it is. -->
 		<TrackingDot
 			tracking={view.tracking}
-			pausable={!!$timer && !view.onBreak}
-			resumable={canResume($timer)}
-			class={$timer && (!view.onBreak || canResume($timer)) ? '-m-[9px]' : ''}
+			pausable={!!timer.current && !view.onBreak}
+			resumable={canResume(timer.current)}
+			class={timer.current && (!view.onBreak || canResume(timer.current)) ? '-m-[9px]' : ''}
 		/>
-		{#if $timer}
+		{#if timer.current}
 			{#key taskId}
 				<button
 					type="button"

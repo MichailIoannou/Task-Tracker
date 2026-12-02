@@ -10,7 +10,7 @@
 	import TagBadge from '$lib/components/shared/TagBadge.svelte';
 	import TimerButton from '$lib/components/shared/TimerButton.svelte';
 	import { tags } from '$lib/stores/tasks';
-	import { runningTaskId } from '$lib/stores/timer';
+	import { runningTaskId } from '$lib/stores/timer.svelte';
 	import { tagsOf } from '$lib/totals';
 	import type { Task } from '$lib/types';
 	import { holdDrag } from './holdDrag';
@@ -33,7 +33,7 @@
 		toast.success(`Moved “${task.title}” to ${status.label}`);
 	}
 
-	const running = $derived($runningTaskId === task.id);
+	const running = $derived(runningTaskId.current === task.id);
 	const taskTags = $derived(tagsOf(task, $tags));
 </script>
 

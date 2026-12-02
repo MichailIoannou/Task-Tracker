@@ -1,7 +1,7 @@
 <script lang="ts">
 	import TagBadge from '$lib/components/shared/TagBadge.svelte';
 	import { tags } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { mergeByTitle, sumHours, tagsOf } from '$lib/totals';
 	import { formatDecimalHours } from '$lib/utils';
 	import type { Task } from '$lib/types';
@@ -10,7 +10,7 @@
 
 	const done = $derived(tasks.filter((t) => t.status === 'done'));
 	const rows = $derived(
-		mergeByTitle(done, $timer).map((row) => ({
+		mergeByTitle(done, timer.current).map((row) => ({
 			...row,
 			tags: tagsOf(row, $tags)
 		}))
@@ -37,7 +37,7 @@
 		</ul>
 		<div class="flex items-baseline justify-between gap-2 border-t pt-2 text-sm font-medium">
 			<span>Total</span>
-			<span class="tabular-nums">{formatDecimalHours(sumHours(done, $tags, $timer))}</span>
+			<span class="tabular-nums">{formatDecimalHours(sumHours(done, $tags, timer.current))}</span>
 		</div>
 	{/if}
 </div>
