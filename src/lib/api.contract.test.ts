@@ -35,13 +35,7 @@ function fakeCommands(src: string): Set<string> {
 /** Registered in Rust, no wrapper in api.ts. */
 const NOT_WRAPPED: string[] = [];
 /** Registered in Rust, no handler in the fake backend. */
-const NOT_FAKED: string[] = [
-	// The fake keeps no edit history (history.rs); no e2e test presses undo or redo.
-	'undo',
-	'redo',
-	// Hides the separate popup window; e2e runs the popup as a page of its own and never dismisses it.
-	'dismiss_popup'
-];
+const NOT_FAKED: string[] = [];
 
 const without = (set: Set<string>, gaps: string[]) =>
 	[...set].filter((c) => !gaps.includes(c)).sort();

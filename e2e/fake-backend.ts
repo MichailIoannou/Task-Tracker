@@ -23,6 +23,9 @@
 // - No midnight rollover: a timer running past midnight is not split (day.rs `roll_over`).
 // - No normalise pass: timeline edits do join touching stretches (through the shared rules), but other edits do not, and the day start is trimmed but the late-start lead-in (`late_secs`) is not kept
 //   (changes.rs `normalise`, which the Rust `apply` runs after every operation).
+// - Undo / redo (history.rs) is a plain snapshot of tasks, tags, day and timer, recorded by the
+//   `DATA_COMMANDS` list below when a command changed any of them: no 100-step cap, and the timer comes back
+//   as it was (Rust carries the seconds run since into a still-timed task). Settings are not part of it, as in Rust.
 // - Nothing is written when a timer starts (Rust writes the open stretch when the timer stops): an edit of
 //   an open block with no saved stretch only moves the timer's elapsed time (as Rust's `set_start`).
 
@@ -476,6 +479,51 @@ export function installFakeBackend({
 		emit('task-updated', task);
 	};
 
+	// --- undo / redo: snapshots of the data, as history.rs keeps (simplified, see the header) ---
+	type Snap = { tasks: Task[]; tags: Tag[]; day: DayTracker | null; timer: Timer | null };
+	const snap = (): Snap =>
+		clone({ tasks: state.tasks, tags: state.tags, day: state.day, timer: state.timer });
+	const undoStack: Snap[] = [];
+	const redoStack: Snap[] = [];
+	// The commands that go through `changes::apply` in Rust and so are recorded there.
+	const DATA_COMMANDS = new Set([
+		'create_task',
+		'update_task',
+		'delete_task',
+		'merge_tasks',
+		'move_task',
+		'create_tag',
+		'update_tag',
+		'delete_tag',
+		'start_timer',
+		'pause_timer',
+		'resume_timer',
+		'resize_stretch',
+		'move_stretch',
+		'delete_stretch',
+		'resize_planned_end',
+		'set_stretch_range',
+		'place_task_at',
+		'add_break_at',
+		'start_day',
+		'stop_day'
+	]);
+	/** Swaps the current data with the newest snapshot of `from`, keeping the current one on `to`. */
+	const step = (from: Snap[], to: Snap[]) => {
+		const target = from.pop();
+		if (!target) return false;
+		to.push(snap());
+		state.tasks = target.tasks;
+		state.tags = target.tags;
+		state.day = target.day;
+		state.timer = target.timer;
+		// Rust's `reload_everything`: the frontend reloads tasks and tags, the day and the timer.
+		emit('tags-changed');
+		announceDay();
+		announceTimer();
+		return true;
+	};
+
 	const handlers: Record<string, (a: any) => unknown> = {
 		get_tasks: () => clone(state.tasks),
 		// Mirrors stats.rs: breaks and Track-off tags are left out of the tracked sums.
@@ -808,8 +856,12 @@ export function installFakeBackend({
 			announceTimer();
 		},
 
+		undo: () => step(undoStack, redoStack),
+		redo: () => step(redoStack, undoStack),
+
 		// Harmless stubs.
 		show_popup: () => null,
+		dismiss_popup: () => null,
 		get_popup_shortcut: () => null, // as on Linux: no built-in key
 		get_popup_monitors: () => [
 			{ name: 'Fake monitor', width: 1920, height: 1080, primary: true, chosen: true }
@@ -885,7 +937,15 @@ export function installFakeBackend({
 		const handler = handlers[cmd];
 		if (!handler) throw `fake backend: no handler for command "${cmd}"`;
 		// A real command reports errors as a rejected string.
-		return handler(args);
+		if (!DATA_COMMANDS.has(cmd)) return handler(args);
+		const before = snap();
+		const result = handler(args);
+		// Recorded only when something changed, as `changes::apply` drops a no-op's snapshot.
+		if (JSON.stringify(before) !== JSON.stringify(snap())) {
+			undoStack.push(before);
+			redoStack.length = 0;
+		}
+		return result;
 	};
 
 	if (options.tick) {
