@@ -103,7 +103,7 @@
 					onchange={(e) => commitTitle(task, e.currentTarget)}
 					aria-label="Title"
 					placeholder="Untitled"
-					class="w-full rounded-md bg-transparent px-2 text-4xl font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+					class="w-full rounded-md bg-transparent px-2 py-1 text-4xl leading-tight font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
 				/>
 				<!-- The same facts as the Tasks page's number tiles, as one line under the name. -->
 				<p
