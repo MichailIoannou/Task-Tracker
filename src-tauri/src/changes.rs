@@ -102,7 +102,9 @@ impl Ctx<'_> {
 /// Runs an operation on the timer and the store: locks timer -> store (the only order anywhere),
 /// lets `f` change them and record into `Changes`, runs `normalise` on the result, saves
 /// `data.json` once (the timer is saved with it when it changed), releases the locks and announces.
-/// `f`'s error is returned after what it had already changed was saved and announced.
+/// `f`'s error is returned after what it had already changed was saved and announced. A failed save
+/// is announced too (memory has changed), logged at error level, emitted as `save-failed` (the main
+/// window shows it as a toast) and returned as the error.
 pub(crate) fn apply<R: Runtime, T>(
     app: &AppHandle<R>,
     f: impl FnOnce(&mut Ctx) -> Result<T, String>,
@@ -149,8 +151,16 @@ fn run<R: Runtime, T>(
     };
     drop(store);
     drop(timer);
-    saved?;
-    announce(app, changes)?;
+    // Memory and the undo history changed whether or not the save worked, so the windows are told
+    // either way; a failed save is then logged, reported to the main window and returned.
+    let announced = announce(app, changes);
+    if let Err(e) = saved {
+        let message = format!("Could not save data.json ({e}). The change is shown but not saved.");
+        logs::record(app, "error", "backend", message.as_str());
+        let _ = app.emit("save-failed", &message);
+        return Err(message);
+    }
+    announced?;
     out
 }
 
@@ -260,4 +270,56 @@ pub(crate) fn notify_current<R: Runtime>(app: &AppHandle<R>, timer: &Option<Time
         .map(|k| k.title.as_str());
     let running = store.day_running(&today_key());
     notify::tracking_changed(app, timer.as_ref(), title, running);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::HistoryState;
+    use crate::store::NewTask;
+    use std::sync::{Arc, Mutex};
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri::Listener;
+
+    #[test]
+    fn a_failed_save_still_announces_and_returns_the_error() {
+        let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+        // A data path under a regular file: creating its folder fails on every platform.
+        let blocker = std::env::temp_dir().join(format!("tt-unwritable-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&blocker, b"").unwrap();
+        app.manage(AppState {
+            store: Mutex::new(Store::default().migrated()),
+            path: blocker.join("data.json"),
+        });
+        app.manage(TimerState(Mutex::new(None)));
+        app.manage(HistoryState::default());
+        let events = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
+        for name in ["task-created", "log-added", "save-failed"] {
+            let events = events.clone();
+            app.listen_any(name, move |e| {
+                events
+                    .lock()
+                    .unwrap()
+                    .push((name.to_string(), e.payload().to_string()));
+            });
+        }
+        let task: NewTask = serde_json::from_value(serde_json::json!({
+            "title": "a", "date": "2026-10-09", "duration": 1.0, "status": "todo", "tagIds": []
+        }))
+        .unwrap();
+        let out = apply(app.handle(), |c| {
+            let (t, _) = c.store.create_or_merge_task(task, c.timer);
+            c.changes.created.push(t);
+            Ok(())
+        });
+        let err = out.unwrap_err();
+        assert!(err.contains("Could not save data.json"), "{err}");
+        assert_eq!(app.state::<AppState>().store.lock().unwrap().tasks.len(), 1);
+        assert_eq!(app.state::<HistoryState>().0.lock().unwrap().sizes(), (1, 0));
+        let events = events.lock().unwrap();
+        let names: Vec<&str> = events.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["task-created", "log-added", "save-failed"]);
+        assert!(events[1].1.contains(r#""level":"error""#), "{}", events[1].1);
+        let _ = std::fs::remove_file(&blocker);
+    }
 }
