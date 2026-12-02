@@ -13,6 +13,7 @@
 	import { tags, tasks } from '$lib/stores/tasks';
 	import { timer } from '$lib/stores/timer.svelte';
 	import { dayHours, tasksByDate } from '$lib/totals';
+	import { splitBreaks } from '$lib/boardTasks';
 
 	/** The first day of the month that `key` (a YYYY-MM-DD day) falls in. */
 	const monthStart = (key: string) => key.slice(0, 8) + '01';
@@ -30,6 +31,8 @@
 	const totals = $derived(dayHours(byDate, $tags, timer.current));
 	const monthTasks = $derived($tasks.filter((t) => t.date?.startsWith(month.slice(0, 7))));
 	const dayTasks = $derived($tasks.filter((t) => t.date === selected));
+	// The day's breaks are one card, in the group of the first taken; a running break stays its own.
+	const split = $derived(splitBreaks(dayTasks, $tags, timer.current, true));
 
 	function reschedule(id: string, date: string) {
 		const task = $tasks.find((t) => t.id === id);
@@ -77,7 +80,8 @@
 								<div>
 									<StatusColumn
 										status={value}
-										tasks={dayTasks.filter((t) => t.status === value)}
+										tasks={split.listed.filter((t) => t.status === value)}
+										breaks={split.taken[0]?.status === value ? split.taken : []}
 										date={selected}
 										compact
 									/>

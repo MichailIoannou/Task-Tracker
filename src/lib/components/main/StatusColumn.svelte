@@ -3,6 +3,7 @@
 	import CompactTask from '$lib/components/shared/CompactTask.svelte';
 	import TaskCard from '$lib/components/shared/TaskCard.svelte';
 	import TimelineMenu from './TimelineMenu.svelte';
+	import BreaksCard from '$lib/components/shared/BreaksCard.svelte';
 	import TaskQuickAdd from '$lib/components/shared/TaskQuickAdd.svelte';
 	import { moveTask, updateTask } from '$lib/api';
 	import { STATUSES } from '$lib/constants';
@@ -25,7 +26,8 @@
 		date,
 		compact = false,
 		reorder = false,
-		intro
+		intro,
+		breaks = []
 	}: {
 		status: TaskStatus;
 		tasks: Task[];
@@ -35,7 +37,10 @@
 		reorder?: boolean;
 		/** Opening animation key (the Today tab): cards fade in oldest first, the hours count up. */
 		intro?: string;
+		/** The day's breaks shown as one card at the end (`splitBreaks`'s `taken`), or none. */
+		breaks?: Task[];
 	} = $props();
+	const breakSecs = $derived(breaks.reduce((sum, t) => sum + t.trackedSecs, 0));
 
 	const count = createCountUp(() => intro);
 	const progress = $derived(count.value);
@@ -98,6 +103,9 @@
 						{/if}
 					</div>
 				{/each}
+				{#if breaks.length}
+					<div role="listitem"><BreaksCard taken={breaks} secs={breakSecs} /></div>
+				{/if}
 			</div>
 		{/snippet}
 	</TimelineMenu>

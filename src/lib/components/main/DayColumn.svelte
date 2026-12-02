@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CompactTask from '$lib/components/shared/CompactTask.svelte';
 	import StatusBadge from '$lib/components/shared/StatusBadge.svelte';
-	import TagBadge from '$lib/components/shared/TagBadge.svelte';
+	import BreaksCard from '$lib/components/shared/BreaksCard.svelte';
 	import TaskQuickAdd from '$lib/components/shared/TaskQuickAdd.svelte';
 	import { updateTask } from '$lib/api';
 	import { tasks as allTasks, tags } from '$lib/stores/tasks';
@@ -10,12 +10,12 @@
 	import { draggableTask, taskDropZone } from '$lib/dnd';
 	import { formatTasks } from '$lib/taskText';
 	import { createTasksFromText } from '$lib/textDrop';
-	import { isBreakTask, STATUSES } from '$lib/constants';
-	import { taskHref } from '$lib/taskPanel';
+	import { STATUSES } from '$lib/constants';
+	import { splitBreaks } from '$lib/boardTasks';
 	import { timer } from '$lib/stores/timer.svelte';
 	import { chronological } from '$lib/order';
-	import { sumHours, tagsOf } from '$lib/totals';
-	import { formatDecimalHours, formatSecsHM } from '$lib/utils';
+	import { sumHours } from '$lib/totals';
+	import { formatDecimalHours } from '$lib/utils';
 	import type { Task, TaskStatus } from '$lib/types';
 
 	let { date, tasks }: { date: string; tasks: Task[] } = $props();
@@ -32,27 +32,11 @@
 			updateTask({ ...task, date, status: status ?? task.status });
 	}
 
-	// A past day's breaks are one card, in the group of the first with tracked time; it opens that one,
-	// whose view shows all the day's breaks (`shownTogether`). Breaks with no time count for nothing, as
-	// in the break box, and with none taken there is no card. Today's and later days' stay separate cards
-	// while breaks are taken, but those with no time (only planned, or cut at once) are not shown.
-	const breaks = $derived(
-		date < today.current
-			? chronological(
-					tasks.filter((t) => isBreakTask(t, $tags)),
-					timer.current
-				)
-			: []
-	);
-	const taken = $derived(breaks.filter((t) => t.trackedSecs > 0));
-	const breakSecs = $derived(taken.reduce((sum, t) => sum + t.trackedSecs, 0));
-	const listed = $derived(
-		tasks.filter(
-			(t) =>
-				!breaks.includes(t) &&
-				!(t.trackedSecs === 0 && timer.current?.taskId !== t.id && isBreakTask(t, $tags))
-		)
-	);
+	// A past day's breaks are one card, in the group of the first with tracked time (`splitBreaks`).
+	// Today's and later days' stay separate cards while breaks are taken.
+	const split = $derived(splitBreaks(tasks, $tags, timer.current, date < today.current));
+	const taken = $derived(split.taken);
+	const listed = $derived(split.listed);
 
 	// Every status group shows, so a card can be dropped on any of them.
 	const groups = $derived(
@@ -105,25 +89,7 @@
 						</li>
 					{/each}
 					{#if taken[0]?.status === group.status}
-						<li
-							data-testid="day-breaks"
-							class="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-card p-2 text-card-foreground transition-colors hover:bg-muted"
-						>
-							<a
-								href={taskHref(taken[0].id)}
-								class="block min-w-0 truncate text-sm font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-							>
-								Breaks
-							</a>
-							<div class="flex flex-wrap items-center gap-1 text-xs">
-								<span class="text-muted-foreground tabular-nums">
-									{formatSecsHM(breakSecs)} · {taken.length}
-								</span>
-								{#each tagsOf(taken[0], $tags) as tag (tag.id)}
-									<TagBadge {tag} />
-								{/each}
-							</div>
-						</li>
+						<li><BreaksCard {taken} secs={split.secs} /></li>
 					{/if}
 				</ul>
 			</div>
