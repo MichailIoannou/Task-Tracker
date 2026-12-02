@@ -1630,3 +1630,79 @@ fn roll_over_is_not_recorded_in_the_undo_history() {
     let g = hs.0.lock().unwrap();
     assert_eq!(g.sizes(), before);
 }
+
+#[test]
+fn an_idle_break_ends_the_task_and_starts_the_break_in_the_past() {
+    let h = Harness::new();
+    let task = h.add_task("Write", 1.0);
+    h.start(&task.id, None);
+    h.advance(secs(40 * 60));
+    h.set_elapsed(40 * 60);
+
+    pause_timer_back_with(h.app.handle(), 10 * 60, "idle").unwrap();
+    let brk = h.timer().unwrap();
+    assert!(brk.is_break);
+    assert_eq!(
+        (brk.elapsed_secs, brk.resume_task_id.as_deref()),
+        (600, Some(task.id.as_str()))
+    );
+    let t = h.task(&task.id).unwrap();
+    assert_eq!(t.tracked_secs, 30 * 60);
+    assert_eq!(t.stretches.last().unwrap().secs(), 30 * 60);
+
+    // Back two minutes later: the break holds the 12 minutes since the input stopped.
+    h.advance(secs(120));
+    h.set_elapsed(720);
+    h.resume();
+    let b = h.breaks();
+    assert_eq!((b.len(), b[0].tracked_secs), (1, 720));
+    assert_eq!(h.timer().unwrap().task_id, task.id);
+}
+
+#[test]
+fn an_idle_break_reaches_back_no_further_than_the_session_and_credits_nothing_then() {
+    let h = Harness::new();
+    let task = h.add_task("Write", 1.0);
+    h.start(&task.id, None);
+    h.advance(secs(5 * 60));
+    h.set_elapsed(5 * 60);
+
+    pause_timer_back_with(h.app.handle(), 10 * 60, "idle").unwrap();
+    let brk = h.timer().unwrap();
+    assert_eq!(
+        (brk.is_break, brk.elapsed_secs, brk.resume_task_id.as_deref()),
+        (true, 300, Some(task.id.as_str()))
+    );
+    assert_eq!(h.task(&task.id).unwrap().tracked_secs, 0);
+}
+
+#[test]
+fn an_idle_break_leaving_less_than_the_minimum_discards_the_session() {
+    let h = Harness::new();
+    h.set_min(60);
+    let task = h.add_task("Write", 1.0);
+    h.start(&task.id, None);
+    h.advance(secs(630));
+    h.set_elapsed(630);
+
+    pause_timer_back_with(h.app.handle(), 600, "idle").unwrap();
+    assert_eq!(h.timer().unwrap().elapsed_secs, 630);
+    assert_eq!(h.task(&task.id).unwrap().tracked_secs, 0);
+}
+
+#[test]
+fn an_idle_break_during_a_break_does_nothing() {
+    let h = Harness::new();
+    let task = h.add_task("Write", 1.0);
+    h.start(&task.id, None);
+    h.set_elapsed(20 * 60);
+    h.pause();
+    let before = h.timer().unwrap();
+    pause_timer_back_with(h.app.handle(), 600, "idle").unwrap();
+    assert_eq!(h.timer().unwrap().task_id, before.task_id);
+    assert_eq!(h.breaks().len(), 1);
+}
+
+fn secs(n: i64) -> chrono::Duration {
+    chrono::Duration::seconds(n)
+}

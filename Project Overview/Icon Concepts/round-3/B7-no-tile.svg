@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect x="402" y="66" width="220" height="104" rx="31.2" fill="#d8dee9"/>
+  <rect x="484" y="160" width="56" height="42" fill="#d8dee9"/>
+  <circle cx="512" cy="600" r="352" fill="#3b4252" stroke="#d8dee9" stroke-width="96"/>
+  <path d="M512 600 L512.0 338.0 A262 262 0 1 1 512.0 338.0 Z" fill="#4c566a"/>
+  <circle cx="512" cy="600" r="262" fill="#4c566a"/>
+  <path d="M512 600 L512.0 338.0 A262 262 0 0 1 712.7 768.4 Z" fill="#5e81ac"/>
+  <path d="M512 600 L712.7 768.4 A262 262 0 0 1 343.6 800.7 Z" fill="#a3be8c"/>
+  <path d="M512 600 L343.6 800.7 A262 262 0 0 1 265.8 510.4 Z" fill="#ebcb8b"/>
+  <line x1="512" y1="600" x2="512.0" y2="336.0" stroke="#3b4252" stroke-width="26"/>
+  <line x1="512" y1="600" x2="714.2" y2="769.7" stroke="#3b4252" stroke-width="26"/>
+  <line x1="512" y1="600" x2="342.3" y2="802.2" stroke="#3b4252" stroke-width="26"/>
+  <line x1="512" y1="600" x2="263.9" y2="509.7" stroke="#3b4252" stroke-width="26"/>
+  <line x1="512" y1="600" x2="327.8" y2="533.0" stroke="#3b4252" stroke-width="88" stroke-linecap="round"/>
+  <line x1="512" y1="600" x2="327.8" y2="533.0" stroke="#eceff4" stroke-width="64" stroke-linecap="round"/>
+  <circle cx="512" cy="600" r="70" fill="#3b4252"/>
+  <circle cx="512" cy="600" r="58" fill="#eceff4"/>
+</svg>

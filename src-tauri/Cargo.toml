@@ -40,6 +40,13 @@ tauri-plugin-single-instance = "2"
 # Windows has no `busctl`; the popup's global key is registered by the app itself (popup.rs).
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-global-shortcut = "2"
+# Automatic breaks (auto_break/windows.rs): idle time and the lock state.
+windows-sys = { version = "0.61", features = ["Win32_System_RemoteDesktop", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse"] }
+
+# Automatic breaks (auto_break/linux.rs): the idle time from the Wayland idle-notify protocol.
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 # Notifications replace the timer popup on mobile; `time` builds their schedule (`Schedule::At`).
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]

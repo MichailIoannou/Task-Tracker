@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- B1 Bolder, bigger: the tile fills the canvas and the stopwatch is scaled up 1.14x about its centre. -->
+  <defs><linearGradient id="bg-B1-bolder" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="0" y="0" width="1024" height="1024" rx="230" fill="url(#bg-B1-bolder)"/>
+  <rect x="1" y="1" width="1022" height="1022" rx="229" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <g transform="translate(512 525) scale(1.14) translate(-512 -525)">
+  <rect x="442" y="138" width="140" height="80" rx="24" fill="#d8dee9"/>
+  <rect x="484" y="208" width="56" height="42" fill="#d8dee9"/>
+  <rect x="719.1" y="296.9" width="92" height="60" rx="20" fill="#d8dee9" transform="rotate(45 765.1 326.9)"/>
+  <circle cx="512" cy="580" r="300" fill="#3b4252" stroke="#d8dee9" stroke-width="64"/>
+  <circle cx="512" cy="580" r="200" fill="none" stroke="#4c566a" stroke-width="84"/>
+  <circle cx="512" cy="580" r="200" fill="none" stroke="#5e81ac" stroke-width="84"
+    stroke-dasharray="433.79 1256.64" stroke-dashoffset="-10.00" transform="rotate(-90 512 580)"/>
+  <circle cx="512" cy="580" r="200" fill="none" stroke="#a3be8c" stroke-width="84"
+    stroke-dasharray="294.16 1256.64" stroke-dashoffset="-463.79" transform="rotate(-90 512 580)"/>
+  <circle cx="512" cy="580" r="200" fill="none" stroke="#ebcb8b" stroke-width="84"
+    stroke-dasharray="224.35 1256.64" stroke-dashoffset="-777.94" transform="rotate(-90 512 580)"/>
+  <line x1="512" y1="580" x2="371.0" y2="528.7" stroke="#eceff4" stroke-width="52" stroke-linecap="round"/>
+  <circle cx="512" cy="580" r="48" fill="#eceff4"/>
+  </g>
+</svg>

@@ -6,7 +6,13 @@
 	import { commitTitle } from '$lib/rename';
 	import { tasks } from '$lib/stores/tasks';
 	import { runningTaskId, timer } from '$lib/stores/timer';
-	import { canAdjustDuration, DURATION_STEP, setRunningDuration, timerView } from '$lib/tracking';
+	import {
+		canAdjustDuration,
+		canResume,
+		DURATION_STEP,
+		setRunningDuration,
+		timerView
+	} from '$lib/tracking';
 
 	const current = $derived($tasks.find((t) => t.id === $runningTaskId));
 	const view = $derived(timerView($timer));
@@ -21,9 +27,14 @@
 	{#if $timer && current}
 		<!-- The title is as wide as its text (up to 24rem); the progress bar takes the rest of the row. -->
 		<div class="flex max-w-96 min-w-0 shrink items-center gap-2">
-			<!-- The recording dot pauses the running task (also over time); a break's dot is plain. The negative
+			<!-- The recording dot pauses the running task (also over time); a break's dot resumes the paused task (plain with none). The negative
 			     margin leaves the 28 px button the dot's own room in the row, so the title stays where it is. -->
-			<TrackingDot tracking={view.tracking} pausable={!view.onBreak} class="-m-[9px]" />
+			<TrackingDot
+				tracking={view.tracking}
+				pausable={!view.onBreak}
+				resumable={canResume($timer)}
+				class="-m-[9px]"
+			/>
 			<!-- The hidden copy of the title sizes the grid cell, so the input grows with its text. -->
 			<div
 				data-value={current.title}

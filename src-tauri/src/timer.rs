@@ -17,6 +17,10 @@ pub struct Timer {
     /// after a restart the duration simply stays.
     #[serde(skip)]
     pub prior_duration: Option<f64>,
+    /// The open block continues a saved stretch of the task (`blocks::continues`): decided when the
+    /// timer starts or its open start is moved, then kept, so the block cannot flip between one joined
+    /// block and two as the whole-second timer makes its computed start wobble.
+    pub continues: bool,
 }
 
 /// A quarter of an hour in seconds (`QUARTER_SECS` in utils.ts).
@@ -42,6 +46,9 @@ pub struct SavedTimer {
     pub is_break: bool,
     #[serde(default)]
     pub resume_task_id: Option<String>,
+    /// `Timer::continues`; None in files from before it was saved (decided again on restore).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues: Option<bool>,
     /// Only read from old files, where a paused timer was kept; it is dropped on restore.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub paused: bool,
@@ -57,6 +64,7 @@ impl SavedTimer {
             elapsed_secs: timer.elapsed_secs,
             is_break: timer.is_break,
             resume_task_id: timer.resume_task_id.clone(),
+            continues: Some(timer.continues),
             paused: false,
             saved_at: now.to_rfc3339(),
         }
@@ -78,6 +86,7 @@ pub fn restore_timer(saved: Option<&SavedTimer>, now: DateTime<Local>, task_exis
         is_break: saved.is_break || saved.resume_task_id.is_some(),
         resume_task_id: saved.resume_task_id.clone(),
         prior_duration: None,
+        continues: saved.continues.unwrap_or(false),
     })
 }
 
@@ -134,6 +143,7 @@ impl Timer {
             is_break: false,
             resume_task_id: None,
             prior_duration: None,
+            continues: false,
         }
     }
 

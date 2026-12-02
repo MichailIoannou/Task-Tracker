@@ -4,11 +4,22 @@
 //! `planTask`, `addPlanned`, `addBreak`.
 
 use super::*;
-use crate::store::TaskStatus;
+use crate::store::{TaskStatus, TOUCH_GAP_MS};
 
 /// The block whose occupied range (its planned part included) holds `at`.
 fn block_at(all: &[Block], at: Time) -> Option<&Block> {
     all.iter().find(|b| b.start <= at && at < b.plan_end)
+}
+
+/// Where a drop or click at `at` begins: at the end of the block that holds `at` when that end is
+/// less than a second away (a saved end sits milliseconds past the minute the pointer rounds to:
+/// 08:51:00.0008 holds a drop at 08:51), otherwise `at`. Never for the running block. The TS mirror
+/// is `freeAt`.
+fn free_at(all: &[Block], at: Time) -> Time {
+    match block_at(all, at) {
+        Some(b) if !b.open && ms(b.plan_end) - ms(at) < TOUCH_GAP_MS => b.plan_end,
+        _ => at,
+    }
 }
 
 /// The start of the first block after `at` (`i64::MAX` when none).
@@ -31,11 +42,11 @@ fn free_end(all: &[Block], at: Time, len_ms: i64) -> i64 {
 /// `timeline/cases.json` is the shared contract both are tested against.
 ///
 /// At or after now it becomes one fully planned block (`plan_task`). In the past it is fully
-/// tracked: the new stretch starts at `at` and lasts the task's remaining time (plan minus tracked; a quarter
-/// hour when none is left), stopping early at the next block that is not a break, at now or at the
+/// tracked: the new stretch starts at `at` and lasts the task's remaining time (plan minus tracked; at least a
+/// quarter hour), stopping early at the next block that is not a break, at now or at the
 /// end of the day. A break is free time: a break dropped onto becomes the stretch (the whole break,
-/// whatever the task), and a break in the way is trimmed or consumed. A task with no time left
-/// dropped onto a stretch of another task starts at the drop and takes a quarter hour from it (at
+/// whatever the task), and a break in the way is trimmed or consumed. A task with less than a quarter
+/// hour left dropped onto a stretch of another task starts at the drop and takes a quarter hour from it (at
 /// most to its end), splitting it when it lies inside. A stretch reaching now makes the task the
 /// running one (its timer starts; `place_task_with` then starts the day). Tracked time follows the
 /// stretch sum. The placed task keeps its plan (`settle`; at least its tracked time): what the stretch
@@ -58,6 +69,7 @@ pub fn place_task(
     let own_running = timer.as_ref().is_some_and(|r| r.times_task(task_id));
     let day = local_date(at);
     let all = blocks(store, timer, now, day);
+    let at = free_at(&all, at);
     let is_break = |b: &Block| store.is_break(&store.tasks[b.task]);
     let hit = block_at(&all, at);
     let task = &store.tasks[ti];
@@ -67,7 +79,7 @@ pub fn place_task(
             .find(|b| b.start > start && (b.open || !is_break(b)))
             .map_or(i64::MAX, |b| ms(b.start))
     };
-    // The block the stretch is cut out of (a stretch of another task with no plan left to steal from).
+    // The block the stretch is cut out of (a stretch of another task, by a task with under a quarter hour left).
     let mut stolen = None;
     let (start, limit) = match hit {
         Some(b) if b.open => return Err("That time is taken".into()),
@@ -80,7 +92,7 @@ pub fn place_task(
         Some(_) if own_running => return Err("The task is already running".into()),
         // Not guarded against a block continued from the day before (the TS rule refuses it): `all`
         // holds only the blocks starting on `day` (`blocks::blocks`), so `hit` is never one of those.
-        Some(b) if left <= 0 && b.task != ti => {
+        Some(b) if left < FALLBACK_SECS && b.task != ti => {
             stolen = Some(b);
             (at, (ms(at) + FALLBACK_SECS * 1000).min(ms(b.end)))
         }
@@ -117,7 +129,10 @@ pub fn place_task(
         let t = &mut store.tasks[ti];
         t.add_span(start, to);
         if let Some(b) = started {
-            *timer = Some(Timer::started(t.id.clone(), &b));
+            let mut started = Timer::started(t.id.clone(), &b);
+            // Decided once, from the open start now (`blocks::continues`).
+            started.continues = t.continued_by(now.fixed_offset()).is_some();
+            *timer = Some(started);
             out.timer = true;
             out.started = true;
         }
@@ -132,7 +147,7 @@ pub fn place_task(
 }
 
 /// Places a task at or after now (`place_task`): one fully planned block `at..end` of its remaining
-/// time (a quarter hour when none is left), stopping at the next block's start or the day's end.
+/// time (at least a quarter hour), stopping at the next block's start or the day's end.
 /// Refused where a block (planned part included) occupies `at` or less than a minute is free. The
 /// block is added by `add_planned`, so the task's plan does not change. The TS mirror is `planTask`.
 fn plan_task(
@@ -145,6 +160,7 @@ fn plan_task(
     let ti = task_index(store, task_id)?;
     let day = local_date(at);
     let all = blocks(store, timer, now.fixed_offset(), day);
+    let at = free_at(&all, at);
     if block_at(&all, at).is_some() {
         return Err("That time is taken".into());
     }
@@ -217,6 +233,7 @@ pub fn add_break(
     let at = time_of(at, "the click")?;
     let past = at < now.fixed_offset();
     let all = crate::blocks::all_blocks(store, timer, now.fixed_offset());
+    let at = free_at(&all, at);
     if block_at(&all, at).is_some() {
         return Err("That time is taken".into());
     }

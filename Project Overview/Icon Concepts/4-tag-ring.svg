@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs><linearGradient id="bg-4-tag-ring" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-4-tag-ring)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <circle cx="512" cy="512" r="290" fill="none" stroke="#4c566a" stroke-width="120"/>
+  <circle cx="512" cy="512" r="290" fill="none" stroke="#5e81ac" stroke-width="120"
+    stroke-dasharray="560.07 1822.12" stroke-dashoffset="-11.00" transform="rotate(-90 512 512)"/>
+  <circle cx="512" cy="512" r="290" fill="none" stroke="#a3be8c" stroke-width="120"
+    stroke-dasharray="408.22 1822.12" stroke-dashoffset="-593.07" transform="rotate(-90 512 512)"/>
+  <circle cx="512" cy="512" r="290" fill="none" stroke="#ebcb8b" stroke-width="120"
+    stroke-dasharray="205.77 1822.12" stroke-dashoffset="-1023.29" transform="rotate(-90 512 512)"/>
+  <circle cx="512" cy="512" r="290" fill="none" stroke="#b48ead" stroke-width="120"
+    stroke-dasharray="256.38 1822.12" stroke-dashoffset="-1251.06" transform="rotate(-90 512 512)"/>
+  <line x1="512" y1="512" x2="338.7949192431123" y2="412" stroke="#eceff4" stroke-width="44" stroke-linecap="round"/>
+  <circle cx="512" cy="512" r="46" fill="#eceff4"/>
+</svg>

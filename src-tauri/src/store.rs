@@ -99,7 +99,7 @@ pub struct Stretch {
     pub plan_end: Option<String>,
 }
 
-/// The stretch spawned for a task with no time left to track (tracked >= plan).
+/// The shortest stretch a placed task spawns: a task with less than this left to track gets this much.
 pub(crate) const FALLBACK_SECS: i64 = crate::timer::QUARTER_SECS as i64;
 
 /// Two stretches of one task this close (or overlapping) are one stretch (`TOUCH_GAP_MS` in timelineRules.ts).
@@ -191,9 +191,10 @@ impl Task {
         (self.duration * 3600.0).round() as i64 - self.tracked_secs as i64
     }
 
-    /// The time to give a placed stretch: `left_secs`, or `FALLBACK_SECS` when none is left.
+    /// The time to give a placed stretch: `left_secs`, at least `FALLBACK_SECS` (a quarter hour), so a
+    /// task with only a few minutes left never spawns a block too small to resize.
     pub(crate) fn remaining_secs(&self) -> i64 {
-        Some(self.left_secs()).filter(|&l| l > 0).unwrap_or(FALLBACK_SECS)
+        self.left_secs().max(FALLBACK_SECS)
     }
 
     /// The seconds in all the stretches.

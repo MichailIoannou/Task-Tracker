@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs><linearGradient id="bg-B5-two-tags" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-B5-two-tags)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="417" y="106" width="190" height="92" rx="27.599999999999998" fill="#d8dee9"/>
+  <rect x="484" y="188" width="56" height="42" fill="#d8dee9"/>
+  <circle cx="512" cy="596" r="330" fill="#3b4252" stroke="#d8dee9" stroke-width="76"/>
+  <circle cx="512" cy="596" r="220" fill="none" stroke="#4c566a" stroke-width="108"/>
+  <circle cx="512" cy="596" r="220" fill="none" stroke="#5e81ac" stroke-width="108"
+    stroke-dasharray="588.36 1382.30" stroke-dashoffset="-13.00" transform="rotate(-90 512 596)"/>
+  <circle cx="512" cy="596" r="220" fill="none" stroke="#a3be8c" stroke-width="108"
+    stroke-dasharray="473.16 1382.30" stroke-dashoffset="-627.36" transform="rotate(-90 512 596)"/>
+  <line x1="512" y1="596" x2="361.6" y2="541.3" stroke="#eceff4" stroke-width="64" stroke-linecap="round"/>
+  <circle cx="512" cy="596" r="58" fill="#eceff4"/>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs><linearGradient id="bg-3-stopwatch-dot" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-3-stopwatch-dot)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="452" y="170" width="120" height="74" rx="24" fill="#d8dee9"/>
+  <rect x="488" y="226" width="48" height="70" fill="#d8dee9"/>
+  <rect x="738" y="268" width="84" height="56" rx="20" fill="#d8dee9" transform="rotate(45 780 296)"/>
+  <circle cx="512" cy="572" r="286" fill="#3b4252" stroke="#d8dee9" stroke-width="52"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#4c566a" stroke-width="52"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#88c0d0" stroke-width="52"
+    stroke-dasharray="855.21 1231.50" stroke-dashoffset="0.00" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="104" fill="#a3be8c" fill-opacity=".25"/>
+  <circle cx="512" cy="572" r="66" fill="#a3be8c"/>
+</svg>

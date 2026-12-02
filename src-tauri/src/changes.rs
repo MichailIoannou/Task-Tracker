@@ -193,6 +193,14 @@ pub(crate) fn normalise(store: &mut Store, timer: &mut Option<Timer>, changes: &
     if store.trim_day_start(timer, now) {
         changes.day = true;
     }
+    // An edit that made a saved stretch touch the open block's start joins them, decided once here
+    // (`blocks::continues`); a joined block is never split by it.
+    if let Some(t) = timer.as_mut().filter(|t| !t.continues) {
+        if crate::blocks::continues(store, t, now.fixed_offset()) {
+            t.continues = true;
+            changes.timer = true;
+        }
+    }
     if changes.timer {
         store.timer = timer.as_ref().map(|t| SavedTimer::capture(t, now));
     }

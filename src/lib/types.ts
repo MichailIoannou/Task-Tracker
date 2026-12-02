@@ -66,6 +66,11 @@ export interface Timer {
 	isBreak: boolean;
 	/** The task that resumes when the break ends; null if nothing was tracked before it. */
 	resumeTaskId: string | null;
+	/**
+	 * The open block continues a saved stretch of the task (`Timer::continues`, decided once by
+	 * `blocks::continues` when the timer starts or its open start moves); absent counts as false.
+	 */
+	continues?: boolean;
 }
 
 export interface DayTracker {

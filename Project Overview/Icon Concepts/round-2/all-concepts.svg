@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3470 760" width="3470" height="760">
+<rect width="3470" height="760" fill="#2e3440"/>
+<g transform="translate(60 60) scale(0.5)">
+  <defs><linearGradient id="bg-A-tag-dial-dot" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-A-tag-dial-dot)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="452" y="170" width="120" height="74" rx="24" fill="#d8dee9"/>
+  <rect x="488" y="226" width="48" height="70" fill="#d8dee9"/>
+  <rect x="738" y="268" width="84" height="56" rx="20" fill="#d8dee9" transform="rotate(45 780 296)"/>
+  <circle cx="512" cy="572" r="286" fill="#3b4252" stroke="#d8dee9" stroke-width="52"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#4c566a" stroke-width="56"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#5e81ac" stroke-width="56"
+    stroke-dasharray="358.29 1231.50" stroke-dashoffset="-9.00" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#a3be8c" stroke-width="56"
+    stroke-dasharray="255.67 1231.50" stroke-dashoffset="-385.29" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#ebcb8b" stroke-width="56"
+    stroke-dasharray="153.04 1231.50" stroke-dashoffset="-658.96" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#b48ead" stroke-width="56"
+    stroke-dasharray="153.04 1231.50" stroke-dashoffset="-830.00" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="105.60000000000001" fill="#a3be8c" fill-opacity=".25"/><circle cx="512" cy="572" r="66" fill="#a3be8c"/>
+</g>
+<text x="316" y="640" fill="#eceff4" font-family="Inter, Segoe UI, sans-serif" font-size="40" font-weight="600" text-anchor="middle">A. Tag dial + dot</text>
+<g transform="translate(630 60) scale(0.5)">
+  <defs><linearGradient id="bg-B-tag-dial-hand" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-B-tag-dial-hand)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="452" y="170" width="120" height="74" rx="24" fill="#d8dee9"/>
+  <rect x="488" y="226" width="48" height="70" fill="#d8dee9"/>
+  <rect x="738" y="268" width="84" height="56" rx="20" fill="#d8dee9" transform="rotate(45 780 296)"/>
+  <circle cx="512" cy="572" r="286" fill="#3b4252" stroke="#d8dee9" stroke-width="52"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#4c566a" stroke-width="56"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#5e81ac" stroke-width="56"
+    stroke-dasharray="358.29 1231.50" stroke-dashoffset="-9.00" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#a3be8c" stroke-width="56"
+    stroke-dasharray="255.67 1231.50" stroke-dashoffset="-385.29" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#ebcb8b" stroke-width="56"
+    stroke-dasharray="153.04 1231.50" stroke-dashoffset="-658.96" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#b48ead" stroke-width="56"
+    stroke-dasharray="153.04 1231.50" stroke-dashoffset="-830.00" transform="rotate(-90 512 572)"/>
+  <line x1="512" y1="572" x2="388.0" y2="526.9" stroke="#eceff4" stroke-width="38" stroke-linecap="round"/>
+  <circle cx="512" cy="572" r="38" fill="#eceff4"/>
+</g>
+<text x="886" y="640" fill="#eceff4" font-family="Inter, Segoe UI, sans-serif" font-size="40" font-weight="600" text-anchor="middle">B. Tag dial + hand</text>
+<g transform="translate(1200 60) scale(0.5)">
+  <defs><linearGradient id="bg-C-ring-body-hand" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-C-ring-body-hand)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="452" y="186" width="120" height="74" rx="24" fill="#d8dee9"/>
+  <rect x="488" y="242" width="48" height="70" fill="#d8dee9"/>
+  <rect x="738" y="268" width="84" height="56" rx="20" fill="#d8dee9" transform="rotate(45 780 296)"/>
+  <circle cx="512" cy="572" r="270" fill="#3b4252" stroke="#4c566a" stroke-width="112"/>
+  <circle cx="512" cy="572" r="270" fill="none" stroke="#5e81ac" stroke-width="112"
+    stroke-dasharray="496.36 1696.46" stroke-dashoffset="-11.00" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="270" fill="none" stroke="#a3be8c" stroke-width="112"
+    stroke-dasharray="354.99 1696.46" stroke-dashoffset="-529.36" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="270" fill="none" stroke="#ebcb8b" stroke-width="112"
+    stroke-dasharray="213.62 1696.46" stroke-dashoffset="-906.35" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="270" fill="none" stroke="#b48ead" stroke-width="112"
+    stroke-dasharray="213.62 1696.46" stroke-dashoffset="-1141.97" transform="rotate(-90 512 572)"/>
+  <line x1="512" y1="572" x2="380.4" y2="524.1" stroke="#eceff4" stroke-width="42" stroke-linecap="round"/>
+  <circle cx="512" cy="572" r="42" fill="#eceff4"/>
+</g>
+<text x="1456" y="640" fill="#eceff4" font-family="Inter, Segoe UI, sans-serif" font-size="40" font-weight="600" text-anchor="middle">C. Ring body + hand</text>
+<g transform="translate(1770 60) scale(0.5)">
+  <defs><linearGradient id="bg-D-ring-body-dot" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-D-ring-body-dot)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="452" y="186" width="120" height="74" rx="24" fill="#d8dee9"/>
+  <rect x="488" y="242" width="48" height="70" fill="#d8dee9"/>
+  <rect x="738" y="268" width="84" height="56" rx="20" fill="#d8dee9" transform="rotate(45 780 296)"/>
+  <circle cx="512" cy="572" r="270" fill="#3b4252" stroke="#4c566a" stroke-width="132"/>
+  <circle cx="512" cy="572" r="270" fill="none" stroke="#5e81ac" stroke-width="132"
+    stroke-dasharray="635.73 1696.46" stroke-dashoffset="-12.00" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="270" fill="none" stroke="#a3be8c" stroke-width="132"
+    stroke-dasharray="400.12 1696.46" stroke-dashoffset="-671.73" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="270" fill="none" stroke="#ebcb8b" stroke-width="132"
+    stroke-dasharray="282.31 1696.46" stroke-dashoffset="-1095.85" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="134.4" fill="#a3be8c" fill-opacity=".25"/><circle cx="512" cy="572" r="84" fill="#a3be8c"/>
+</g>
+<text x="2026" y="640" fill="#eceff4" font-family="Inter, Segoe UI, sans-serif" font-size="40" font-weight="600" text-anchor="middle">D. Ring body + dot</text>
+<g transform="translate(2340 60) scale(0.5)">
+  <defs><linearGradient id="bg-E-live-sweep" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-E-live-sweep)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="452" y="170" width="120" height="74" rx="24" fill="#d8dee9"/>
+  <rect x="488" y="226" width="48" height="70" fill="#d8dee9"/>
+  <rect x="738" y="268" width="84" height="56" rx="20" fill="#d8dee9" transform="rotate(45 780 296)"/>
+  <circle cx="512" cy="572" r="286" fill="#3b4252" stroke="#d8dee9" stroke-width="52"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#5e81ac" stroke-width="56"
+    stroke-dasharray="342.08 1231.50" stroke-dashoffset="0.00" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#a3be8c" stroke-width="56"
+    stroke-dasharray="273.67 1231.50" stroke-dashoffset="-342.08" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#ebcb8b" stroke-width="56"
+    stroke-dasharray="239.46 1231.50" stroke-dashoffset="-615.75" transform="rotate(-90 512 572)"/>
+  <circle cx="327.8" cy="639.0" r="80" fill="#a3be8c" fill-opacity=".25"/><circle cx="327.8" cy="639.0" r="50" fill="#a3be8c"/>
+  <circle cx="512" cy="572" r="30" fill="#d8dee9"/>
+</g>
+<text x="2596" y="640" fill="#eceff4" font-family="Inter, Segoe UI, sans-serif" font-size="40" font-weight="600" text-anchor="middle">E. Live sweep</text>
+<g transform="translate(2910 60) scale(0.5)">
+  <defs><linearGradient id="bg-F-light-tile" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e5e9f0"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-F-light-tile)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#d8dee9" stroke-width="2"/>
+  <rect x="452" y="170" width="120" height="74" rx="24" fill="#2e3440"/>
+  <rect x="488" y="226" width="48" height="70" fill="#2e3440"/>
+  <rect x="738" y="268" width="84" height="56" rx="20" fill="#2e3440" transform="rotate(45 780 296)"/>
+  <circle cx="512" cy="572" r="286" fill="#ffffff" stroke="#2e3440" stroke-width="52"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#d8dee9" stroke-width="56"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#5e81ac" stroke-width="56"
+    stroke-dasharray="358.29 1231.50" stroke-dashoffset="-9.00" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#a3be8c" stroke-width="56"
+    stroke-dasharray="255.67 1231.50" stroke-dashoffset="-385.29" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#ebcb8b" stroke-width="56"
+    stroke-dasharray="153.04 1231.50" stroke-dashoffset="-658.96" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="196" fill="none" stroke="#b48ead" stroke-width="56"
+    stroke-dasharray="153.04 1231.50" stroke-dashoffset="-830.00" transform="rotate(-90 512 572)"/>
+  <circle cx="512" cy="572" r="105.60000000000001" fill="#a3be8c" fill-opacity=".25"/><circle cx="512" cy="572" r="66" fill="#a3be8c"/>
+</g>
+<text x="3166" y="640" fill="#eceff4" font-family="Inter, Segoe UI, sans-serif" font-size="40" font-weight="600" text-anchor="middle">F. Light tile</text>
+</svg>

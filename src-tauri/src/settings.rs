@@ -13,6 +13,30 @@ use tauri::{Manager, Runtime};
 pub const DEFAULT_MIN_SEGMENT_SECS: u64 = 60;
 pub const MAX_MIN_SEGMENT_SECS: u64 = 3600;
 
+/// The automatic breaks (desktop, `auto_break.rs`): a break when the screen is locked (the task
+/// continues on unlock) and one after `idle_mins` without keyboard or mouse input, dated back to
+/// when the input stopped.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AutoBreak {
+    pub on_lock: bool,
+    pub on_idle: bool,
+    pub idle_mins: u64,
+}
+
+pub const DEFAULT_IDLE_MINS: u64 = 10;
+pub const MAX_IDLE_MINS: u64 = 240;
+
+impl Default for AutoBreak {
+    fn default() -> Self {
+        AutoBreak {
+            on_lock: true,
+            on_idle: true,
+            idle_mins: DEFAULT_IDLE_MINS,
+        }
+    }
+}
+
 fn default_min_segment_secs() -> u64 {
     DEFAULT_MIN_SEGMENT_SECS
 }
@@ -42,6 +66,8 @@ pub struct Settings {
     /// A dragged task card also carries its text line, so other programs can take it (a text-file icon shows beside the pointer).
     #[serde(default)]
     pub drag_as_text: bool,
+    #[serde(default)]
+    pub auto_break: AutoBreak,
 }
 
 impl Default for Settings {
@@ -53,6 +79,7 @@ impl Default for Settings {
             skip_recent_animations: true,
             wheel_effect: true,
             drag_as_text: false,
+            auto_break: AutoBreak::default(),
         }
     }
 }
@@ -241,6 +268,24 @@ pub fn set_drag_as_text(state: tauri::State<SettingsState>, on: bool) -> Result<
     state.update(|s| s.drag_as_text = on)
 }
 
+/// The automatic-break settings the watcher reads every round (state, no file read).
+#[cfg(desktop)]
+pub fn auto_break<R: Runtime>(app: &impl Manager<R>) -> AutoBreak {
+    peek(app, |s| s.auto_break).unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn get_auto_break(state: tauri::State<SettingsState>) -> Result<AutoBreak, String> {
+    state.read(|s| s.auto_break)
+}
+
+/// Takes effect within the watcher's next round. The idle time is clamped to 1..=240 minutes.
+#[tauri::command]
+pub fn set_auto_break(state: tauri::State<SettingsState>, value: AutoBreak) -> Result<(), String> {
+    let idle_mins = value.idle_mins.clamp(1, MAX_IDLE_MINS);
+    state.update(|s| s.auto_break = AutoBreak { idle_mins, ..value })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,6 +302,28 @@ mod tests {
         );
         let s: Settings = serde_json::from_str(r#"{"minSegmentSecs":0}"#).unwrap();
         assert_eq!(s.min_segment_secs, 0);
+    }
+
+    #[test]
+    fn auto_break_defaults_on_with_ten_minutes_and_loads_partly() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(
+            s.auto_break,
+            AutoBreak {
+                on_lock: true,
+                on_idle: true,
+                idle_mins: 10
+            }
+        );
+        let s: Settings = serde_json::from_str(r#"{"autoBreak":{"onIdle":false}}"#).unwrap();
+        assert_eq!(
+            s.auto_break,
+            AutoBreak {
+                on_lock: true,
+                on_idle: false,
+                idle_mins: 10
+            }
+        );
     }
 
     #[test]

@@ -108,6 +108,10 @@ export const setPopupMonitor = (name: string | null) => invoke<void>('set_popup_
 /** Seconds: a stretch shorter than this is given to the task switched to (0: off). Saved per device. */
 export const getMinSegmentSecs = () => invoke<number>('get_min_segment_secs');
 export const setMinSegmentSecs = (secs: number) => invoke<void>('set_min_segment_secs', { secs });
+/** Automatic breaks (desktop): on screen lock (the task continues on unlock) and after `idleMins` without input. */
+export type AutoBreak = { onLock: boolean; onIdle: boolean; idleMins: number };
+export const getAutoBreak = () => invoke<AutoBreak>('get_auto_break');
+export const setAutoBreak = (value: AutoBreak) => invoke<void>('set_auto_break', { value });
 
 /** Desktop: the main window's native title bar and borders (default on). Off: the page draws its own bar. Saved per device. */
 export const getNativeDecorations = () => invoke<boolean>('get_native_decorations');

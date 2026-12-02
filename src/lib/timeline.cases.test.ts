@@ -20,7 +20,8 @@ import {
 	fitDuration,
 	TOUCH_GAP_MS,
 	type EditResult,
-	type RuleBlock
+	type RuleBlock,
+	continuesStretch
 } from './timelineRules';
 
 // The table shared with the Rust tests (`timeline/cases.rs`); Rust is the reference.
@@ -88,13 +89,13 @@ const FILE: {
 const CASES = FILE.cases.filter((c) => !c.rustOnly);
 
 /**
- * "HH:MM" or "HH:MM:SS" on 2026-03-10, local time; "+N " before it means N days later, and hour 24
+ * "HH:MM", "HH:MM:SS" or "HH:MM:SS.s" on 2026-03-10, local time; "+N " before it means N days later, and hour 24
  * is the midnight after the day (as in the Rust runner).
  */
 const time = (s: string) => {
 	const [, days = '0', clock] = /^(?:([+-]\d+) )?(.*)$/.exec(s)!;
 	const [h, m, sec] = clock.split(':').map(Number);
-	return new Date(2026, 2, 10 + Number(days), h, m, sec ?? 0).getTime();
+	return new Date(2026, 2, 10 + Number(days), h, m).getTime() + (sec ?? 0) * 1000;
 };
 
 describe('the shared timeline cases', () => {
@@ -146,7 +147,8 @@ describe('the shared timeline cases', () => {
 					plannedSecs: 3600,
 					elapsedSecs: (now - running.start) / 1000 + tasks.get(running.taskId)!.trackedSecs,
 					isBreak: false,
-					resumeTaskId: null
+					resumeTaskId: null,
+					continues: continuesStretch(tasks.get(running.taskId)!, running.start)
 				};
 				const day = time('00:00') + c.op.day * 86_400_000 + 12 * 3_600_000;
 				const got = buildBlocks([...tasks.values()], [], timer, now, now, day).map((b) => ({

@@ -595,12 +595,18 @@ function clipped(n: RuleBlock, to: number): StretchChange {
 
 // ---- Placing a task, a planned block, a break: `timeline/place.rs` -------------------------------
 
-/** The spawned stretch of a task with no time left to track (tracked >= plan): `FALLBACK_SECS`. */
+/** The shortest stretch a placed task spawns (less time left gets this much): `FALLBACK_SECS`. */
 export const FALLBACK_STRETCH = QUARTER;
 
 /** `block_at`: the block whose occupied range (its planned part included) holds `at`. */
 const blockAt = (blocks: RuleBlock[], at: number) =>
 	blocks.find((b) => b.start <= at && at < occ(b));
+
+/** `free_at`: a drop or click within the last second of a block (not the running one) begins at its end. */
+function freeAt(blocks: RuleBlock[], at: number): number {
+	const b = blockAt(blocks, at);
+	return b && !b.running && occ(b) - at < TOUCH_GAP_MS ? occ(b) : at;
+}
 
 /**
  * `place_task` in timeline/place.rs (the rule text is there): places a task's `remaining` time
@@ -616,12 +622,13 @@ export function placeTask(
 	now: number
 ): EditResult {
 	if (at >= now) return planTask(blocks, taskId, remaining, at, now);
+	at = freeAt(blocks, at);
 	const ownRunning = blocks.some((b) => b.running && b.taskId === taskId);
 	const hit = blockAt(blocks, at);
-	const len = remaining > 0 ? remaining : FALLBACK_STRETCH;
+	const len = Math.max(remaining, FALLBACK_STRETCH);
 	const wall = (from: number) =>
 		blocks.find((b) => b.start > from && (b.running || !b.isBreak))?.start ?? Infinity;
-	// The block the stretch is cut out of (a stretch of another task, by a task with no time left).
+	// The block the stretch is cut out of (a stretch of another task, by a task with under a quarter hour left).
 	let stolen: RuleBlock | undefined;
 	let start = at;
 	let limit: number;
@@ -639,7 +646,7 @@ export function placeTask(
 		limit = hit.end;
 	} else if (ownRunning) {
 		return { error: 'The task is already running' };
-	} else if (remaining <= 0 && hit.taskId !== taskId && !hit.continued) {
+	} else if (remaining < FALLBACK_STRETCH && hit.taskId !== taskId && !hit.continued) {
 		// Starts at the drop and takes a quarter hour from the stretch, at most to its end.
 		stolen = hit;
 		limit = Math.min(at + FALLBACK_STRETCH, hit.end);
@@ -691,8 +698,9 @@ export function planTask(
 	now: number
 ): EditResult {
 	if (at < now) return { error: 'Planned time starts now or later' };
+	at = freeAt(blocks, at);
 	if (blockAt(blocks, at)) return { error: 'That time is taken' };
-	const len = remaining > 0 ? remaining : FALLBACK_STRETCH;
+	const len = Math.max(remaining, FALLBACK_STRETCH);
 	const end = freeEnd(blocks, at, len);
 	if (end - at < MIN_BLOCK) return { error: 'There is no room there' };
 	return addPlanned(blocks, taskId, at, end, now);
@@ -728,6 +736,7 @@ export function addBreak(
 	at: number,
 	now: number
 ): { start: number; end: number; planned: boolean } | { error: string } {
+	at = freeAt(blocks, at);
 	if (blockAt(blocks, at)) return { error: 'That time is taken' };
 	const planned = at >= now;
 	const free = freeEnd(blocks, at, ADDED_BREAK);
@@ -753,6 +762,17 @@ function openStart(task: Task, timer: Timer, readAt: number): number {
 	return readAt - Math.max(0, timer.elapsedSecs - task.trackedSecs) * 1000;
 }
 
+/**
+ * Whether an open block starting at `start` continues a saved stretch of `task`: it lies inside one or
+ * within `TOUCH_GAP_MS` after its end (`blocks::continues` in blocks.rs, the owner of the rule). Asked
+ * once, when the timer starts or its open start moves; the answer is `Timer.continues`.
+ */
+export function continuesStretch(task: Task, start: number): boolean {
+	return task.stretches.some(
+		(s) => Date.parse(s.start) <= start && start <= Date.parse(s.end) + TOUCH_GAP_MS
+	);
+}
+
 /** One stretch of a task in epoch milliseconds; `running` for the open one (its end is `now`). */
 export type Span = Pick<
 	TimelineBlock,
@@ -771,7 +791,8 @@ function daySnapped(start: number, end: number): number {
 
 /**
  * Every stretch of `task`, oldest first: the saved ones plus, when it is being timed, the open one
- * derived from the timer (within a second after, or inside, a saved stretch it continues the last such one). The
+ * derived from the timer (when the timer `continues` a saved stretch, it continues the last one starting at or
+ * before its start; never decided from the computed start, which wobbles by up to a second). The
  * open one keeps only its saved plan (as blocks.rs); where the timer reaches its planned time (when that
  * is after now) is its `duePlanEnd`.
  */
@@ -785,14 +806,13 @@ export function taskSpans(task: Task, timer: Timer | null, now: number, readAt =
 	}));
 	if (timer?.taskId === task.id) {
 		const start = openStart(task, timer, readAt);
-		// The last saved stretch it continues, even when a later (planned) one follows (`Task::continued_by`).
-		const last = spans.findLast((s) => start >= s.start && start <= s.end + TOUCH_GAP_MS);
+		// The last saved stretch starting at or before it, even when a later (planned) one follows, when the
+		// timer continues one (`Timer.continues`, as `all_blocks` in blocks.rs).
+		const last = timer.continues ? spans.findLast((s) => s.start <= start) : undefined;
 		// The timer's time still to go is drawn as planned after now (a break has none); it is not saved, so
 		// it is not occupied either (the rules see the saved planEnd only, as blocks.rs).
 		const due = readAt + (timer.plannedSecs - timer.elapsedSecs) * 1000;
 		const duePlanEnd = !timer.isBreak && due > now ? due : undefined;
-		// As `blocks()` in blocks.rs (the single owner of the rule): the open stretch continues the last saved one it starts
-		// inside or within a second after.
 		if (last) {
 			last.end = now;
 			last.running = true;

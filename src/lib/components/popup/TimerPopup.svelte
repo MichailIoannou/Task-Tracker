@@ -18,6 +18,7 @@
 	import TrackingDot from '$lib/components/shared/TrackingDot.svelte';
 	import {
 		canAdjustDuration,
+		canResume,
 		currentTimerAction,
 		DURATION_STEP,
 		stepDuration,
@@ -247,12 +248,13 @@
 		data-tauri-drag-region
 		class="flex h-6 items-center gap-2 transition-opacity duration-150 {dimmed ? 'opacity-0' : ''}"
 	>
-		<!-- The recording dot pauses the running task (also over time); a break's dot is plain. The negative
+		<!-- The recording dot pauses the running task (also over time); a break's dot resumes the paused task (plain with none). The negative
 		     margin leaves the 28 px button the dot's own room in the row, so the title stays where it is. -->
 		<TrackingDot
 			tracking={view.tracking}
 			pausable={!!$timer && !view.onBreak}
-			class={$timer && !view.onBreak ? '-m-[9px]' : ''}
+			resumable={canResume($timer)}
+			class={$timer && (!view.onBreak || canResume($timer)) ? '-m-[9px]' : ''}
 		/>
 		{#if $timer}
 			{#key taskId}

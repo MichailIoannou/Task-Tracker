@@ -239,6 +239,8 @@ fn set_start(store: &mut Store, timer: &mut Option<Timer>, b: &Block, to: Time, 
             if let Some(t) = timer.as_mut() {
                 let grown = (b.start - to).num_seconds();
                 crate::store::shift_secs(&mut t.elapsed_secs, grown);
+                // Decided again here, once, from the new start (`blocks::continues`).
+                t.continues = store.tasks[b.task].continued_by(to).is_some();
                 out.timer = true;
             }
         }

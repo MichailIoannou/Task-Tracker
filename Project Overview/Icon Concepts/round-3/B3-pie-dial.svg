@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs><linearGradient id="bg-B3-pie-dial" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-B3-pie-dial)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="427" y="130" width="170" height="88" rx="26.4" fill="#d8dee9"/>
+  <rect x="484" y="208" width="56" height="42" fill="#d8dee9"/>
+  <circle cx="512" cy="580" r="300" fill="#3b4252" stroke="#d8dee9" stroke-width="64"/>
+  <path d="M512 580 L512.0 354.0 A226 226 0 1 1 512.0 354.0 Z" fill="#4c566a"/>
+  <circle cx="512" cy="580" r="226" fill="#4c566a"/>
+  <path d="M512 580 L512.0 354.0 A226 226 0 0 1 685.1 725.3 Z" fill="#5e81ac"/>
+  <path d="M512 580 L685.1 725.3 A226 226 0 0 1 366.7 753.1 Z" fill="#a3be8c"/>
+  <path d="M512 580 L366.7 753.1 A226 226 0 0 1 299.6 502.7 Z" fill="#ebcb8b"/>
+  <line x1="512" y1="580" x2="512.0" y2="352.0" stroke="#3b4252" stroke-width="18"/>
+  <line x1="512" y1="580" x2="686.7" y2="726.6" stroke="#3b4252" stroke-width="18"/>
+  <line x1="512" y1="580" x2="365.4" y2="754.7" stroke="#3b4252" stroke-width="18"/>
+  <line x1="512" y1="580" x2="297.8" y2="502.0" stroke="#3b4252" stroke-width="18"/>
+  <line x1="512" y1="580" x2="354.1" y2="522.5" stroke="#3b4252" stroke-width="72" stroke-linecap="round"/>
+  <line x1="512" y1="580" x2="354.1" y2="522.5" stroke="#eceff4" stroke-width="48" stroke-linecap="round"/>
+  <circle cx="512" cy="580" r="56" fill="#3b4252"/>
+  <circle cx="512" cy="580" r="44" fill="#eceff4"/>
+</svg>

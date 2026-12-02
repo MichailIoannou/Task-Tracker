@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	dayHours,
+	dayTagHours,
 	mergeByTitle,
 	secsByTag,
 	spentSecs,
@@ -231,5 +232,66 @@ describe('tag rows and day totals follow the header', () => {
 				['2026-10-11', 0.5]
 			])
 		);
+	});
+});
+
+describe('dayTagHours', () => {
+	const work = tag('w', 'Work');
+	const home = tag('h', 'Home');
+	const brk = tag('b', 'Break', false);
+	const tags = [brk, work, home];
+	const on = (date: string, id: string, hours: number, tagIds: string[] = []) =>
+		({ ...task(hours, tagIds), id, date }) as Task;
+
+	it('gives each day its hours per tag, largest first, untagged last, and the day total', () => {
+		const tasks = [
+			on('d1', 'a', 1, ['w']),
+			on('d1', 'b', 0.5, ['w', 'h']),
+			on('d1', 'c', 2, ['h']),
+			on('d1', 'd', 0.25),
+			on('d2', 'e', 1, ['w'])
+		];
+		expect(dayTagHours(tasks, ['d1', 'd2'], tags)).toEqual([
+			{
+				date: 'd1',
+				rows: [
+					{ tag: home, hours: 2.5 },
+					{ tag: work, hours: 1.5 },
+					{ tag: null, hours: 0.25 }
+				],
+				total: 3.75
+			},
+			{ date: 'd2', rows: [{ tag: work, hours: 1 }], total: 1 }
+		]);
+	});
+
+	it('leaves out Track-off tags like Break, even on a task that also has a counted tag', () => {
+		const tasks = [on('d', 'a', 1, ['b']), on('d', 'b', 2, ['w', 'b']), on('d', 'c', 1, ['h'])];
+		expect(dayTagHours(tasks, ['d'], tags)).toEqual([
+			{ date: 'd', rows: [{ tag: home, hours: 1 }], total: 1 }
+		]);
+	});
+
+	it('counts the live timer on the task being timed', () => {
+		const tasks = [on('d', 'run', 0, ['w'])];
+		const timer = {
+			taskId: 'run',
+			plannedSecs: 0,
+			elapsedSecs: 1800,
+			isBreak: false,
+			resumeTaskId: null
+		} as Timer;
+		expect(dayTagHours(tasks, ['d'], tags, timer)).toEqual([
+			{ date: 'd', rows: [{ tag: work, hours: 0.5 }], total: 0.5 }
+		]);
+	});
+
+	it('gives days with no tracked time no rows, keeping them in the given order', () => {
+		const tasks = [on('d2', 'a', 0, ['w']), on('d3', 'b', 1)];
+		expect(dayTagHours(tasks, ['d1', 'd2', 'd3'], tags)).toEqual([
+			{ date: 'd1', rows: [], total: 0 },
+			{ date: 'd2', rows: [], total: 0 },
+			{ date: 'd3', rows: [{ tag: null, hours: 1 }], total: 1 }
+		]);
 	});
 });

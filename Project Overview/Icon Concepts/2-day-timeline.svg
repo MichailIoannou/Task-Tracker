@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs><linearGradient id="bg-2-day-timeline" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#434c5e"/><stop offset="1" stop-color="#2e3440"/>
+  </linearGradient></defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg-2-day-timeline)"/>
+  <rect x="33" y="33" width="958" height="958" rx="215" fill="none" stroke="#4c566a" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="208" y="300" width="340" height="112" rx="30" fill="#5e81ac"/><rect x="564" y="300" width="204" height="112" rx="30" fill="#a3be8c"/>
+  <rect x="268" y="460" width="208" height="112" rx="30" fill="#ebcb8b"/><rect x="492" y="460" width="324" height="112" rx="30" fill="#b48ead"/>
+  <rect x="208" y="620" width="204" height="112" rx="30" fill="#d08770"/><rect x="428" y="620" width="232" height="112" rx="30" fill="#88c0d0"/>
+  <rect x="694" y="250" width="20" height="530" rx="10" fill="#bf616a"/>
+  <circle cx="704" cy="246" r="34" fill="#bf616a"/>
+</svg>
