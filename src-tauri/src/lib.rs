@@ -36,8 +36,9 @@ mod timer;
 mod tracking;
 mod uri_files;
 
-use std::sync::Mutex;
-use tauri::{Manager, WindowEvent};
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use tauri::{App, Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -99,97 +100,7 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .setup(move |app| {
-            // First: the popup position below reads the monitor choice from it.
-            app.manage(settings::SettingsState::load(settings::settings_path(app)));
-            #[cfg(desktop)]
-            settings::create_main_window(app)?;
-            #[cfg(desktop)]
-            popup::position_bottom_right(app)?;
-            notify::start(app.handle());
-            let path = app.path().app_data_dir()?.join("data.json");
-            let (mut store, oops, load_lines) = oops::load_for_startup(&path, clock::now());
-            let startup = startup::start_up(&mut store, clock::now());
-            if startup.changed {
-                store.save(&path)?;
-            }
-            let startup::Startup { timer, rolled, .. } = startup;
-            let oops: Vec<oops::Oops> = oops.into_iter().chain(startup.oops).collect();
-            let resumed_title = timer
-                .as_ref()
-                .filter(|t| !t.is_break)
-                .and_then(|t| store.task(&t.task_id))
-                .map(|k| k.title.clone());
-            app.manage(commands::AppState {
-                store: Mutex::new(store),
-                path,
-            });
-            let dir = logs::log_dir(app)?;
-            let _ = panic_dir.set(dir.clone());
-            app.manage(logs::LogState::load(
-                app.path().app_data_dir()?.join("logs.json"),
-                dir,
-            ));
-            for o in &oops {
-                match o {
-                    oops::Oops::CorruptData { path, reason } => logs::record(
-                        app.handle(),
-                        "error",
-                        "backend",
-                        format!("data file is damaged ({path}): {reason}"),
-                    ),
-                    oops::Oops::InterruptedTracking {
-                        title, stopped_at, ..
-                    } => logs::info(
-                        app.handle(),
-                        format!("tracking \"{title}\" was interrupted at {stopped_at}; waiting for a choice"),
-                    ),
-                }
-            }
-            app.manage(oops::OopsState(Mutex::new(oops)));
-            // After the log state: a failure to register the key is logged.
-            #[cfg(windows)]
-            popup::register_shortcut(app.handle());
-            #[cfg(all(unix, not(target_os = "android")))]
-            stderr_capture::start(app.handle().clone());
-            for line in load_lines {
-                logs::info(app.handle(), line);
-            }
-            if let Some(title) = resumed_title {
-                logs::info(
-                    app.handle(),
-                    format!("resumed tracking \"{title}\" after restart"),
-                );
-            }
-            if let Some(r) = rolled.filter(|r| !r.timer.is_break) {
-                logs::info(
-                    app.handle(),
-                    format!("continued tracking \"{}\" into the new day", r.created.title),
-                );
-            }
-            app.manage(tracking::TimerState(Mutex::new(timer)));
-            app.manage(history::HistoryState::default());
-            // The notification's Pause / Resume button can reach the commands from here on.
-            #[cfg(target_os = "android")]
-            ongoing_notification::ready(app.handle());
-            // Bring the notifications in line with the restored timer (no-op on desktop).
-            if let Ok(timer) = app.state::<tracking::TimerState>().0.lock() {
-                changes::notify_current(app.handle(), &timer);
-            }
-            ticker::spawn_timer_thread(app.handle().clone());
-            // Breaks on lock and after idle time (desktop); reads the timer state managed above.
-            #[cfg(desktop)]
-            auto_break::spawn(app.handle().clone());
-            #[cfg(target_os = "linux")]
-            if kwin::is_kde_wayland() {
-                if let Some(pos) = popup::logical_position(app.handle()) {
-                    kwin::install_popup_rule(app.handle(), pos);
-                }
-            }
-            // The popup starts hidden (tauri.conf.json); it appears only while the day is tracked.
-            let _ = popup::show(app.handle());
-            Ok(())
-        })
+        .setup(move |app| setup(app, &panic_dir))
         .invoke_handler(tauri::generate_handler![
             commands::get_tasks,
             commands::create_task,
@@ -262,4 +173,175 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// Start-up, step by step and in this order: each step relies on what the ones before it put in
+/// place (the settings before the windows, the log state before anything is logged, the timer
+/// state before the threads that read it).
+fn setup(app: &mut App, panic_dir: &OnceLock<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
+    open_windows(app)?;
+    let loaded = load_data(app)?;
+    start_logs(app, panic_dir)?;
+    report_oops(app, loaded.oops);
+    start_platform_hooks(app);
+    log_restart(
+        app,
+        loaded.load_lines,
+        loaded.resumed_title,
+        loaded.continued_title,
+    );
+    start_tracking(app, loaded.timer);
+    show_popup_window(app);
+    Ok(())
+}
+
+/// The settings, then the main window and the popup's position (both read them), then notifications.
+fn open_windows(app: &App) -> tauri::Result<()> {
+    // First: the popup position below reads the monitor choice from it.
+    app.manage(settings::SettingsState::load(settings::settings_path(app)));
+    #[cfg(desktop)]
+    settings::create_main_window(app)?;
+    #[cfg(desktop)]
+    popup::position_bottom_right(app)?;
+    notify::start(app.handle());
+    Ok(())
+}
+
+/// What `load_data` found, for the later steps to report and run.
+struct Loaded {
+    timer: Option<timer::Timer>,
+    oops: Vec<oops::Oops>,
+    /// Log lines from loading the data file.
+    load_lines: Vec<String>,
+    /// The task whose timer was restored (not a break).
+    resumed_title: Option<String>,
+    /// The task split at midnight and continued into the new day (not a break).
+    continued_title: Option<String>,
+}
+
+/// Loads `data.json`, runs the start-up decision on the saved timer (saving when it changed the
+/// store) and manages the store.
+fn load_data(app: &App) -> Result<Loaded, Box<dyn std::error::Error>> {
+    let path = app.path().app_data_dir()?.join("data.json");
+    let (mut store, oops, load_lines) = oops::load_for_startup(&path, clock::now());
+    let startup = startup::start_up(&mut store, clock::now());
+    if startup.changed {
+        store.save(&path)?;
+    }
+    let startup::Startup { timer, rolled, .. } = startup;
+    let oops: Vec<oops::Oops> = oops.into_iter().chain(startup.oops).collect();
+    let resumed_title = timer
+        .as_ref()
+        .filter(|t| !t.is_break)
+        .and_then(|t| store.task(&t.task_id))
+        .map(|k| k.title.clone());
+    let continued_title = rolled.filter(|r| !r.timer.is_break).map(|r| r.created.title);
+    app.manage(commands::AppState {
+        store: Mutex::new(store),
+        path,
+    });
+    Ok(Loaded {
+        timer,
+        oops,
+        load_lines,
+        resumed_title,
+        continued_title,
+    })
+}
+
+/// The log state, and the folder the panic hook writes to from now on.
+fn start_logs(app: &App, panic_dir: &OnceLock<PathBuf>) -> tauri::Result<()> {
+    let dir = logs::log_dir(app)?;
+    let _ = panic_dir.set(dir.clone());
+    app.manage(logs::LogState::load(
+        app.path().app_data_dir()?.join("logs.json"),
+        dir,
+    ));
+    Ok(())
+}
+
+/// Logs the start-up problems and keeps them for the page to ask about.
+fn report_oops(app: &App, oops: Vec<oops::Oops>) {
+    for o in &oops {
+        match o {
+            oops::Oops::CorruptData { path, reason } => logs::record(
+                app.handle(),
+                "error",
+                "backend",
+                format!("data file is damaged ({path}): {reason}"),
+            ),
+            oops::Oops::InterruptedTracking {
+                title, stopped_at, ..
+            } => logs::info(
+                app.handle(),
+                format!("tracking \"{title}\" was interrupted at {stopped_at}; waiting for a choice"),
+            ),
+        }
+    }
+    app.manage(oops::OopsState(Mutex::new(oops)));
+}
+
+/// The popup's global key (Windows) and the stderr capture (desktop Unix). After the log state: a
+/// failure to register the key is logged.
+fn start_platform_hooks(app: &App) {
+    #[cfg(windows)]
+    popup::register_shortcut(app.handle());
+    #[cfg(all(unix, not(target_os = "android")))]
+    stderr_capture::start(app.handle().clone());
+    #[cfg(not(any(windows, all(unix, not(target_os = "android")))))]
+    let _ = app;
+}
+
+/// Logs what loading found and what happened to the saved timer.
+fn log_restart(
+    app: &App,
+    load_lines: Vec<String>,
+    resumed_title: Option<String>,
+    continued_title: Option<String>,
+) {
+    for line in load_lines {
+        logs::info(app.handle(), line);
+    }
+    if let Some(title) = resumed_title {
+        logs::info(
+            app.handle(),
+            format!("resumed tracking \"{title}\" after restart"),
+        );
+    }
+    if let Some(title) = continued_title {
+        logs::info(
+            app.handle(),
+            format!("continued tracking \"{title}\" into the new day"),
+        );
+    }
+}
+
+/// Manages the timer and the undo history, brings the notifications in line with the timer and
+/// starts the threads that read it (the tick, and the auto breaks on desktop).
+fn start_tracking(app: &App, timer: Option<timer::Timer>) {
+    app.manage(tracking::TimerState(Mutex::new(timer)));
+    app.manage(history::HistoryState::default());
+    // The notification's Pause / Resume button can reach the commands from here on.
+    #[cfg(target_os = "android")]
+    ongoing_notification::ready(app.handle());
+    // Bring the notifications in line with the restored timer (no-op on desktop).
+    if let Ok(timer) = app.state::<tracking::TimerState>().0.lock() {
+        changes::notify_current(app.handle(), &timer);
+    }
+    ticker::spawn_timer_thread(app.handle().clone());
+    // Breaks on lock and after idle time (desktop); reads the timer state managed above.
+    #[cfg(desktop)]
+    auto_break::spawn(app.handle().clone());
+}
+
+/// The KWin rule that pins the popup (KDE on Wayland), then the popup itself.
+fn show_popup_window(app: &App) {
+    #[cfg(target_os = "linux")]
+    if kwin::is_kde_wayland() {
+        if let Some(pos) = popup::logical_position(app.handle()) {
+            kwin::install_popup_rule(app.handle(), pos);
+        }
+    }
+    // The popup starts hidden (tauri.conf.json); it appears only while the day is tracked.
+    let _ = popup::show(app.handle());
 }
