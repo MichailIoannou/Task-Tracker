@@ -18,7 +18,7 @@
 	import TimelineAddTask from './TimelineAddTask.svelte';
 	import { clock, formatDate, fromDateKey, toDateKey } from '$lib/dates';
 	import { tags } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import {
 		blockClass,
 		blockGradient,
@@ -88,7 +88,7 @@
 	// One "now" per render: the open block's end and the now line both use it.
 	const now = $derived.by(() => {
 		void beat;
-		void $timer;
+		void timer.current;
 		return Date.now();
 	});
 	// The open block starts where the timer's reading arrived, not at each render's "now".
@@ -102,7 +102,9 @@
 	});
 	const isToday = $derived(toDateKey(new Date(dayMs)) === toDateKey(new Date(now)));
 	// The blocks the rules work on (all of the day) and the ones drawn (focus mode merges the others).
-	const blocks = $derived(buildBlocks(tasks, $tags, $timer, now, readingAt($timer, now), dayMs));
+	const blocks = $derived(
+		buildBlocks(tasks, $tags, timer.current, now, readingAt(timer.current, now), dayMs)
+	);
 	const drawn = $derived(focusTaskIds === undefined ? blocks : mergeOthers(blocks, focusTaskIds));
 	// What the drag, the placing and the held-edge expansion read of the strip, all lazily.
 	const view: StripView = {

@@ -13,7 +13,6 @@
 // grew past it; planned segments never change it).
 //
 // Known differences from the real Rust backend (src-tauri/src/):
-// - The minimum segment is not clamped to 0..=3600 on set (settings.rs `set_min_segment_secs`).
 // - `add_break_at` does not move the day's start as `applyChanges` does.
 // - `place_task_at` starts no timer and no day, where Rust's `place_task` begins timing when the rules say `running`.
 // - The window frame follows the setting at once on every platform. Rust does so only where the platform
@@ -23,6 +22,10 @@
 // - No midnight rollover: a timer running past midnight is not split (day.rs `roll_over`).
 // - No normalise pass: timeline edits do join touching stretches (through the shared rules), but other edits do not, and the day start is trimmed but the late-start lead-in (`late_secs`) is not kept
 //   (changes.rs `normalise`, which the Rust `apply` runs after every operation).
+// - Cross-day operations announce no timer change for a renamed timed task and log nothing (crossday.rs `record`).
+// - Undo / redo (history.rs) is a plain snapshot of tasks, tags, hidden titles, day and timer, recorded by the
+//   `DATA_COMMANDS` list below when a command changed any of them: no 100-step cap, and the timer comes back
+//   as it was (Rust carries the seconds run since into a still-timed task). Settings are not part of it, as in Rust.
 // - Nothing is written when a timer starts (Rust writes the open stretch when the timer stops): an edit of
 //   an open block with no saved stretch only moves the timer's elapsed time (as Rust's `set_start`).
 
@@ -32,6 +35,8 @@ import type { EditResult, RuleBlock } from '../src/lib/timelineRules';
 export interface Fixture {
 	tasks: Task[];
 	tags: Tag[];
+	/** Title keys hidden from autocomplete (`hiddenTitles` in data.json). */
+	hiddenTitles?: string[];
 	day?: DayTracker | null;
 }
 
@@ -50,6 +55,7 @@ export interface FakeOptions {
 export interface FakeHandle {
 	tasks: Task[];
 	tags: Tag[];
+	hiddenTitles: string[];
 	timer: Timer | null;
 	day: DayTracker | null;
 	/** Every command the page invoked, in order (plugin:event traffic left out). */
@@ -223,13 +229,18 @@ export function installFakeBackend({
 	const breakTagId = 'tag-break';
 	const breakTagName = 'Break'; // same as BREAK_TAG_NAME, for the same reason
 
-	let minSegmentSecs = 60;
-	let nativeDecorations = true;
-	let skipRecentAnimations = true;
-	let wheelEffect = true;
-	let dragAsText = false;
-	let autoBreak = { onLock: true, onIdle: true, idleMins: 10 };
+	// The per-device settings (settings.rs `Settings`); `update_settings` clamps as Rust does.
+	const settings = {
+		popupMonitor: null as string | null,
+		minSegmentSecs: 60,
+		nativeDecorations: true,
+		skipRecentAnimations: true,
+		wheelEffect: true,
+		dragAsText: false,
+		autoBreak: { onLock: true, onIdle: true, idleMins: 10 }
+	};
 	const state = {
+		hiddenTitles: clone(fixture.hiddenTitles ?? []) as string[],
 		tasks: clone(fixture.tasks) as Task[],
 		tags: clone(fixture.tags) as Tag[],
 		timer: null as Timer | null,
@@ -476,6 +487,120 @@ export function installFakeBackend({
 		emit('task-updated', task);
 	};
 
+	// --- cross-day tasks (crossday.rs) ---
+	/** Rust `title_key`: trimmed, inner whitespace collapsed, lower-cased. */
+	const titleKey = (title: string) => String(title).trim().replace(/\s+/g, ' ').toLowerCase();
+	const members = (key: string) =>
+		key ? state.tasks.filter((t) => titleKey(t.title) === key && !isBreakTask(t)) : [];
+	/** Undated first, then the newest date (Rust `members_newest_first`). */
+	const newestFirst = (list: Task[]) =>
+		[...list].sort((a, b) =>
+			!a.date || !b.date
+				? (a.date ? 1 : 0) - (b.date ? 1 : 0)
+				: a.date < b.date
+					? 1
+					: a.date > b.date
+						? -1
+						: 0
+		);
+	const retitle = (list: Task[], title: string) => {
+		for (const t of list.filter((t) => t.title !== title)) {
+			t.title = title;
+			t.updatedAt = now();
+			emit('task-updated', t);
+		}
+	};
+	/** Rust `merge_day_twins` (run by `normalise`): a day's same-named tasks become the earliest one. */
+	const mergeDayTwins = () => {
+		const first = new Map<string, Task>();
+		for (const t of [...state.tasks]) {
+			if (!t.date || isBreakTask(t)) continue;
+			const k = `${t.date}|${t.title.trim().toLowerCase()}`;
+			const kept = first.get(k);
+			if (kept) handlers.merge_tasks({ keepId: kept.id, absorbedId: t.id });
+			else first.set(k, t);
+		}
+	};
+	/** Rust `retitle_everywhere`: `from`'s days and the days of the task already named `title` get `title`; a hidden `from` hands its state to a new name. */
+	const retitleEverywhere = (from: string, title: string) => {
+		const to = titleKey(title);
+		const list = members(from);
+		if (to !== from) {
+			const target = members(to);
+			if (state.hiddenTitles.includes(from)) {
+				state.hiddenTitles = state.hiddenTitles.filter((k) => k !== from);
+				if (!target.length) state.hiddenTitles.push(to);
+				emit('hidden-titles-changed', state.hiddenTitles);
+			}
+			list.push(...target);
+		}
+		retitle(list, title);
+		mergeDayTwins();
+	};
+
+	// --- undo / redo: snapshots of the data, as history.rs keeps (simplified, see the header) ---
+	type Snap = {
+		tasks: Task[];
+		tags: Tag[];
+		hiddenTitles: string[];
+		day: DayTracker | null;
+		timer: Timer | null;
+	};
+	const snap = (): Snap =>
+		clone({
+			tasks: state.tasks,
+			tags: state.tags,
+			hiddenTitles: state.hiddenTitles,
+			day: state.day,
+			timer: state.timer
+		});
+	const undoStack: Snap[] = [];
+	const redoStack: Snap[] = [];
+	// The commands that go through `changes::apply` in Rust and so are recorded there.
+	const DATA_COMMANDS = new Set([
+		'create_task',
+		'update_task',
+		'delete_task',
+		'merge_tasks',
+		'move_task',
+		'create_tag',
+		'update_tag',
+		'delete_tag',
+		'start_timer',
+		'pause_timer',
+		'resume_timer',
+		'resize_stretch',
+		'move_stretch',
+		'delete_stretch',
+		'resize_planned_end',
+		'set_stretch_range',
+		'place_task_at',
+		'add_break_at',
+		'start_day',
+		'stop_day',
+		'rename_task_everywhere',
+		'merge_tasks_everywhere',
+		'split_task_days',
+		'set_tag_everywhere',
+		'set_task_hidden'
+	]);
+	/** Swaps the current data with the newest snapshot of `from`, keeping the current one on `to`. */
+	const step = (from: Snap[], to: Snap[]) => {
+		const target = from.pop();
+		if (!target) return false;
+		to.push(snap());
+		state.tasks = target.tasks;
+		state.tags = target.tags;
+		state.hiddenTitles = target.hiddenTitles;
+		state.day = target.day;
+		state.timer = target.timer;
+		// Rust's `reload_everything`: the frontend reloads tasks and tags, the day and the timer.
+		emit('tags-changed');
+		announceDay();
+		announceTimer();
+		return true;
+	};
+
 	const handlers: Record<string, (a: any) => unknown> = {
 		get_tasks: () => clone(state.tasks),
 		// Mirrors stats.rs: breaks and Track-off tags are left out of the tracked sums.
@@ -603,6 +728,68 @@ export function installFakeBackend({
 			emit('task-deleted', absorbedId);
 			return clone(keep);
 		},
+		// Cross-day tasks (crossday.rs): every non-break task with the same title key is one task.
+		get_hidden_titles: () => clone(state.hiddenTitles),
+		get_task_days: ({ title }) =>
+			newestFirst(members(titleKey(title))).map((t) => ({
+				id: t.id,
+				date: t.date,
+				status: t.status,
+				trackedSecs: t.trackedSecs,
+				duration: t.duration,
+				description: t.description,
+				tagIds: t.tagIds
+			})),
+		rename_task_everywhere: ({ title, newTitle }) => {
+			const next = String(newTitle).trim();
+			if (!next) throw 'a task needs a name';
+			const from = titleKey(title);
+			const n = members(from).length;
+			if (!n) throw `no task named "${String(title).trim()}"`;
+			retitleEverywhere(from, next);
+			return n;
+		},
+		merge_tasks_everywhere: ({ keepTitle, absorbedTitle }) => {
+			const [keep, gone] = [titleKey(keepTitle), titleKey(absorbedTitle)];
+			if (keep === gone) throw 'cannot merge a task into itself';
+			const kept = newestFirst(members(keep))[0];
+			const n = members(gone).length;
+			if (!kept || !n) throw 'no such task';
+			retitleEverywhere(gone, kept.title);
+			return n;
+		},
+		split_task_days: ({ ids, newTitle }) => {
+			const next = String(newTitle).trim();
+			if (!next) throw 'a task needs a name';
+			const list = (ids as string[]).map((id) => find(id));
+			if (
+				!list.length ||
+				list.some((t) => !t || isBreakTask(t) || titleKey(t.title) === titleKey(next))
+			)
+				throw 'cannot split these days off under that name';
+			retitle(list as Task[], next);
+			mergeDayTwins();
+			return list.length;
+		},
+		set_tag_everywhere: ({ title, tagId, on }) => {
+			if (!state.tags.some((g) => g.id === tagId)) throw 'tag not found';
+			if (tagId === breakTagId) throw "the Break tag cannot be set on a task's days";
+			const list = members(titleKey(title)).filter((t) => t.tagIds.includes(tagId) !== on);
+			for (const t of list) {
+				t.tagIds = on ? [...t.tagIds, tagId] : t.tagIds.filter((g) => g !== tagId);
+				t.updatedAt = now();
+				emit('task-updated', t);
+			}
+			return list.length;
+		},
+		set_task_hidden: ({ title, hidden }) => {
+			const key = titleKey(title);
+			if (hidden === state.hiddenTitles.includes(key)) return;
+			state.hiddenTitles = hidden
+				? [...state.hiddenTitles, key]
+				: state.hiddenTitles.filter((k) => k !== key);
+			emit('hidden-titles-changed', state.hiddenTitles);
+		},
 		move_task: ({ id, beforeId }) => {
 			const task = find(id);
 			if (!task) throw `task ${id} not found`;
@@ -662,7 +849,7 @@ export function installFakeBackend({
 				prev && !prev.isBreak && prev.taskId !== taskId
 					? sessionSecs(prev, elapsedSecs ?? 0)
 					: null;
-			const micro = session !== null && session < minSegmentSecs && !isBreakTask(task);
+			const micro = session !== null && session < settings.minSegmentSecs && !isBreakTask(task);
 			// A short break is absorbed by the task started next: its card goes and its exact seconds move onto that task (`settle_break`).
 			const extra = short ? prev!.elapsedSecs : micro ? session! : 0;
 			if (short) {
@@ -708,7 +895,7 @@ export function installFakeBackend({
 			if (!running || running.isBreak) return;
 			// A session under the minimum is not credited: its seconds start the break (`pause_timer_with`).
 			const session = sessionSecs(running);
-			beginBreak(running.taskId, session < minSegmentSecs ? session : 0);
+			beginBreak(running.taskId, session < settings.minSegmentSecs ? session : 0);
 			announceTimer();
 		},
 		resume_timer: () => {
@@ -808,29 +995,38 @@ export function installFakeBackend({
 			announceTimer();
 		},
 
+		undo: () => step(undoStack, redoStack),
+		redo: () => step(redoStack, undoStack),
+
 		// Harmless stubs.
 		show_popup: () => null,
+		dismiss_popup: () => null,
 		get_popup_shortcut: () => null, // as on Linux: no built-in key
 		get_popup_monitors: () => [
 			{ name: 'Fake monitor', width: 1920, height: 1080, primary: true, chosen: true }
 		],
 		set_popup_monitor: () => null,
-		// Applied on start and pause (`micro_session`). Rust clamps the stored value to 3600 s (settings.rs); this does not.
-		get_min_segment_secs: () => minSegmentSecs,
-		set_min_segment_secs: (a) => void (minSegmentSecs = Number(a.secs)),
-		get_native_decorations: () => nativeDecorations,
+		get_settings: () => clone(settings),
+		// The same clamps as settings.rs `Settings::apply` (minimum segment 0..=3600 s, idle time 1..=240 min).
+		update_settings: (a) => {
+			const p = a.patch as Partial<typeof settings>;
+			const whole = (n: unknown, lo: number, hi: number) =>
+				Math.min(hi, Math.max(lo, Math.floor(Number(n))));
+			if (p.minSegmentSecs !== undefined)
+				settings.minSegmentSecs = whole(p.minSegmentSecs, 0, 3600);
+			for (const key of [
+				'nativeDecorations',
+				'skipRecentAnimations',
+				'wheelEffect',
+				'dragAsText'
+			] as const)
+				if (p[key] !== undefined) settings[key] = Boolean(p[key]);
+			if (p.autoBreak !== undefined)
+				settings.autoBreak = { ...p.autoBreak, idleMins: whole(p.autoBreak.idleMins, 1, 240) };
+			return clone(settings);
+		},
 		auto_show_popup: () => undefined,
-		get_window_decorated: () => nativeDecorations, // the window follows at once (not Wayland)
-		set_native_decorations: (a) => void (nativeDecorations = Boolean(a.on)),
-		get_skip_recent_animations: () => skipRecentAnimations,
-		set_skip_recent_animations: (a) => void (skipRecentAnimations = Boolean(a.on)),
-		get_wheel_effect: () => wheelEffect,
-		set_wheel_effect: (a) => void (wheelEffect = Boolean(a.on)),
-		get_drag_as_text: () => dragAsText,
-		set_drag_as_text: (a) => void (dragAsText = Boolean(a.on)),
-		// Rust clamps idleMins to 1..=240 (settings.rs `set_auto_break`); this does not.
-		get_auto_break: () => ({ ...autoBreak }),
-		set_auto_break: (a) => void (autoBreak = { ...(a.value as typeof autoBreak) }),
+		get_window_decorated: () => settings.nativeDecorations, // the window follows at once (not Wayland)
 		log_message: (a) => void state.logs.push({ time: now(), ...a }),
 		get_logs: () => clone(state.logs),
 		clear_logs: () => void (state.logs = []),
@@ -885,7 +1081,15 @@ export function installFakeBackend({
 		const handler = handlers[cmd];
 		if (!handler) throw `fake backend: no handler for command "${cmd}"`;
 		// A real command reports errors as a rejected string.
-		return handler(args);
+		if (!DATA_COMMANDS.has(cmd)) return handler(args);
+		const before = snap();
+		const result = handler(args);
+		// Recorded only when something changed, as `changes::apply` drops a no-op's snapshot.
+		if (JSON.stringify(before) !== JSON.stringify(snap())) {
+			undoStack.push(before);
+			redoStack.length = 0;
+		}
+		return result;
 	};
 
 	if (options.tick) {
@@ -902,6 +1106,9 @@ export function installFakeBackend({
 		},
 		get tags() {
 			return state.tags;
+		},
+		get hiddenTitles() {
+			return state.hiddenTitles;
 		},
 		get timer() {
 			return state.timer;

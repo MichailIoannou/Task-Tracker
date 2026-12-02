@@ -3,9 +3,9 @@
 	import { addBreakAt, pauseTimer, resumeTimer, startDay } from '$lib/api';
 	import { isBreakTask } from '$lib/constants';
 	import { draggableBreak } from '$lib/dnd';
-	import { day } from '$lib/stores/day';
+	import { day } from '$lib/stores/day.svelte';
 	import { tags, tasks as allTasks } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { breakBoxAction, dayRunning } from '$lib/tracking';
 	import { formatSecsHM } from '$lib/utils';
 
@@ -15,11 +15,13 @@
 	// A break being timed counts its live seconds, as a task does. Not `spentSecs`: that takes the
 	// live count only for a task being timed (not a break), the opposite condition.
 	const secs = (t: (typeof breaks)[number]) =>
-		$timer?.isBreak && $timer.taskId === t.id ? $timer.elapsedSecs : t.trackedSecs;
+		timer.current?.isBreak && timer.current.taskId === t.id
+			? timer.current.elapsedSecs
+			: t.trackedSecs;
 	const counted = $derived(breaks.filter((t) => secs(t) > 0));
 	const total = $derived(counted.reduce((sum, t) => sum + secs(t), 0));
 
-	const action = $derived(breakBoxAction($timer, dayRunning($day)));
+	const action = $derived(breakBoxAction(timer.current, dayRunning(day.current)));
 	const resumable = $derived(action === 'resume');
 
 	const label = $derived(canStart ? (resumable ? 'Resume task' : 'Start break') : undefined);

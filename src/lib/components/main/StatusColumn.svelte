@@ -3,6 +3,7 @@
 	import CompactTask from '$lib/components/shared/CompactTask.svelte';
 	import TaskCard from '$lib/components/shared/TaskCard.svelte';
 	import TimelineMenu from './TimelineMenu.svelte';
+	import BreaksCard from '$lib/components/shared/BreaksCard.svelte';
 	import TaskQuickAdd from '$lib/components/shared/TaskQuickAdd.svelte';
 	import { moveTask, updateTask } from '$lib/api';
 	import { STATUSES } from '$lib/constants';
@@ -12,7 +13,7 @@
 	import { createTasksFromText } from '$lib/textDrop';
 	import { wheel } from '$lib/wheel';
 	import { wheelEffect } from '$lib/stores/settings';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { chronological, firstStart, timedCount } from '$lib/order';
 	import { sumHours } from '$lib/totals';
 	import { formatDecimalHours } from '$lib/utils';
@@ -25,7 +26,8 @@
 		date,
 		compact = false,
 		reorder = false,
-		intro
+		intro,
+		breaks = []
 	}: {
 		status: TaskStatus;
 		tasks: Task[];
@@ -35,7 +37,10 @@
 		reorder?: boolean;
 		/** Opening animation key (the Today tab): cards fade in oldest first, the hours count up. */
 		intro?: string;
+		/** The day's breaks shown as one card at the end (`splitBreaks`'s `taken`), or none. */
+		breaks?: Task[];
 	} = $props();
+	const breakSecs = $derived(breaks.reduce((sum, t) => sum + t.trackedSecs, 0));
 
 	const count = createCountUp(() => intro);
 	const progress = $derived(count.value);
@@ -46,15 +51,15 @@
 	}
 
 	const label = $derived(STATUSES.find((s) => s.value === status)?.label ?? status);
-	const total = $derived(sumHours(tasks, $tags, $timer));
+	const total = $derived(sumHours(tasks, $tags, timer.current));
 	// Timed tasks first, by when they were first timed; the rest in their manual order.
-	const ordered = $derived(chronological(tasks, $timer));
-	const timed = $derived(timedCount(ordered, $timer));
+	const ordered = $derived(chronological(tasks, timer.current));
+	const timed = $derived(timedCount(ordered, timer.current));
 
 	// Timed tasks stand where the clock puts them, so only the untimed tail takes a dropped position.
 	function pinned(id: string) {
 		const task = $allTasks.find((t) => t.id === id);
-		return task && firstStart(task, $timer, Date.now()) !== null ? null : timed;
+		return task && firstStart(task, timer.current, Date.now()) !== null ? null : timed;
 	}
 
 	// The dragged card usually comes from another column, so look it up in the full list.
@@ -98,6 +103,9 @@
 						{/if}
 					</div>
 				{/each}
+				{#if breaks.length}
+					<div role="listitem"><BreaksCard taken={breaks} secs={breakSecs} /></div>
+				{/if}
 			</div>
 		{/snippet}
 	</TimelineMenu>

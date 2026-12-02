@@ -405,6 +405,10 @@ pub struct Store {
     /// The task timer as of its last change, so it survives a restart (see `restore_timer`).
     #[serde(default, deserialize_with = "lenient")]
     pub timer: Option<SavedTimer>,
+    /// Title keys (`crossday::title_key`) of the cross-day tasks hidden from autocomplete. Missing
+    /// in older files and not written while empty.
+    #[serde(default, rename = "hiddenTitles", skip_serializing_if = "Vec::is_empty")]
+    pub hidden_titles: Vec<String>,
 }
 
 /// Data files the app refused to read; `save` leaves these alone so they are never overwritten.
@@ -517,12 +521,8 @@ impl Store {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let text = self.to_json()?;
-        // Write beside the target, then rename: a crash mid-write must not truncate the data file.
-        let mut tmp = path.as_os_str().to_owned();
-        tmp.push(".tmp");
-        let tmp = std::path::PathBuf::from(tmp);
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+        // Write beside the target, flush, then rename: a crash mid-write must not truncate the data file.
+        crate::atomic_write::write(path, text).map_err(|e| e.to_string())
     }
 
     /// Test helper: the stretches of all tasks never overlap (each task's are in order).
@@ -553,6 +553,7 @@ impl Store {
     pub fn replace_data(&mut self, other: Store) {
         self.tasks = other.tasks;
         self.tags = other.tags;
+        self.hidden_titles = other.hidden_titles;
         self.migrate();
     }
 }

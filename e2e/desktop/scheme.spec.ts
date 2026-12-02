@@ -52,7 +52,7 @@ test('Settings switches the colour scheme to Islands in dark and light', async (
 
 test('Settings shows the minimum segment (60 s) and saves a change', async ({ page }) => {
 	await openApp(page, '/settings');
-	const field = page.getByLabel('Minimum segment (seconds)');
+	const field = page.getByLabel('Minimum segment (seconds)', { exact: true });
 	await expect(field).toHaveValue('60');
 	await field.fill('90');
 	await field.blur();
@@ -164,12 +164,12 @@ test('Settings: turning native decorations off shows the own title bar, on remov
 	await expect(bar.getByRole('navigation', { name: 'Main' })).toBeVisible();
 	await expect(bar.getByText('Task Tracker')).toHaveCount(0);
 	await expect
-		.poll(async () => (await calls(page, 'set_native_decorations')).at(-1)?.args)
-		.toEqual({ on: false });
+		.poll(async () => (await calls(page, 'update_settings')).at(-1)?.args)
+		.toEqual({ patch: { nativeDecorations: false } });
 
 	await toggle.click();
 	await expect(bar).toHaveCount(0);
 	await expect
-		.poll(async () => (await calls(page, 'set_native_decorations')).at(-1)?.args)
-		.toEqual({ on: true });
+		.poll(async () => (await calls(page, 'update_settings')).at(-1)?.args)
+		.toEqual({ patch: { nativeDecorations: true } });
 });

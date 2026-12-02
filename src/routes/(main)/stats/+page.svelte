@@ -4,21 +4,21 @@
 	import { getStats, type PeriodKind, type Stats } from '$lib/api';
 	import { addDays, addMonths, formatDate, startOfWeek } from '$lib/dates';
 	import { tags, tasks } from '$lib/stores/tasks';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
 	import { createCountUp, scaled, scaledPercent } from '$lib/countUp.svelte';
 	import { tagBgClass } from '$lib/tagColors';
 	import { formatSecsHM } from '$lib/utils';
 
 	let kind = $state<PeriodKind>('week');
-	let anchor = $state($today);
+	let anchor = $state(today.current);
 	let stats = $state<Stats | null>(null);
 	let failed = $state(false);
 
 	const snap = (key: string, k: PeriodKind) =>
 		k === 'week' ? startOfWeek(key) : key.slice(0, 8) + '01';
 	const start = $derived(snap(anchor, kind));
-	const currentStart = $derived(snap($today, kind));
+	const currentStart = $derived(snap(today.current, kind));
 
 	// Cards and bars count up when a period opens (once per 30 minutes per period, see countUp.svelte.ts).
 	const count = createCountUp(() => `stats:${kind}:${start}`);
@@ -111,7 +111,7 @@
 			variant="outline"
 			class="h-11 md:h-9"
 			disabled={start === currentStart}
-			onclick={() => (anchor = $today)}>Go To Current</Button
+			onclick={() => (anchor = today.current)}>Go To Current</Button
 		>
 	</div>
 	<h1 class="text-xl font-semibold md:text-2xl">{range}</h1>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { boardTasks, shownTogether } from './boardTasks';
-import type { Tag, Task } from './types';
+import { boardTasks, shownTogether, splitBreaks } from './boardTasks';
+import type { Tag, Task, Timer } from './types';
 
 const t = (id: string, date: string | null, status: Task['status'] = 'todo') =>
 	({ id, date, status }) as Task;
@@ -41,5 +41,36 @@ describe('shownTogether', () => {
 		expect(shownTogether(all[3], all, tags).map((x) => x.id)).toEqual(['w1']);
 		const undated = b('b4', null);
 		expect(shownTogether(undated, [...all, undated], tags)).toEqual([undated]);
+	});
+});
+
+describe('splitBreaks', () => {
+	const tags: Tag[] = [{ id: 'brk', name: 'Break', color: 'nord11', track: false }];
+	const task = (id: string, secs: number, brk = true) =>
+		({
+			id,
+			date: '2026-10-11',
+			status: 'done',
+			tagIds: brk ? ['brk'] : [],
+			trackedSecs: secs,
+			stretches: []
+		}) as unknown as Task;
+	const all = [task('w', 900, false), task('b1', 600), task('b2', 300), task('b0', 0)];
+	it('combines the breaks with time and drops those with none', () => {
+		const s = splitBreaks(all, tags, null, true);
+		expect(s.taken.map((x) => x.id).sort()).toEqual(['b1', 'b2']);
+		expect(s.secs).toBe(900);
+		expect(s.listed.map((x) => x.id)).toEqual(['w']);
+	});
+	it('keeps breaks as their own cards when not combining, still without the empty ones', () => {
+		const s = splitBreaks(all, tags, null, false);
+		expect(s.taken).toEqual([]);
+		expect(s.listed.map((x) => x.id)).toEqual(['w', 'b1', 'b2']);
+	});
+	it('leaves a running break its own card', () => {
+		const timer = { taskId: 'b0' } as Timer;
+		const s = splitBreaks(all, tags, timer, true);
+		expect(s.taken.map((x) => x.id).sort()).toEqual(['b1', 'b2']);
+		expect(s.listed.map((x) => x.id)).toEqual(['w', 'b0']);
 	});
 });

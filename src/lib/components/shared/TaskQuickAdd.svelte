@@ -7,7 +7,7 @@
 	import DateField from './DateField.svelte';
 	import TagPicker from './TagPicker.svelte';
 	import { createTask } from '$lib/api';
-	import { tags, tasks } from '$lib/stores/tasks';
+	import { hiddenTitles, tags, tasks } from '$lib/stores/tasks';
 	import { existingTagIds } from '$lib/taskSuggest';
 	import { createTaskSuggest } from '$lib/taskSuggest.svelte';
 	import type { Task, TaskStatus } from '$lib/types';
@@ -42,7 +42,8 @@
 		tasks: () => $tasks,
 		tags: () => $tags,
 		text: () => title,
-		hidden: () => picked
+		hidden: () => picked,
+		hiddenTitles: () => $hiddenTitles
 	});
 	const suggestions = $derived(suggest.suggestions);
 	const exact = $derived(suggest.exact);

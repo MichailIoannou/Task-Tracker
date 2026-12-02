@@ -1,5 +1,11 @@
 import type { Tag, Task } from '$lib/types';
-import { exactPastTask, existingTagIds, pastTasks, suggestTasks } from '$lib/taskSuggest';
+import {
+	exactPastTask,
+	existingTagIds,
+	pastTasks,
+	suggestTasks,
+	withoutHidden
+} from '$lib/taskSuggest';
 
 /** The next highlighted row (-1 = none) after an arrow key among `count` rows: Down from none picks the first, Up from none the last; Down wraps from the last to the first, Up from the first goes back to none. */
 export function moveHighlight(
@@ -26,11 +32,19 @@ export function createTaskSuggest(source: {
 	text: () => string;
 	/** True while no suggestions should be offered (after one was picked or submitted). */
 	hidden?: () => boolean;
+	/** Title keys hidden from autocomplete: never suggested (a name typed in full still finds its tags). */
+	hiddenTitles?: () => readonly string[];
 	limit?: number;
 }) {
 	const past = $derived(pastTasks(source.tasks(), source.tags()));
 	const suggestions = $derived(
-		source.hidden?.() ? [] : suggestTasks(past, source.text(), source.limit)
+		source.hidden?.()
+			? []
+			: suggestTasks(
+					withoutHidden(past, source.hiddenTitles?.() ?? []),
+					source.text(),
+					source.limit
+				)
 	);
 	const exact = $derived(exactPastTask(past, source.text()));
 	let highlight = $state(-1);

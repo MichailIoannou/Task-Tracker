@@ -6,26 +6,26 @@
 	import { tasksInWeek } from '$lib/boardTasks';
 	import { addDays, formatDate, startOfWeek } from '$lib/dates';
 	import { tags, tasks } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
-	import { today } from '$lib/stores/today';
+	import { timer } from '$lib/stores/timer.svelte';
+	import { today } from '$lib/stores/today.svelte';
 	import DayStrip from './DayStrip.svelte';
 	import TaskGroups from './TaskGroups.svelte';
 	import { dayHours, tasksByDate } from '$lib/totals';
 	import { weekPicked, weekStart } from './viewState';
 
 	const days = $derived(Array.from({ length: 7 }, (_, i) => addDays($weekStart, i)));
-	const currentWeekStart = $derived(startOfWeek($today));
+	const currentWeekStart = $derived(startOfWeek(today.current));
 	const weekTasks = $derived(tasksInWeek($tasks, days));
 	// Grouping depends only on the tasks; only the sums read the timer.
 	const byDate = $derived(tasksByDate(weekTasks));
-	const totals = $derived(dayHours(byDate, $tags, $timer));
+	const totals = $derived(dayHours(byDate, $tags, timer.current));
 
 	// The day the user picked if it is in the shown week, else today (current week) or the first day.
 	const selected = $derived(
 		$weekPicked && days.includes($weekPicked)
 			? $weekPicked
-			: days.includes($today)
-				? $today
+			: days.includes(today.current)
+				? today.current
 				: days[0]
 	);
 

@@ -11,10 +11,10 @@
 	import TimerTime from '$lib/components/shared/TimerTime.svelte';
 	import TrackingDot from '$lib/components/shared/TrackingDot.svelte';
 	import { clock, formatDate } from '$lib/dates';
-	import { day } from '$lib/stores/day';
+	import { day } from '$lib/stores/day.svelte';
 	import { tasks } from '$lib/stores/tasks';
-	import { today } from '$lib/stores/today';
-	import { runningTaskId, timer } from '$lib/stores/timer';
+	import { today } from '$lib/stores/today.svelte';
+	import { runningTaskId, timer } from '$lib/stores/timer.svelte';
 	import {
 		canAdjustDuration,
 		DURATION_STEP,
@@ -25,12 +25,12 @@
 
 	/** `date`: the day shown; any day but today hides every tracking control. `onshift` steps it. */
 	let { date, onshift }: { date: string; onshift: (days: number) => void } = $props();
-	const isToday = $derived(date === $today);
+	const isToday = $derived(date === today.current);
 
-	const running = $derived(dayRunning($day));
+	const running = $derived(dayRunning(day.current));
 	const stopping = $derived(isToday && running);
-	const current = $derived($tasks.find((t) => t.id === $runningTaskId));
-	const view = $derived(timerView($timer));
+	const current = $derived($tasks.find((t) => t.id === runningTaskId.current));
+	const view = $derived(timerView(timer.current));
 
 	let text = $state('');
 
@@ -88,8 +88,8 @@
 						? { weekday: 'long', month: 'long', day: 'numeric' }
 						: { month: 'long', day: 'numeric' }
 				)}
-				{#if isToday && $day && running}
-					· since {clock(new Date($day.startedAt))}
+				{#if isToday && day.current && running}
+					· since {clock(new Date(day.current.startedAt))}
 				{/if}
 			</p>
 		</div>
@@ -97,7 +97,7 @@
 
 	{#if !isToday}
 		<!-- Another day: view and edit only, no tracking. -->
-	{:else if $timer}
+	{:else if timer.current}
 		<div class="flex flex-col gap-2">
 			<div class="flex items-center gap-2">
 				<TrackingDot tracking={view.tracking} />

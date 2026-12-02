@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Circle, Pause } from '@lucide/svelte';
 	import { Button, type ButtonProps } from '$lib/components/ui/button';
-	import { timer, runningTaskId } from '$lib/stores/timer';
+	import { timer, runningTaskId } from '$lib/stores/timer.svelte';
 	import { pauseTimer, resumeTimer, startTimer } from '$lib/api';
 	import { isPhone } from '$lib/platform';
 	import { currentTimerAction, timerAction } from '$lib/tracking';
@@ -26,14 +26,16 @@
 		class?: string;
 	} = $props();
 
-	const action = $derived(task ? timerAction(task, $timer) : currentTimerAction($timer));
+	const action = $derived(
+		task ? timerAction(task, timer.current) : currentTimerAction(timer.current)
+	);
 	// Record (start/resume) hovers red; the pause button hovers yellow.
 	// The `dark:` copies replace the dark-theme hover background of the ghost / outline variants, which
 	// would otherwise win and leave the dark icon on a dark button.
 	const recordHover = 'hover:bg-nord11 dark:hover:bg-nord11 hover:text-swatch-on-nord11';
 	const pauseHover = 'hover:bg-nord13 dark:hover:bg-nord13 hover:text-swatch-on';
 	// The running task's card shows a pulsing green recording dot instead of this button; a card hover turns an idle record button red.
-	const recording = $derived(action === 'pause' && $runningTaskId === task?.id);
+	const recording = $derived(action === 'pause' && runningTaskId.current === task?.id);
 	// Desktop cards: the idle record dot is faint until its card is hovered (dark theme: the page's dark
 	// background colour; light theme: a soft grey). The phone has no hover, so its icon stays visible.
 	const tint = $derived(

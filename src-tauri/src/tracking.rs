@@ -123,7 +123,7 @@ fn run_timer(c: &mut Ctx, task_id: &str, backdated_secs: u64, extra_secs: u64) -
         .store
         .begin_timing(task_id, backdated_secs, extra_secs, &today_key())?;
     let mut timer = Timer::started(task_id.to_string(), &start);
-    timer.continues = crate::blocks::continues(&c.store, &timer, crate::clock::now().fixed_offset());
+    timer.continues = crate::blocks::continues(c.store, &timer, crate::clock::now().fixed_offset());
     c.set_timer(Some(timer));
     c.changes.updated.extend(start.task);
     Ok(())

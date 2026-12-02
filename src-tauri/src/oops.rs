@@ -10,7 +10,7 @@ use tauri::State;
 #[derive(Serialize, Clone, PartialEq, Debug)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Oops {
-    /// `path` is where the damaged file was moved to.
+    /// `path` is where the damaged file was moved to (or where it still is, if it could not be moved).
     CorruptData { path: String, reason: String },
     /// Tracking was running when the app stopped, over an hour ago; `stopped_at` is RFC 3339.
     InterruptedTracking {
@@ -96,12 +96,19 @@ fn load_noting(
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("data");
     let name = format!("{stem}.broken-{}.json", now.format("%Y-%m-%d-%H-%M-%S"));
     let target = path.with_file_name(name);
+    // If it cannot be moved aside (or could not even be read, e.g. locked by antivirus or a sync
+    // tool) the file may still hold good data: block saving so the empty store never replaces it.
     let (shown, reason) = match std::fs::rename(path, &target) {
         Ok(()) => (target, reason),
-        Err(e) => (
-            path.to_path_buf(),
-            format!("{reason} (the file could not be moved aside either: {e}; it will be overwritten on the next change)"),
-        ),
+        Err(e) => {
+            crate::store::block_saving(path);
+            (
+                path.to_path_buf(),
+                format!(
+                    "{reason} (the file could not be moved aside either: {e}; it was left untouched, and changes are not saved until the app restarts)"
+                ),
+            )
+        }
     };
     let oops = Oops::CorruptData {
         path: shown.display().to_string(),
@@ -256,6 +263,26 @@ mod tests {
         assert!(oops.is_none());
         assert_eq!(store.tasks.len(), 1);
         assert!(store.day.is_none() && store.timer.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_moved_aside_blocks_saving() {
+        let dir = temp_dir("stuck");
+        let path = dir.join("data.json");
+        std::fs::write(&path, b"{ not json").unwrap();
+        let now = Local::now();
+        // A non-empty directory where the broken copy would go makes the rename fail.
+        let target = dir.join(format!("data.broken-{}.json", now.format("%Y-%m-%d-%H-%M-%S")));
+        std::fs::create_dir_all(target.join("x")).unwrap();
+        let (store, oops) = load_with_policy(&path, now, true);
+        let Some(Oops::CorruptData { path: shown, reason }) = oops else {
+            panic!("no oops")
+        };
+        assert_eq!(shown, path.display().to_string());
+        assert!(reason.contains("not saved until the app restarts"), "{reason}");
+        store.save(&path).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"{ not json");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

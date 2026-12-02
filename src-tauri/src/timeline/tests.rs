@@ -3,7 +3,6 @@ use crate::blocks::{all_blocks, midnight};
 use crate::changes::{normalise, Changes};
 use crate::store::{NewTask, Stretch, TaskStatus};
 use crate::timer::round_minute_secs;
-use chrono::TimeZone;
 
 /// What the timeline draws for `day`: every block touching it, cut to the day, by start.
 /// `src/lib/timeline.ts` (`buildBlocks`) does this for the screen and must give the same result
