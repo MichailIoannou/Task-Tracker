@@ -625,7 +625,6 @@ export function placeTask(
 ): EditResult {
 	if (at >= now) return planTask(blocks, taskId, remaining, at, now);
 	at = freeAt(blocks, at);
-	const ownRunning = blocks.some((b) => b.running && b.taskId === taskId);
 	const hit = blockAt(blocks, at);
 	const len = Math.max(remaining, FALLBACK_STRETCH);
 	const wall = (from: number) =>
@@ -637,7 +636,7 @@ export function placeTask(
 	if (hit?.running) {
 		return { error: 'That time is taken' };
 	} else if (!hit) {
-		if (ownRunning) return { error: 'The task is already running' };
+		// The running task too: its stretch stops at its open block and joins it.
 		limit = Math.min(at + len, wall(at));
 	} else if (at >= hit.end) {
 		// The planned part of a block (a break's too) is not free either.
@@ -646,8 +645,6 @@ export function placeTask(
 		// A break goes whole to the task dropped on it (it joins the running one's block).
 		start = hit.start;
 		limit = hit.end;
-	} else if (ownRunning) {
-		return { error: 'The task is already running' };
 	} else if (remaining < FALLBACK_STRETCH && hit.taskId !== taskId && !hit.continued) {
 		// Starts at the drop and takes a quarter hour from the stretch, at most to its end.
 		stolen = hit;
