@@ -56,9 +56,7 @@
 			<PagedTab bind:page>
 				{#snippet first()}
 					<!-- The gutter is kept below `xl` so the statistics' per-day row lines up with the days. -->
-					<div
-						class="h-full overflow-y-auto rounded-lg border p-3 max-xl:[scrollbar-gutter:stable] xl:overflow-hidden"
-					>
+					<div class="h-full overflow-y-auto max-xl:[scrollbar-gutter:stable] xl:overflow-hidden">
 						<div
 							class="{WEEK_GRID_CLASS} xl:h-full xl:grid-rows-[minmax(0,1fr)]"
 							style={weekGridStyle(shownDays.length)}

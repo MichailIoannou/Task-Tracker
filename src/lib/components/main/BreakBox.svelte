@@ -39,7 +39,7 @@
 <svelte:element
 	this={canStart ? 'button' : 'div'}
 	type={canStart ? 'button' : undefined}
-	class="absolute bottom-2 left-2 z-[1] flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left text-sm shadow-md {canStart
+	class="absolute bottom-2 left-2 z-[1] flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left text-sm shadow-sm {canStart
 		? 'cursor-pointer hover:bg-muted disabled:cursor-default disabled:opacity-50 disabled:hover:bg-card'
 		: ''}"
 	data-testid="break-box"
@@ -52,8 +52,15 @@
 	<div class="flex flex-col leading-tight">
 		<span class="font-medium">Breaks</span>
 		<span class="text-xs text-muted-foreground">
-			<span data-testid="break-total">{formatSecsHM(total)}</span>
-			· <span data-testid="break-count">{counted.length}</span>
+			{#if counted.length}
+				<span data-testid="break-total">{formatSecsHM(total)}</span>
+				·
+				<span data-testid="break-count"
+					>{counted.length} {counted.length === 1 ? 'break' : 'breaks'}</span
+				>
+			{:else}
+				None yet
+			{/if}
 		</span>
 	</div>
 	{#if canStart}

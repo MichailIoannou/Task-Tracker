@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { formatDate } from '$lib/dates';
 	import { today } from '$lib/stores/today.svelte';
-	import { cn, formatDecimalHours } from '$lib/utils';
+	import { cn, formatTotal } from '$lib/utils';
 
 	/** Seven day buttons (weekday letter, day number, total) to pick from. */
 	let {
@@ -28,7 +28,7 @@
 			<span class="text-xs opacity-75">{formatDate(day, { weekday: 'narrow' })}</span>
 			<span class="text-base font-semibold">{Number(day.slice(8))}</span>
 			<span class="text-[10px] leading-none tabular-nums opacity-75">
-				{formatDecimalHours(totals.get(day) ?? 0)}
+				{formatTotal(totals.get(day) ?? 0)}
 			</span>
 		</button>
 	{/each}

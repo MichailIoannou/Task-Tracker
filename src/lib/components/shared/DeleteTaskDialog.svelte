@@ -36,7 +36,11 @@
 		</Dialog.Header>
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
-			<Button variant="destructive" onclick={confirm}>Delete</Button>
+			<Button
+				variant="destructive"
+				class="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive/90"
+				onclick={confirm}>Delete</Button
+			>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

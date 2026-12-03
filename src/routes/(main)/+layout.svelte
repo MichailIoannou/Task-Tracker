@@ -79,5 +79,6 @@
 		}}
 	/>
 {:else}
-	<Toaster />
+	<!-- Clear of Daily's bottom bar (start button, timeline, zoom). -->
+	<Toaster offset={{ bottom: '6rem', right: '1.5rem' }} />
 {/if}

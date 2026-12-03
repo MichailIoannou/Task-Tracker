@@ -27,7 +27,7 @@ test('Weekly statistics show hours by tag per shown day, lined up with the day c
 	// Today: Learning 1.25, Work 0.75 + 0.25, Home 0.50; the Break is left out.
 	const today = row.getByRole('region', { name: /^Wednesday/ });
 	await expect(today.locator('header')).toContainText(/Oct 14|14 Oct/);
-	await expect(today.locator('header')).toContainText('2.75');
+	await expect(today.locator('header')).toContainText('2:45');
 	await expect(today.getByTestId('day-tag-row')).toHaveText([
 		/Learning\s*1\.25/,
 		/Work\s*1\.00/,

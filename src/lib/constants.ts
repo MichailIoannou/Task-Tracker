@@ -24,14 +24,20 @@ export const PHONE_TABS = [TAB.daily, TAB.weekly, TAB.stats, TAB.calendar, TAB.s
 
 export const LOGS_TAB = { href: '/logs', label: 'Logs', icon: ScrollText } as const;
 
-export const STATUSES: { value: TaskStatus; label: string; class: string }[] = [
-	{ value: 'todo', label: 'Todo', class: 'bg-nord12 text-swatch-on' },
-	{ value: 'in-progress', label: 'In Progress', class: 'bg-nord15 text-swatch-on-nord15' },
-	{ value: 'done', label: 'Done', class: 'bg-nord14 text-swatch-on-nord14' },
+export const STATUSES: { value: TaskStatus; label: string; class: string; dot: string }[] = [
+	{ value: 'todo', label: 'Todo', class: 'bg-nord12 text-swatch-on', dot: 'bg-nord12' },
+	{
+		value: 'in-progress',
+		label: 'In Progress',
+		class: 'bg-nord15 text-swatch-on-nord15',
+		dot: 'bg-nord15'
+	},
+	{ value: 'done', label: 'Done', class: 'bg-nord14 text-swatch-on-nord14', dot: 'bg-nord14' },
 	{
 		value: 'no-status',
 		label: 'No Status',
-		class: 'bg-nord4 text-swatch-on dark:bg-nord3 dark:text-nord6'
+		class: 'bg-nord4 text-swatch-on dark:bg-nord3 dark:text-nord6',
+		dot: 'bg-muted-foreground'
 	}
 ];
 

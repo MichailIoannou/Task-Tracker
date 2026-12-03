@@ -65,15 +65,13 @@
 					<div
 						class="flex h-full min-h-0 flex-col gap-4 overflow-y-auto md:flex-row md:overflow-hidden"
 					>
-						<div class="flex w-full shrink-0 flex-col justify-start p-4 md:w-72">
-							<div class="h-56">
-								<Calendar bind:selected bind:month {marked} {totals} ondropday={reschedule} mini />
-							</div>
+						<div class="flex w-full shrink-0 flex-col justify-start p-1 md:w-80">
+							<Calendar bind:selected bind:month {marked} {totals} ondropday={reschedule} mini />
 						</div>
 						<div
 							class="order-first flex min-h-0 flex-1 flex-col gap-3 md:order-none md:overflow-y-auto"
 						>
-							<h2 class="px-2 text-lg font-semibold">
+							<h2 class="px-3 pt-1 text-lg font-semibold">
 								{formatDate(selected, { weekday: 'long', month: 'long', day: 'numeric' })}
 							</h2>
 							{#each STATUSES as { value } (value)}
