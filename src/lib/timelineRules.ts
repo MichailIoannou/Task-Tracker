@@ -410,7 +410,7 @@ export function resizeStretches(
 	to: number,
 	now: number,
 	steal = true
-): EditResult {
+): EditResult & { at?: number } {
 	const i = find(blocks, target);
 	if (i < 0) return { error: 'That block no longer exists' };
 	const b = blocks[i];
@@ -430,7 +430,9 @@ export function resizeStretches(
 		cuts = carveBefore(blocks.slice(0, i), at).reverse();
 	const moved = edge === 'end' ? change(b, b.start, at) : change(b, at, b.end);
 	const stays = at === (edge === 'end' ? b.end : b.start);
-	return { changes: joinTouching(blocks, stays ? cuts : [...cuts, moved]) };
+	// `at`: where the edge lands, also when the target is joined into a block of its own task (the running
+	// one keeps its identity) and its own change is then a removal.
+	return { changes: joinTouching(blocks, stays ? cuts : [...cuts, moved]), at };
 }
 
 /**

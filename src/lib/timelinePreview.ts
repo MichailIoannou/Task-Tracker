@@ -52,7 +52,10 @@ export function resizePreview(
 	const res = resizeStretches(blocks, b, edge, Math.min(want, now), now, steal);
 	if ('error' in res) return null;
 	const own = res.changes.find((c) => c.taskId === b.taskId && c.from === b.start);
-	const to = own ? (edge === 'start' ? own.start : own.end) : edge === 'start' ? b.start : b.end;
+	// Joined into the running block of its task, the block's own change is a removal: the edge still lands
+	// at `res.at`, which is what a release sends.
+	const to =
+		res.at ?? (own ? (edge === 'start' ? own.start : own.end) : edge === 'start' ? b.start : b.end);
 	const indexOf = (c: { taskId: string; from: number }) => changeIndex(blocks, c);
 	const removed = res.changes
 		.filter((c) => c.removed)
