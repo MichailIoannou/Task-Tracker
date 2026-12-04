@@ -253,6 +253,7 @@
 		     margin leaves the 28 px button the dot's own room in the row, so the title stays where it is. -->
 		<TrackingDot
 			tracking={view.tracking}
+			tone={timer.current ? undefined : 'muted'}
 			pausable={!!timer.current && !view.onBreak}
 			resumable={canResume(timer.current)}
 			class={timer.current && (!view.onBreak || canResume(timer.current)) ? '-m-[9px]' : ''}

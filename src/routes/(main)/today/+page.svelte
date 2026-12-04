@@ -77,7 +77,8 @@
 		</div>
 		<div class="relative min-h-0 flex-1">
 			<div class="h-full overflow-y-auto">
-				<div class="grid grid-cols-2 gap-4 p-1 lg:grid-cols-4">
+				<!-- Bottom room for the Breaks box floating over the board's bottom left, so no card stays under it. -->
+				<div class="grid grid-cols-2 gap-4 p-1 pb-16 lg:grid-cols-4">
 					{#each STATUSES as { value } (value)}
 						<StatusColumn
 							status={value}
@@ -101,7 +102,9 @@
 					class="size-12 shrink-0 rounded-full [&_svg:not([class*='size-'])]:size-6"
 					variant={running ? 'outline' : 'default'}
 					aria-label={running ? 'Stop day' : 'Start day'}
-					{...tooltipProps(running ? 'Stop day' : 'Start day')}
+					{...tooltipProps(
+						running ? 'Stop day' : 'Start day: a break runs until you start a task'
+					)}
 					onclick={running ? stopDay : startDay}
 				>
 					{#if running}<Square />{:else}<Circle fill="currentColor" />{/if}
