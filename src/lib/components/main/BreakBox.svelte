@@ -39,14 +39,15 @@
 	}
 </script>
 
-<!-- Sits in Daily's bottom bar after Start day, so it never covers a card on the board. Fixed width, so the
-     bar does not shift as its text or state changes. Dragged onto the
-     timeline like a task card, it adds a break of up to a quarter hour there (`timelinePlace`). -->
+<!-- Sits in Daily's bottom bar after Start day, so it never covers a card on the board. Dragged onto the
+     timeline like a task card, it adds a break of up to a quarter hour there (`timelinePlace`).
+     It is the Start / Stop day button's twin (see the today page): 148 x 48, rounded-xl, 1 px border + 13 px
+     padding (14 px insets), a 14 px icon slot, gap-2.5, then a title over a detail line. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svelte:element
 	this={canStart ? 'button' : 'div'}
 	type={canStart ? 'button' : undefined}
-	class="flex h-12 w-[10.25rem] shrink-0 items-center gap-2 rounded-xl border border-border bg-card px-4 text-left text-sm shadow-sm {canStart
+	class="flex h-12 w-[9.25rem] shrink-0 items-center gap-2.5 rounded-xl border border-border bg-card px-[13px] text-left text-sm shadow-sm {canStart
 		? 'cursor-pointer hover:bg-muted disabled:cursor-default disabled:opacity-50 disabled:hover:bg-card'
 		: ''}"
 	data-testid="break-box"
@@ -57,30 +58,19 @@
 	onclick={canStart ? startBreak : undefined}
 	use:draggableBreak
 >
-	<div class="flex min-w-0 flex-1 flex-col leading-tight tabular-nums">
-		<span class="font-medium">Breaks</span>
-		<span class="truncate text-xs text-muted-foreground">
-			{#if counted.length}
-				<span data-testid="break-total">{formatSecsHM(total)}</span>
-				·
-				<span data-testid="break-count"
-					>{counted.length} {counted.length === 1 ? 'break' : 'breaks'}</span
-				>
-			{:else}
-				None yet
-			{/if}
-		</span>
-	</div>
-	{#if canStart}
-		<!-- Lucide's coffee cup without its steam strokes; on a break two wisps rise from it. The cup path is
-		     the same in both states, so it never moves. The viewBox is the cup's own box (not Lucide's 24-unit grid, where the steamless cup sits
-		     low), so the cup is centred and drawn at the day pill icons' size; stroke 1.5 renders at their 1.33px.
-		     The wisps rise above the viewBox (overflow-visible) without moving anything. -->
+	<!-- Lucide's coffee cup without its steam strokes, in the same 14 px slot as the day button's icon: its
+	     body fills the slot like the Square / Circle and its handle reaches into the gap (ml-[0.111px] puts
+	     the ink, not the box, on the slot edge). The viewBox is the cup's own box, so it sits on the centre
+	     line; stroke 1.5 renders at the pill icons' 1.33 px. On a break two wisps rise above it
+	     (overflow-visible); the cup path never changes, so it never moves. -->
+	<span class="flex w-3.5 shrink-0 items-center overflow-visible">
 		<svg
 			viewBox="2.375 5.5 20.25 18"
 			aria-hidden="true"
 			data-testid="break-cup"
-			class="h-4 w-[1.125rem] shrink-0 overflow-visible {onBreak ? 'text-primary' : ''}"
+			class="ml-[0.111px] h-4 w-[1.125rem] shrink-0 overflow-visible {onBreak
+				? 'text-primary'
+				: ''}"
 			fill="none"
 			stroke="currentColor"
 			stroke-width="1.5"
@@ -95,7 +85,21 @@
 				d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"
 			/>
 		</svg>
-	{/if}
+	</span>
+	<span class="flex min-w-0 flex-1 flex-col tabular-nums">
+		<span class="text-sm leading-5 font-semibold">{onBreak ? 'On a break' : 'Breaks'}</span>
+		<span class="truncate text-xs leading-4 text-muted-foreground">
+			{#if counted.length}
+				<span data-testid="break-total">{formatSecsHM(total)}</span>
+				·
+				<span data-testid="break-count"
+					>{counted.length} {counted.length === 1 ? 'break' : 'breaks'}</span
+				>
+			{:else}
+				None yet
+			{/if}
+		</span>
+	</span>
 </svelte:element>
 
 <style>

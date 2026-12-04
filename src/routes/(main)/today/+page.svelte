@@ -65,11 +65,6 @@
 					<span>{weekday}</span>
 					<span class="text-base font-normal text-muted-foreground">{dateLine}</span>
 				</h1>
-				{#if isToday && day.current}
-					<span class="text-xs text-muted-foreground/70">
-						Started at {clock(new Date(day.current.startedAt))}
-					</span>
-				{/if}
 			</div>
 			{#if isToday}
 				<CurrentTimer />
@@ -106,18 +101,40 @@
 		>
 			<!-- Start begins (or continues) the day with a timed break; Stop ends all tracking, with no break. -->
 			{#if isToday}
-				<!-- A labelled button, so it reads as "start the day" and not as a record light; one width for both
-				     labels, so the bar never shifts. It has its own aria-label: without one the tooltip would name
-				     it with its longer text. -->
+				<!-- Start / Stop day and the Breaks box beside it are one matched pair: 148 x 48, rounded-xl, 1 px
+				     border + 13 px padding (14 px insets), a 14 px icon slot with the icon's ink on its left edge,
+				     gap-2.5, then title (text-sm semibold) over detail (text-xs): when the day started. The negative
+				     margins put each icon's ink, not its 16 px box, on the slot edge (Circle ink starts 0.67 px in,
+				     Square 1.33 px). Its own aria-label: without one the tooltip would name it with its longer text. -->
 				<Button
-					class="h-12 w-[10.25rem] shrink-0 justify-center gap-2 rounded-xl px-4 text-sm font-semibold [&_svg:not([class*='size-'])]:size-4"
+					class="h-12 w-[9.25rem] shrink-0 justify-start gap-2.5 rounded-xl border px-[13px] text-left"
 					variant={running ? 'outline' : 'default'}
 					aria-label={running ? 'Stop day' : 'Start day'}
 					data-hint="start-day"
 					{...tooltipProps(running ? 'Stop day' : 'Start day: a break runs until you start a task')}
 					onclick={running ? stopDay : startDay}
 				>
-					{#if running}<Square />Stop day{:else}<Circle fill="currentColor" />Start day{/if}
+					<span class="flex w-3.5 shrink-0 items-center overflow-visible">
+						{#if running}
+							<Square class="-ml-[1.333px] size-4 shrink-0" />
+						{:else}
+							<Circle fill="currentColor" class="-ml-[0.667px] size-4 shrink-0" />
+						{/if}
+					</span>
+					<span class="flex min-w-0 flex-1 flex-col tabular-nums">
+						<span class="text-sm leading-5 font-semibold">{running ? 'Stop day' : 'Start day'}</span
+						>
+						<span
+							data-testid="day-detail"
+							class="truncate text-xs leading-4 font-normal {running
+								? 'text-muted-foreground'
+								: 'text-primary-foreground/75'}"
+						>
+							{running && day.current
+								? `Started ${clock(new Date(day.current.startedAt))}`
+								: 'Not started yet'}
+						</span>
+					</span>
 				</Button>
 			{/if}
 			<!-- Breaks sits after Start day at the bar's left end, so it never covers a card on the board. -->
