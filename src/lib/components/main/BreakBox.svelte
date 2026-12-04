@@ -73,18 +73,17 @@
 	</div>
 	{#if canStart}
 		<!-- Lucide's coffee cup without its steam strokes; on a break two wisps rise from it. The cup path is
-		     the same in both states, so it never moves. The viewBox is centred on the cup (not on Lucide's
-		     24-unit grid, where the steamless cup sits low) and zoomed 1.12x so the cup's area matches the
-		     day pill's Square / Circle; the stroke is thinned by the same factor to keep Lucide's 2px weight.
+		     the same in both states, so it never moves. The viewBox is the cup's own box (not Lucide's 24-unit grid, where the steamless cup sits
+		     low), so the cup is centred and drawn at the day pill icons' size; stroke 1.5 renders at their 1.33px.
 		     The wisps rise above the viewBox (overflow-visible) without moving anything. -->
 		<svg
-			viewBox="1.79 3.79 21.43 21.43"
+			viewBox="2.375 5.5 20.25 18"
 			aria-hidden="true"
 			data-testid="break-cup"
-			class="size-4 shrink-0 overflow-visible {onBreak ? 'text-primary' : ''}"
+			class="h-4 w-[1.125rem] shrink-0 overflow-visible {onBreak ? 'text-primary' : ''}"
 			fill="none"
 			stroke="currentColor"
-			stroke-width="1.79"
+			stroke-width="1.5"
 			stroke-linecap="round"
 			stroke-linejoin="round"
 		>
