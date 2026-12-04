@@ -104,7 +104,8 @@
 		>
 			<!-- Start begins (or continues) the day with a timed break; Stop ends all tracking, with no break. -->
 			{#if isToday}
-				<!-- A labelled pill, so it reads as "start the day" and not as a record light. -->
+				<!-- A labelled pill, so it reads as "start the day" and not as a record light. It has its own
+				     aria-label: without one the tooltip would name it with its longer text. -->
 				<Button
 					class="h-12 shrink-0 gap-2 rounded-full px-5 text-sm font-semibold"
 					variant={running ? 'outline' : 'default'}

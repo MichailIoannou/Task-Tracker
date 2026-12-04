@@ -22,9 +22,9 @@ export type ToastOptions = {
 };
 
 /** How long a toast that is not persistent stays (paused while the pointer is over the toasts). */
-export const TOAST_MS = 4000;
+const TOAST_MS = 4000;
 /** Longer when there is a button to reach. */
-export const TOAST_WITH_ACTION_MS = 8000;
+const TOAST_WITH_ACTION_MS = 8000;
 
 /** The app's one way to show a toast: every toast has the same surface, the variant only colours
  * its icon. Returns the toast's id, for `dismissToast`. */

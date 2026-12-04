@@ -37,8 +37,8 @@
 	const pauseHover = 'hover:bg-nord13 dark:hover:bg-nord13 hover:text-swatch-on';
 	// The running task's card shows a pulsing green recording dot instead of this button; a card hover turns an idle record button red.
 	const recording = $derived(action === 'pause' && runningTaskId.current === task?.id);
-	// Desktop cards: the idle record dot is quiet but visible (a hole-coloured dot read as a radio button) and turns
-	// red when its card is hovered. The phone has no hover, so its icon stays fully visible.
+	// Desktop cards: the idle record dot is a quiet grey (a page-coloured one was nearly invisible) and turns red
+	// when its card is hovered. The phone has no hover, so its icon stays fully visible.
 	const tint = $derived(
 		tinted
 			? `group-hover:text-nord11 ${isPhone ? 'text-muted-foreground' : 'text-muted-foreground/40'}`
