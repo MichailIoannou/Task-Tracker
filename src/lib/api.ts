@@ -157,9 +157,22 @@ export interface Settings {
 	dragAsText: boolean;
 	/** `idleMins` is 1..=240. */
 	autoBreak: AutoBreak;
+	/** Look for a new version at start and every few hours (default on). */
+	autoCheckUpdates: boolean;
+	/** Open What's new once on the first start of a new version (default on). */
+	whatsNewAfterUpdate: boolean;
+	/** The app version that last started on this device; null on a fresh install. */
+	lastSeenVersion: string | null;
+	/** The version the last update came from. */
+	updatedFrom: string | null;
+	/** A version the user chose to skip. */
+	skippedVersion: string | null;
 }
-/** The settings to change; the rest stay as they are. */
-export type SettingsPatch = Partial<Omit<Settings, 'popupMonitor'>>;
+type VersionKey = 'lastSeenVersion' | 'updatedFrom' | 'skippedVersion';
+/** The settings to change; the rest stay as they are. The version strings can be set, not cleared. */
+export type SettingsPatch = Partial<
+	Omit<Settings, 'popupMonitor' | VersionKey> & Record<VersionKey, string>
+>;
 export const getSettings = () => invoke<Settings>('get_settings');
 /** Changes the settings in `patch` (the backend clamps the numbers; a new `nativeDecorations` applies to the
  * window at once where the platform allows) and returns all the settings as they now are. */

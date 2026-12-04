@@ -95,7 +95,13 @@ export const vibrancy = vibrancySetting.store;
 export const snapVibrancy = vibrancySetting.snap;
 
 /** The boolean settings kept by the backend that have a store here. */
-type BoolKey = 'skipRecentAnimations' | 'wheelEffect' | 'dragAsText' | 'nativeDecorations';
+type BoolKey =
+	| 'skipRecentAnimations'
+	| 'wheelEffect'
+	| 'dragAsText'
+	| 'nativeDecorations'
+	| 'autoCheckUpdates'
+	| 'whatsNewAfterUpdate';
 
 const boolStores = {} as Record<BoolKey, ReturnType<typeof writable<boolean>>>;
 
@@ -141,6 +147,18 @@ export const { store: wheelEffect, choose: chooseWheelEffect } = boolSetting('wh
 
 /** Whether a dragged task card also carries its text line for other programs (kept by the backend; default off). */
 export const { store: dragAsText, choose: chooseDragAsText } = boolSetting('dragAsText', false);
+
+/** Look for a new version at start and every few hours (kept by the backend; default on). */
+export const { store: autoCheckUpdates, choose: chooseAutoCheckUpdates } = boolSetting(
+	'autoCheckUpdates',
+	true
+);
+
+/** Open What's new once on the first start of a new version (kept by the backend; default on). */
+export const { store: whatsNewAfterUpdate, choose: chooseWhatsNewAfterUpdate } = boolSetting(
+	'whatsNewAfterUpdate',
+	true
+);
 
 /** Whether the window really has its native frame; on Wayland it follows the setting only after a restart. The own title bar shows while false. */
 export const windowDecorated = writable(true);

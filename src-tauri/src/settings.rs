@@ -68,6 +68,21 @@ pub struct Settings {
     pub drag_as_text: bool,
     #[serde(default)]
     pub auto_break: AutoBreak,
+    /// Look for a new version at start and every few hours (the page runs the checks).
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+    /// Open What's new once on the first start of a new version.
+    #[serde(default = "default_true")]
+    pub whats_new_after_update: bool,
+    /// The app version that last started on this device; absent on a fresh install.
+    #[serde(default)]
+    pub last_seen_version: Option<String>,
+    /// The version the last update came from (What's new tags it "Updated from").
+    #[serde(default)]
+    pub updated_from: Option<String>,
+    /// A version the user chose to skip: background checks do not announce it.
+    #[serde(default)]
+    pub skipped_version: Option<String>,
 }
 
 impl Default for Settings {
@@ -80,6 +95,11 @@ impl Default for Settings {
             wheel_effect: true,
             drag_as_text: false,
             auto_break: AutoBreak::default(),
+            auto_check_updates: true,
+            whats_new_after_update: true,
+            last_seen_version: None,
+            updated_from: None,
+            skipped_version: None,
         }
     }
 }
@@ -267,6 +287,12 @@ pub struct SettingsPatch {
     /// The whole automatic-break group; takes effect within the watcher's next round. The idle
     /// time is clamped to 1..=240 minutes.
     pub auto_break: Option<AutoBreak>,
+    pub auto_check_updates: Option<bool>,
+    pub whats_new_after_update: Option<bool>,
+    /// The version strings are set, never cleared (a later version replaces them).
+    pub last_seen_version: Option<String>,
+    pub updated_from: Option<String>,
+    pub skipped_version: Option<String>,
 }
 
 impl Settings {
@@ -290,6 +316,21 @@ impl Settings {
         if let Some(value) = patch.auto_break {
             let idle_mins = value.idle_mins.clamp(1, MAX_IDLE_MINS);
             self.auto_break = AutoBreak { idle_mins, ..value };
+        }
+        if let Some(on) = patch.auto_check_updates {
+            self.auto_check_updates = on;
+        }
+        if let Some(on) = patch.whats_new_after_update {
+            self.whats_new_after_update = on;
+        }
+        if let Some(v) = patch.last_seen_version {
+            self.last_seen_version = Some(v);
+        }
+        if let Some(v) = patch.updated_from {
+            self.updated_from = Some(v);
+        }
+        if let Some(v) = patch.skipped_version {
+            self.skipped_version = Some(v);
         }
     }
 }
@@ -480,5 +521,30 @@ mod tests {
         s.apply(patch);
         assert_eq!(s.auto_break.idle_mins, MAX_IDLE_MINS);
         assert!(serde_json::from_str::<SettingsPatch>(r#"{"popupMonitor":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn update_settings_default_on_and_versions_absent() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert!(s.auto_check_updates && s.whats_new_after_update);
+        assert_eq!(
+            (s.last_seen_version, s.updated_from, s.skipped_version),
+            (None, None, None)
+        );
+        let mut s = Settings::default();
+        let patch: SettingsPatch = serde_json::from_str(
+            r#"{"autoCheckUpdates":false,"lastSeenVersion":"1.06","updatedFrom":"1.05a"}"#,
+        )
+        .unwrap();
+        s.apply(patch);
+        assert!(!s.auto_check_updates && s.whats_new_after_update);
+        assert_eq!(s.last_seen_version.as_deref(), Some("1.06"));
+        assert_eq!(s.updated_from.as_deref(), Some("1.05a"));
+        // Absent from a patch: kept.
+        s.apply(serde_json::from_str(r#"{"skippedVersion":"1.07"}"#).unwrap());
+        assert_eq!(
+            (s.last_seen_version.as_deref(), s.skipped_version.as_deref()),
+            (Some("1.06"), Some("1.07"))
+        );
     }
 }

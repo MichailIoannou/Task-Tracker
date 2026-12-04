@@ -11,6 +11,9 @@
 	import OopsPopup from '$lib/components/main/OopsPopup.svelte';
 	import TaskPanel from '$lib/components/main/TaskPanel.svelte';
 	import MergePrompt from '$lib/components/shared/MergePrompt.svelte';
+	import UpdateDialog from '$lib/components/updates/UpdateDialog.svelte';
+	import WhatsNewPanel from '$lib/components/updates/WhatsNewPanel.svelte';
+	import { updater } from '$lib/updates/updater.svelte';
 
 	let { children } = $props();
 
@@ -29,6 +32,8 @@
 	onMount(() => {
 		if (!isPhone) loadWindowDecorated();
 		loadSettings();
+		// The updater does not cover the phone (side-loaded APK).
+		if (!isPhone) updater.start();
 		const unlisten = listen<string>('open-task', (e) => openTask(e.payload));
 		// A save that failed in any window (the popup has no toasts) or in a call that caught its
 		// error: a short title, the reason as the detail. The toast id is the text, so the same error
@@ -66,6 +71,8 @@
 			{@render children()}
 		</main>
 		<TaskPanel />
+		<WhatsNewPanel />
+		<UpdateDialog />
 	</div>
 {/if}
 <OopsPopup />
