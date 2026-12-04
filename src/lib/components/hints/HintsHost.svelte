@@ -92,14 +92,15 @@
 </script>
 
 {#if active}
+	<!-- Optional chaining below: while the overlay fades out, its props are read again after `active` is null. -->
 	{#key active.seq.id}
 		<HintOverlay
-			welcome={active.welcome}
+			welcome={active?.welcome ?? false}
 			target={step?.target}
 			text={step ? stepText(step, hints.context) : ''}
-			index={active.index}
-			total={active.steps.length}
-			width={active.seq.width}
+			index={active?.index ?? 0}
+			total={active?.steps.length ?? 0}
+			width={active?.seq.width}
 			pad={step?.pad}
 			radius={step?.radius}
 			placement={step?.placement}
