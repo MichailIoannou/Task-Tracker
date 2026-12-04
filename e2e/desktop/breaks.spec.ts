@@ -26,7 +26,7 @@ test('the break box shows the total and number of breaks', async ({ page }) => {
 	await openApp(page, '/today');
 	// Seeded: one 15 minute break.
 	await expect(page.getByTestId('break-total')).toHaveText('0:15');
-	await expect(page.getByTestId('break-count')).toHaveText('1');
+	await expect(page.getByTestId('break-count')).toHaveText('1 break');
 });
 
 test('Start break pauses the timed task into a break', async ({ page }) => {

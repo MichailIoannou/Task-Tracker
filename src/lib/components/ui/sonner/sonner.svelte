@@ -16,7 +16,9 @@
 	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
 	toastOptions={{
 		classes: {
-			toast: 'cn-toast'
+			toast: 'cn-toast',
+			// An error reads as one at a glance.
+			error: 'border-l-4! border-l-destructive! [&_[data-icon]]:text-destructive'
 		}
 	}}
 	{...restProps}

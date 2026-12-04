@@ -15,7 +15,7 @@
 	import { timer } from '$lib/stores/timer.svelte';
 	import { chronological } from '$lib/order';
 	import { sumHours } from '$lib/totals';
-	import { formatDecimalHours } from '$lib/utils';
+	import { formatTotal } from '$lib/utils';
 	import type { Task, TaskStatus } from '$lib/types';
 
 	let { date, tasks }: { date: string; tasks: Task[] } = $props();
@@ -62,7 +62,7 @@
 				{formatDate(date, { month: 'short', day: 'numeric' })}
 			</span>
 		</h2>
-		<span class="text-xs text-muted-foreground">{formatDecimalHours(total)}</span>
+		<span class="text-xs text-muted-foreground">{formatTotal(total)}</span>
 	</header>
 
 	<div class="flex flex-col gap-2 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
@@ -79,7 +79,7 @@
 				<div class="flex items-center gap-2 text-xs">
 					<StatusBadge status={group.status} />
 					<span class="text-muted-foreground">
-						{formatDecimalHours(sumHours(group.tasks, $tags, timer.current))}
+						{formatTotal(sumHours(group.tasks, $tags, timer.current))}
 					</span>
 				</div>
 				<ul class="flex flex-col gap-2">

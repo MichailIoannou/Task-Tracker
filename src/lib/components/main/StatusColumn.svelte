@@ -16,7 +16,7 @@
 	import { timer } from '$lib/stores/timer.svelte';
 	import { chronological, firstStart, timedCount } from '$lib/order';
 	import { sumHours } from '$lib/totals';
-	import { formatDecimalHours } from '$lib/utils';
+	import { formatTotal } from '$lib/utils';
 	import { createCountUp, scaled } from '$lib/countUp.svelte';
 	import type { Task, TaskStatus } from '$lib/types';
 
@@ -83,7 +83,7 @@
 >
 	<header class="flex items-center gap-2 px-1">
 		<StatusBadge {status} />
-		<span class="text-sm text-muted-foreground">{formatDecimalHours(scaled(total, progress))}</span>
+		<span class="text-sm text-muted-foreground">{formatTotal(scaled(total, progress))}</span>
 	</header>
 	<TimelineMenu tasks={ordered}>
 		{#snippet children(props)}

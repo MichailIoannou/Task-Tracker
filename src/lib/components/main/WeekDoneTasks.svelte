@@ -3,7 +3,7 @@
 	import { tags } from '$lib/stores/tasks';
 	import { timer } from '$lib/stores/timer.svelte';
 	import { mergeByTitle, sumHours, tagsOf } from '$lib/totals';
-	import { formatDecimalHours } from '$lib/utils';
+	import { formatHM } from '$lib/utils';
 	import type { Task } from '$lib/types';
 
 	let { tasks }: { tasks: Task[] } = $props();
@@ -31,13 +31,13 @@
 							<TagBadge {tag} />
 						{/each}
 					</span>
-					<span class="w-14 text-right tabular-nums">{formatDecimalHours(row.hours)}</span>
+					<span class="w-14 text-right tabular-nums">{formatHM(row.hours)}</span>
 				</li>
 			{/each}
 		</ul>
 		<div class="flex items-baseline justify-between gap-2 border-t pt-2 text-sm font-medium">
 			<span>Total</span>
-			<span class="tabular-nums">{formatDecimalHours(sumHours(done, $tags, timer.current))}</span>
+			<span class="tabular-nums">{formatHM(sumHours(done, $tags, timer.current))}</span>
 		</div>
 	{/if}
 </div>

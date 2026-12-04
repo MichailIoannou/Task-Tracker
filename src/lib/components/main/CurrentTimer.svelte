@@ -51,9 +51,13 @@
 			</div>
 		</div>
 		<div class="min-w-8 flex-1"><TimerBar {view} /></div>
-		<TimerTime class="text-sm whitespace-nowrap text-muted-foreground tabular-nums" />
+		<TimerTime
+			planned={!canAdjustDuration(view)}
+			class="text-sm whitespace-nowrap text-foreground tabular-nums"
+		/>
 		<!-- The running timer follows the task's duration, so updating the task is enough. -->
 		{#if canAdjustDuration(view)}
+			<span class="-mr-2 text-sm text-muted-foreground">of</span>
 			<DurationStepper
 				size="sm"
 				min={DURATION_STEP}

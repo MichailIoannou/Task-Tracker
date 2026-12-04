@@ -7,7 +7,7 @@
 	import { addDays } from '$lib/dates';
 	import { chronological } from '$lib/order';
 	import { sumHours } from '$lib/totals';
-	import { formatDecimalHours } from '$lib/utils';
+	import { formatTotal } from '$lib/utils';
 	import Timeline from '$lib/components/main/Timeline.svelte';
 	import PhoneQuickAdd from './PhoneQuickAdd.svelte';
 	import PhoneTaskCard from './PhoneTaskCard.svelte';
@@ -37,7 +37,7 @@
 		<div class="flex items-baseline justify-between px-1">
 			<h2 class="text-sm font-semibold">{label}</h2>
 			<span class="text-sm text-muted-foreground">
-				{formatDecimalHours(sumHours(shown, $tags, timer.current))}
+				{formatTotal(sumHours(shown, $tags, timer.current))}
 			</span>
 		</div>
 		{#each shown as task (task.id)}

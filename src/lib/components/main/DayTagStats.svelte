@@ -5,7 +5,7 @@
 	import { today } from '$lib/stores/today.svelte';
 	import { formatDate } from '$lib/dates';
 	import { dayTagHours } from '$lib/totals';
-	import { formatDecimalHours } from '$lib/utils';
+	import { formatHM } from '$lib/utils';
 	import { createCountUp, scaled } from '$lib/countUp.svelte';
 	import { WEEK_GRID_CLASS, weekGridStyle } from '$lib/weekGrid';
 	import type { Task } from '$lib/types';
@@ -40,7 +40,7 @@
 						</span>
 					</h3>
 					<span class="text-xs text-muted-foreground tabular-nums">
-						{formatDecimalHours(scaled(day.total, progress))}
+						{formatHM(scaled(day.total, progress))}
 					</span>
 				</header>
 				<!-- Capped, scrolling inside the cell, so a day with many tags cannot push the summary
@@ -59,7 +59,7 @@
 								<span class="truncate">Untagged</span>
 							{/if}
 							<span class="shrink-0 text-right tabular-nums">
-								{formatDecimalHours(scaled(row.hours, progress))}
+								{formatHM(scaled(row.hours, progress))}
 							</span>
 						</div>
 					{:else}
