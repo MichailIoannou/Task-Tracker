@@ -46,7 +46,7 @@
 <svelte:element
 	this={canStart ? 'button' : 'div'}
 	type={canStart ? 'button' : undefined}
-	class="flex h-12 w-[10.5rem] shrink-0 items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left text-sm shadow-sm {canStart
+	class="flex h-12 w-[10.25rem] shrink-0 items-center gap-2 rounded-xl border border-border bg-card px-4 text-left text-sm shadow-sm {canStart
 		? 'cursor-pointer hover:bg-muted disabled:cursor-default disabled:opacity-50 disabled:hover:bg-card'
 		: ''}"
 	data-testid="break-box"

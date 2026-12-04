@@ -116,18 +116,18 @@ test('the day pill and the break box keep their size in every state; on a break 
 	};
 	const cupWisps = page.getByTestId('break-cup').locator('path.wisp');
 
-	expect(await sizes()).toEqual([136, 48, 168, 48]);
+	expect(await sizes()).toEqual([164, 48, 164, 48]);
 	await expect(cupWisps).toHaveCount(0);
 
 	await page.getByRole('button', { name: 'Start day' }).click(); // the day starts on a break
 	await expect(box).toHaveAccessibleName('On a break');
 	await expect(cupWisps).toHaveCount(2);
 	await expect(box).toHaveAttribute('aria-disabled', 'true');
-	expect(await sizes()).toEqual([136, 48, 168, 48]);
+	expect(await sizes()).toEqual([164, 48, 164, 48]);
 
 	await taskCard(page, 'Review pull requests').getByRole('button', { name: 'Start timer' }).click();
 	await expect(cupWisps).toHaveCount(0);
-	expect(await sizes()).toEqual([136, 48, 168, 48]);
+	expect(await sizes()).toEqual([164, 48, 164, 48]);
 });
 
 test('short breaks are dots on a continuous bar: hover text, moved not resized, a segment when zoomed in', async ({

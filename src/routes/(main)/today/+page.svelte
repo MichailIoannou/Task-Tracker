@@ -106,11 +106,11 @@
 		>
 			<!-- Start begins (or continues) the day with a timed break; Stop ends all tracking, with no break. -->
 			{#if isToday}
-				<!-- A labelled pill, so it reads as "start the day" and not as a record light; one width for both
+				<!-- A labelled button, so it reads as "start the day" and not as a record light; one width for both
 				     labels, so the bar never shifts. It has its own aria-label: without one the tooltip would name
 				     it with its longer text. -->
 				<Button
-					class="h-12 w-[8.5rem] shrink-0 justify-center gap-2 rounded-full px-5 text-sm font-semibold"
+					class="h-12 w-[10.25rem] shrink-0 justify-center gap-2 rounded-xl px-4 text-sm font-semibold [&_svg:not([class*='size-'])]:size-4"
 					variant={running ? 'outline' : 'default'}
 					aria-label={running ? 'Stop day' : 'Start day'}
 					data-hint="start-day"
