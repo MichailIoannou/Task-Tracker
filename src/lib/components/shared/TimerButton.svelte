@@ -15,6 +15,7 @@
 		tinted = false,
 		variant = 'ghost',
 		size = 'icon-sm',
+		hint,
 		class: className
 	}: {
 		/** Omitted: the button acts on the current timer (pause it, or resume from a break) and hides when there is nothing to resume. */
@@ -24,6 +25,8 @@
 		tinted?: boolean;
 		variant?: ButtonProps['variant'];
 		size?: ButtonProps['size'];
+		/** Marks the button as an onboarding hint's target (`data-hint`). */
+		hint?: string;
 		class?: string;
 	} = $props();
 
@@ -83,6 +86,7 @@
 	<TrackingDot
 		tone="green"
 		pausable
+		{hint}
 		class="{size === 'icon-lg' ? 'size-11!' : ''} {className ?? ''}"
 	/>
 {:else if spec}
@@ -92,6 +96,7 @@
 		{size}
 		aria-label={spec.ariaLabel}
 		{...labelled ? {} : tooltipProps(spec.ariaLabel)}
+		data-hint={hint}
 		class={`${spec.hover} ${tint} ${className ?? ''}`}
 		onclick={spec.onclick}
 	>

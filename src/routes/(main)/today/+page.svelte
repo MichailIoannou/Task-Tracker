@@ -112,6 +112,7 @@
 					class="h-12 shrink-0 gap-2 rounded-full px-5 text-sm font-semibold"
 					variant={running ? 'outline' : 'default'}
 					aria-label={running ? 'Stop day' : 'Start day'}
+					data-hint="start-day"
 					{...tooltipProps(running ? 'Stop day' : 'Start day: a break runs until you start a task')}
 					onclick={running ? stopDay : startDay}
 				>
@@ -122,6 +123,7 @@
 				tasks={isToday ? todays : $tasks}
 				day={isToday ? undefined : date}
 				intro="day:{date}:timeline"
+				hint="timeline"
 			/>
 			<BreakBox {date} canStart={isToday} />
 		</div>

@@ -185,6 +185,7 @@
 	<button
 		type="button"
 		data-quick-add
+		data-hint="new-task"
 		onclick={open}
 		class="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
 	>

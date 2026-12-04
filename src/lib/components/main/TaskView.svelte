@@ -124,7 +124,12 @@
 
 			{#if days.length}
 				<!-- "When it was used": the Tasks page's strip, full width; used days are buttons, the ring is the day shown. -->
-				<section class="flex flex-col gap-2 px-2" aria-label="When it was used">
+				<!-- A task used on several days is the task popup's hint target. -->
+				<section
+					class="flex flex-col gap-2 px-2"
+					aria-label="When it was used"
+					data-hint={days.length > 1 ? 'task-days' : undefined}
+				>
 					<div class="flex items-center gap-3">
 						<span class="text-sm font-medium">When it was used</span>
 						{#if days.length > 1}

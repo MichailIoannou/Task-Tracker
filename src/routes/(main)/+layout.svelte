@@ -14,6 +14,7 @@
 	import UpdateDialog from '$lib/components/updates/UpdateDialog.svelte';
 	import WhatsNewPanel from '$lib/components/updates/WhatsNewPanel.svelte';
 	import { updater } from '$lib/updates/updater.svelte';
+	import HintsHost from '$lib/components/hints/HintsHost.svelte';
 
 	let { children } = $props();
 
@@ -74,6 +75,7 @@
 		<WhatsNewPanel />
 		<UpdateDialog />
 	</div>
+	<HintsHost window="main" />
 {/if}
 <OopsPopup />
 <MergePrompt />

@@ -40,7 +40,13 @@
 	{#if selected}<SelectedCheck />{/if}
 	<!-- One meta row (time, then tags) under the title and aligned with it, as on Weekly and Calendar. -->
 	<div class="flex items-start gap-1">
-		<TimerButton {task} size="icon-sm" tinted class="relative z-10 -my-1.5 -ml-1.5" />
+		<TimerButton
+			{task}
+			size="icon-sm"
+			tinted
+			hint="task-dot"
+			class="relative z-10 -my-1.5 -ml-1.5"
+		/>
 		<div class="flex min-w-0 flex-1 flex-col gap-1.5">
 			<a
 				href={taskHref(task.id)}

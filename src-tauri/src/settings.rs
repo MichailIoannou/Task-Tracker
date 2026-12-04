@@ -37,6 +37,15 @@ impl Default for AutoBreak {
     }
 }
 
+/// The onboarding hints (the frontend's `hints/state.ts`): on / off and the ids of the hint sequences
+/// already seen. Rust only keeps them; the frontend decides what they mean.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Hints {
+    pub on: bool,
+    pub seen: Vec<String>,
+}
+
 fn default_min_segment_secs() -> u64 {
     DEFAULT_MIN_SEGMENT_SECS
 }
@@ -83,6 +92,10 @@ pub struct Settings {
     /// A version the user chose to skip: background checks do not announce it.
     #[serde(default)]
     pub skipped_version: Option<String>,
+    /// Absent until the frontend's first start decides (a fresh install gets the welcome; a file from
+    /// before hints existed belongs to someone who knows the app).
+    #[serde(default)]
+    pub hints: Option<Hints>,
 }
 
 impl Default for Settings {
@@ -100,6 +113,7 @@ impl Default for Settings {
             last_seen_version: None,
             updated_from: None,
             skipped_version: None,
+            hints: None,
         }
     }
 }
@@ -293,6 +307,8 @@ pub struct SettingsPatch {
     pub last_seen_version: Option<String>,
     pub updated_from: Option<String>,
     pub skipped_version: Option<String>,
+    /// Replaces the whole hints state.
+    pub hints: Option<Hints>,
 }
 
 impl Settings {
@@ -331,6 +347,9 @@ impl Settings {
         }
         if let Some(v) = patch.skipped_version {
             self.skipped_version = Some(v);
+        }
+        if let Some(hints) = patch.hints {
+            self.hints = Some(hints);
         }
     }
 }
@@ -545,6 +564,28 @@ mod tests {
         assert_eq!(
             (s.last_seen_version.as_deref(), s.skipped_version.as_deref()),
             (Some("1.06"), Some("1.07"))
+        );
+    }
+
+    #[test]
+    fn hints_start_undecided_and_a_patch_replaces_them() {
+        let mut s: Settings = serde_json::from_str(r#"{"wheelEffect":false}"#).unwrap();
+        assert_eq!(s.hints, None);
+        let patch: SettingsPatch =
+            serde_json::from_str(r#"{"hints":{"on":true,"seen":["firstRun"]}}"#).unwrap();
+        s.apply(patch);
+        let hints = Hints {
+            on: true,
+            seen: vec!["firstRun".into()],
+        };
+        assert_eq!(s.hints.as_ref(), Some(&hints));
+        // A patch without hints, or with null, leaves them.
+        s.apply(serde_json::from_str(r#"{"hints":null}"#).unwrap());
+        assert_eq!(s.hints.as_ref(), Some(&hints));
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(
+            text.contains(r#""hints":{"on":true,"seen":["firstRun"]}"#),
+            "{text}"
         );
     }
 }

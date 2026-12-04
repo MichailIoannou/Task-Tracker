@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { BlockRef, Edge } from '$lib/timelineRules';
+import type { HintsState } from '$lib/hints/state';
 import type {
 	DayTracker,
 	LogEntry,
@@ -131,6 +132,9 @@ export const showPopup = () => invoke<void>('show_popup');
 export const autoShowPopup = () => invoke<void>('auto_show_popup');
 /** Closes the popup by hand: nothing re-shows it until a manual open, a new break or a time-up. */
 export const dismissPopup = () => invoke<void>('dismiss_popup');
+/** Grows the popup upwards (keeping its bottom edge) while its hints show, and back. */
+export const setPopupExpanded = (expanded: boolean) =>
+	invoke<void>('set_popup_expanded', { expanded });
 
 /** The global key the app itself registers for the popup (Windows), or `null` where a command is bound in the desktop's settings instead (Linux). */
 export const getPopupShortcut = () => invoke<string | null>('get_popup_shortcut');
@@ -167,6 +171,8 @@ export interface Settings {
 	updatedFrom: string | null;
 	/** A version the user chose to skip. */
 	skippedVersion: string | null;
+	/** Onboarding hints: on / off and the sequences seen; `null` until the first start decides (see `firstLaunch` in hints/state.ts). */
+	hints: HintsState | null;
 }
 type VersionKey = 'lastSeenVersion' | 'updatedFrom' | 'skippedVersion';
 /** The settings to change; the rest stay as they are. The version strings can be set, not cleared. */

@@ -6,7 +6,7 @@
 	const tabs = $derived($developerMode ? [...TABS, LOGS_TAB] : TABS);
 </script>
 
-<nav aria-label="Main" class="flex h-full min-w-0 items-stretch gap-1">
+<nav aria-label="Main" data-hint="views" class="flex h-full min-w-0 items-stretch gap-1">
 	{#each tabs as { href, label, icon: Icon } (href)}
 		{@const active = page.url.pathname === href}
 		<a

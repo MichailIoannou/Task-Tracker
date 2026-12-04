@@ -56,7 +56,8 @@
 		day,
 		focusTaskIds,
 		readonly = false,
-		intro
+		intro,
+		hint
 	}: {
 		tasks: Task[];
 		day?: string;
@@ -64,6 +65,8 @@
 		readonly?: boolean;
 		/** Opening animation key (the Today tab); none: no animation. */
 		intro?: string;
+		/** Marks the strip as an onboarding hint's target (`data-hint`). */
+		hint?: string;
 	} = $props();
 
 	// Opening animation (`intro`, the Today tab): the background wipes in from the left and the blocks
@@ -264,7 +267,7 @@
 <svelte:window onkeydown={drag.onKey} />
 
 {#if !readonly || drawn.length > 0}
-	<div class="relative flex min-w-0 flex-1 items-start gap-2">
+	<div class="relative flex min-w-0 flex-1 items-start gap-2" data-hint={hint}>
 		{#if notice}
 			<p
 				role="status"
