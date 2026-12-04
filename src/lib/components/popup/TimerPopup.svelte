@@ -128,9 +128,12 @@
 		text: () => text,
 		hidden: () => !!pending,
 		hiddenTitles: () => $hiddenTitles,
-		limit: 3
+		limit: Infinity
 	});
-	const suggestions = $derived(suggest.suggestions);
+	// Only the first two fit the row; a "+N" chip counts the rest.
+	const SHOWN_SUGGESTIONS = 2;
+	const suggestions = $derived(suggest.suggestions.slice(0, SHOWN_SUGGESTIONS));
+	const moreSuggestions = $derived(suggest.suggestions.length - suggestions.length);
 
 	// The new timer arrives as an event after the create/start round trip; swapping the overlay
 	// for the title in the same update is what lets the crossfade pair them.
@@ -305,6 +308,14 @@
 					{s.title}
 				</button>
 			{/each}
+			{#if moreSuggestions > 0}
+				<span
+					class="flex h-6 shrink-0 items-center rounded-full px-1.5 text-xs text-muted-foreground"
+					title="{moreSuggestions} more matching task{moreSuggestions === 1 ? '' : 's'}"
+				>
+					+{moreSuggestions}
+				</span>
+			{/if}
 		</div>
 	{/if}
 	{#if tagging}
