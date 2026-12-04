@@ -77,7 +77,7 @@ test('with the day not started, Start break starts the day with a break', async 
 	expect((await calls(page, 'pause_timer')).length).toBe(0);
 });
 
-test('the break box stays bottom left above the timeline while the columns scroll', async ({
+test('the break box sits in the bottom bar right of the timeline, clear of the board', async ({
 	page
 }) => {
 	await openApp(page, '/today');
@@ -95,9 +95,13 @@ test('the break box stays bottom left above the timeline while the columns scrol
 	const after = (await box.boundingBox())!;
 	expect(after).toEqual(before);
 
+	// After the timeline and its zoom group, below the board.
 	const strip = (await timelineStrip(page).boundingBox())!;
-	expect(after.y + after.height).toBeLessThanOrEqual(strip.y);
-	expect(after.x).toBeLessThan(120);
+	const zoom = (await page.getByRole('group', { name: 'Zoom' }).boundingBox())!;
+	const board = (await scroller.boundingBox())!;
+	expect(after.x).toBeGreaterThanOrEqual(strip.x + strip.width);
+	expect(after.x).toBeGreaterThanOrEqual(zoom.x + zoom.width);
+	expect(after.y).toBeGreaterThanOrEqual(board.y + board.height);
 });
 
 test('short breaks are dots on a continuous bar: hover text, moved not resized, a segment when zoomed in', async ({

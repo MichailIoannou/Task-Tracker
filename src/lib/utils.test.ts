@@ -47,10 +47,10 @@ describe('formatSecsHM', () => {
 });
 
 describe('formatSpent', () => {
-	it('shows spent / scheduled, each rounded to the nearest minute', () => {
-		expect(formatSpent(2400, 4500)).toBe('0:40 / 1:15');
-		expect(formatSpent(0, 900)).toBe('0:00 / 0:15');
-		expect(formatSpent(4530, 4529.4)).toBe('1:16 / 1:15');
+	it('shows spent of scheduled, each rounded to the nearest minute', () => {
+		expect(formatSpent(2400, 4500)).toBe('0:40 of 1:15');
+		expect(formatSpent(0, 900)).toBe('0:00 of 0:15');
+		expect(formatSpent(4530, 4529.4)).toBe('1:16 of 1:15');
 	});
 });
 

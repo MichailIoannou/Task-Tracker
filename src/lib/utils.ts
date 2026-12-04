@@ -25,9 +25,9 @@ export function formatSecsHM(secs: number): string {
 	return formatHM(Math.round(secs / 60) / 60);
 }
 
-/** "spent / scheduled" for a task, both rounded to the nearest minute: "0:40 / 1:15". */
+/** "spent of scheduled" for a task, both rounded to the nearest minute: "0:40 of 1:15". */
 export function formatSpent(spentSecs: number, scheduledSecs: number): string {
-	return `${formatSecsHM(spentSecs)} / ${formatSecsHM(scheduledSecs)}`;
+	return `${formatSecsHM(spentSecs)} of ${formatSecsHM(scheduledSecs)}`;
 }
 
 /** Clock-style minutes:seconds for the timer popup: 75 secs is "1:15"; an hour or more is "H:MM:SS": 10620 is "2:57:00". */

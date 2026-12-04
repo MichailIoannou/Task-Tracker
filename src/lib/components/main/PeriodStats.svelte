@@ -4,8 +4,14 @@
 	import WeekDoneTasks from '$lib/components/main/WeekDoneTasks.svelte';
 	import type { Task } from '$lib/types';
 
-	// `days`: the Weekly page's shown days, for the per-day row on top; the Calendar passes none.
-	let { tasks, intro, days }: { tasks: Task[]; intro: string; days?: string[] } = $props();
+	// `days`: the Weekly page's week, for the per-day row on top (`folded`: its folded empty weekend
+	// days); the Calendar passes none.
+	let {
+		tasks,
+		intro,
+		days,
+		folded = new Set()
+	}: { tasks: Task[]; intro: string; days?: string[]; folded?: Set<string> } = $props();
 </script>
 
 <!-- The statistics page of the Weekly and Calendar tabs: the period's summary beside its done tasks. -->
@@ -24,7 +30,7 @@
 	<div
 		class="flex h-full min-h-0 flex-col gap-4 overflow-y-auto max-xl:[scrollbar-gutter:stable] xl:overflow-hidden"
 	>
-		<DayTagStats {tasks} {days} {intro} />
+		<DayTagStats {tasks} {days} {folded} {intro} />
 		{@render summary('min-h-96 flex-1 xl:min-h-0')}
 	</div>
 {:else}

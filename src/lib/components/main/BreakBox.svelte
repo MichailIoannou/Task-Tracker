@@ -34,12 +34,13 @@
 	}
 </script>
 
-<!-- Dragged onto the timeline like a task card, it adds a break of up to a quarter hour there (`timelinePlace`). -->
+<!-- Sits at the right end of Daily's bottom bar, so it never covers a card on the board. Dragged onto the
+     timeline like a task card, it adds a break of up to a quarter hour there (`timelinePlace`). -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svelte:element
 	this={canStart ? 'button' : 'div'}
 	type={canStart ? 'button' : undefined}
-	class="absolute bottom-2 left-2 z-[1] flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left text-sm shadow-sm {canStart
+	class="flex h-12 shrink-0 items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left text-sm shadow-sm {canStart
 		? 'cursor-pointer hover:bg-muted disabled:cursor-default disabled:opacity-50 disabled:hover:bg-card'
 		: ''}"
 	data-testid="break-box"

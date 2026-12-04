@@ -6,6 +6,7 @@
 	import { isPhone } from '$lib/platform';
 	import { currentTimerAction, timerAction } from '$lib/tracking';
 	import TrackingDot from './TrackingDot.svelte';
+	import { tooltipProps } from '$lib/tooltip';
 	import type { Task } from '$lib/types';
 
 	let {
@@ -36,11 +37,11 @@
 	const pauseHover = 'hover:bg-nord13 dark:hover:bg-nord13 hover:text-swatch-on';
 	// The running task's card shows a pulsing green recording dot instead of this button; a card hover turns an idle record button red.
 	const recording = $derived(action === 'pause' && runningTaskId.current === task?.id);
-	// Desktop cards: the idle record dot is faint until its card is hovered (dark theme: the page's dark
-	// background colour; light theme: a soft grey). The phone has no hover, so its icon stays visible.
+	// Desktop cards: the idle record dot is quiet but visible (a hole-coloured dot read as a radio button) and turns
+	// red when its card is hovered. The phone has no hover, so its icon stays fully visible.
 	const tint = $derived(
 		tinted
-			? `group-hover:text-nord11 ${isPhone ? 'text-muted-foreground' : 'text-foreground/20 dark:text-background'}`
+			? `group-hover:text-nord11 ${isPhone ? 'text-muted-foreground' : 'text-muted-foreground/40'}`
 			: ''
 	);
 	// Desktop cards draw the record icon as a dot of the recording dot's size, so every card looks alike.
@@ -90,6 +91,7 @@
 		{variant}
 		{size}
 		aria-label={spec.ariaLabel}
+		{...labelled ? {} : tooltipProps(spec.ariaLabel)}
 		class={`${spec.hover} ${tint} ${className ?? ''}`}
 		onclick={spec.onclick}
 	>
@@ -100,4 +102,7 @@
 		{/if}
 		{#if labelled}{spec.text}{/if}
 	</Button>
+{:else if tinted && !isPhone}
+	<!-- A Done card has nothing to start: keep the button's room so its title lines up with the other cards'. -->
+	<span aria-hidden="true" class="size-7 shrink-0 {className ?? ''}"></span>
 {/if}

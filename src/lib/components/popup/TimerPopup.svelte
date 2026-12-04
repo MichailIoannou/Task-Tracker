@@ -29,6 +29,8 @@
 		timerView
 	} from '$lib/tracking';
 	import XIcon from '@lucide/svelte/icons/x';
+	import PauseIcon from '@lucide/svelte/icons/pause';
+	import { tooltipProps } from '$lib/tooltip';
 	import { tagColorClass } from '$lib/tagColors';
 	import { Button } from '$lib/components/ui/button';
 
@@ -256,6 +258,7 @@
 		     margin leaves the 28 px button the dot's own room in the row, so the title stays where it is. -->
 		<TrackingDot
 			tracking={view.tracking}
+			tone={timer.current ? undefined : 'muted'}
 			pausable={!!timer.current && !view.onBreak}
 			resumable={canResume(timer.current)}
 			class={timer.current && (!view.onBreak || canResume(timer.current)) ? '-m-[9px]' : ''}
@@ -278,6 +281,19 @@
 				data-tauri-drag-region
 				class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
 			/>
+			{#if !view.onBreak}
+				<!-- A labelled Pause button, so pausing does not depend on knowing the dot is one. -->
+				<Button
+					variant="outline"
+					size="icon-xs"
+					class="shrink-0"
+					aria-label="Pause"
+					{...tooltipProps('Pause (starts a break)')}
+					onclick={pauseTimer}
+				>
+					<PauseIcon class="size-3.5" />
+				</Button>
+			{/if}
 		{:else}
 			<span data-tauri-drag-region class="min-w-0 flex-1 truncate text-sm text-muted-foreground"
 				>Not tracking</span
@@ -341,7 +357,7 @@
 				placeholder="Search tags"
 				aria-label="Search tags"
 				autocomplete="off"
-				class="h-6 min-w-16 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none placeholder:text-hint focus-visible:ring-2 focus-visible:ring-ring"
+				class="h-6 min-w-16 flex-1 rounded-md border border-input bg-card px-2 text-xs text-foreground outline-none placeholder:text-hint focus-visible:ring-2 focus-visible:ring-ring dark:bg-background"
 			/>
 		</div>
 	{:else}
@@ -367,7 +383,7 @@
 					{onkeydown}
 					placeholder="Start new task"
 					aria-label="Start new task"
-					class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none placeholder:text-hint focus-visible:ring-2 focus-visible:ring-ring"
+					class="h-8 w-full rounded-md border border-input bg-card px-2 text-sm text-foreground outline-none placeholder:text-hint focus-visible:ring-2 focus-visible:ring-ring dark:bg-background"
 				/>
 				{#if pending}
 					<span

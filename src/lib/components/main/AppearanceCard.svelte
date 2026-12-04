@@ -3,6 +3,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
 	import * as Select from '$lib/components/ui/select';
+	import SegmentedControl from '$lib/components/shared/SegmentedControl.svelte';
+	import SettingRow from '$lib/components/shared/SettingRow.svelte';
 	import { getPopupMonitors, setPopupMonitor } from '$lib/api';
 	import type { PopupMonitor } from '$lib/types';
 	import { onMount } from 'svelte';
@@ -90,16 +92,9 @@
 	onchange: (on: boolean) => unknown,
 	note?: string
 )}
-	<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-		<div class="flex flex-col">
-			<span id={labelId} class="text-sm">{title}</span>
-			<span class="text-xs text-muted-foreground">{description}</span>
-			{#if note}
-				<span class="text-xs font-medium text-nord12">{note}</span>
-			{/if}
-		</div>
+	<SettingRow {labelId} {title} {description} {note}>
 		<Switch {checked} labelledby={labelId} {onchange} />
-	</div>
+	</SettingRow>
 {/snippet}
 
 {#snippet choiceRow(
@@ -108,16 +103,9 @@
 	choose: (value: any) => unknown,
 	options: [value: string, label: string][]
 )}
-	<div class="flex flex-wrap items-center justify-between gap-2">
-		<span class="text-sm">{title}</span>
-		<div class="flex gap-2">
-			{#each options as [value, label] (value)}
-				<Button variant={current === value ? 'default' : 'outline'} onclick={() => choose(value)}>
-					{label}
-				</Button>
-			{/each}
-		</div>
-	</div>
+	<SettingRow {title}>
+		<SegmentedControl label={title} {options} value={current} onchange={choose} />
+	</SettingRow>
 {/snippet}
 
 {#snippet sliderRow(
@@ -128,12 +116,8 @@
 	snap: (v: number) => number,
 	set: (v: number) => unknown
 )}
-	<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-		<div class="flex flex-col">
-			<span class="text-sm">{title}</span>
-			<span class="text-xs text-muted-foreground">{description}</span>
-		</div>
-		<div class="flex items-center gap-2">
+	<SettingRow {title} {description}>
+		<div class="flex shrink-0 items-center gap-2">
 			<div class="relative w-40">
 				{@render defaultMark(title.toLowerCase(), dflt, 0, 100)}
 				<input
@@ -154,12 +138,13 @@
 			</div>
 			<Button variant="ghost" disabled={value === dflt} onclick={() => set(dflt)}>Reset</Button>
 		</div>
-	</div>
+	</SettingRow>
 {/snippet}
 
 <Card.Root>
 	<Card.Header>
 		<Card.Title>Appearance</Card.Title>
+		<Card.Description>Theme, colours and motion.</Card.Description>
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
 		{@render choiceRow('Theme', $theme, theme.set, [
@@ -220,8 +205,7 @@
 			chooseDragAsText
 		)}
 		{#if monitors.length > 1}
-			<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<span class="text-sm">Timer popup monitor</span>
+			<SettingRow title="Timer popup monitor">
 				<Select.Root type="single" value={String(chosenIndex)} onValueChange={chooseMonitor}>
 					<Select.Trigger class="max-w-full" aria-label="Timer popup monitor">
 						{monitorLabel(monitors[chosenIndex])}
@@ -232,7 +216,7 @@
 						{/each}
 					</Select.Content>
 				</Select.Root>
-			</div>
+			</SettingRow>
 		{/if}
 	</Card.Content>
 </Card.Root>

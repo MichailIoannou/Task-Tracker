@@ -59,7 +59,7 @@ test('the header opens the Tasks view, which groups same-named tasks across days
 	page
 }) => {
 	await open(page, '/today');
-	await page.getByRole('link', { name: 'Manage tasks' }).click();
+	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Tasks' }).click();
 	await expect(page).toHaveURL(/\/tasks/);
 	const list = names(page);
 	await expect(list.getByRole('listitem')).toHaveCount(4);

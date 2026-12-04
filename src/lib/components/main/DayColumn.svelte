@@ -18,7 +18,19 @@
 	import { formatTotal } from '$lib/utils';
 	import type { Task, TaskStatus } from '$lib/types';
 
-	let { date, tasks }: { date: string; tasks: Task[] } = $props();
+	let {
+		date,
+		tasks,
+		adding = false,
+		onaddfinish
+	}: {
+		date: string;
+		tasks: Task[];
+		/** Open the New Task box at once (a folded weekend day's "+"). */
+		adding?: boolean;
+		/** Called when that box closes, with `TaskQuickAdd`'s `onfinish` argument. */
+		onaddfinish?: (created: Promise<Task> | null) => void;
+	} = $props();
 
 	const total = $derived(sumHours(tasks, $tags, timer.current));
 	const isToday = $derived(date === today.current);
@@ -53,7 +65,7 @@
 <section
 	aria-label={formatDate(date, { weekday: 'long', month: 'long', day: 'numeric' })}
 	use:taskDropZone={{ ondrop: (id) => drop(id) }}
-	class="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-muted/30 p-2 transition-colors data-[drag-over]:bg-muted/50 data-[drag-over]:ring-2 data-[drag-over]:ring-ring xl:h-full xl:min-h-0"
+	class="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card/40 p-2 transition-colors data-[drag-over]:bg-muted/50 data-[drag-over]:ring-2 data-[drag-over]:ring-ring xl:h-full xl:min-h-0"
 >
 	<header class="flex items-baseline justify-between gap-2 px-1">
 		<h2 class="text-sm font-semibold {isToday ? 'text-primary' : ''}">
@@ -74,7 +86,7 @@
 					ondrop: (id) => drop(id, group.status),
 					ontext: (text) => createTasksFromText(text, group.status, date)
 				}}
-				class="flex flex-col gap-2 rounded-md p-1 transition-colors data-[drag-over]:bg-muted data-[drag-over]:ring-2 data-[drag-over]:ring-ring"
+				class="flex flex-col gap-1.5 rounded-md p-1 transition-colors data-[drag-over]:bg-muted data-[drag-over]:ring-2 data-[drag-over]:ring-ring"
 			>
 				<div class="flex items-center gap-2 text-xs">
 					<StatusBadge status={group.status} />
@@ -82,19 +94,22 @@
 						{formatTotal(sumHours(group.tasks, $tags, timer.current))}
 					</span>
 				</div>
-				<ul class="flex flex-col gap-2">
-					{#each group.tasks as task (task.id)}
-						<li use:draggableTask={{ id: task.id, text: formatTasks([task], $tags) }}>
-							<CompactTask {task} />
-						</li>
-					{/each}
-					{#if taken[0]?.status === group.status}
-						<li><BreaksCard {taken} secs={split.secs} /></li>
-					{/if}
-				</ul>
+				<!-- An empty group shrinks to its chip. -->
+				{#if group.tasks.length > 0 || taken[0]?.status === group.status}
+					<ul class="flex flex-col gap-2">
+						{#each group.tasks as task (task.id)}
+							<li use:draggableTask={{ id: task.id, text: formatTasks([task], $tags) }}>
+								<CompactTask {task} />
+							</li>
+						{/each}
+						{#if taken[0]?.status === group.status}
+							<li><BreaksCard {taken} secs={split.secs} /></li>
+						{/if}
+					</ul>
+				{/if}
 			</div>
 		{/each}
 
-		<TaskQuickAdd {date} status="todo" compact />
+		<TaskQuickAdd {date} status="todo" compact opened={adding} onfinish={onaddfinish} />
 	</div>
 </section>

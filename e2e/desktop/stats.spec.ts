@@ -11,13 +11,13 @@ test('Stats shows the week, switches to month and moves between periods', async 
 	await expect(page.getByTestId('stats-day')).toHaveCount(7);
 	await expect(page.getByTestId('stats-tag').first()).toBeVisible();
 
-	const goCurrent = page.getByRole('button', { name: 'Go To Current' });
-	await expect(goCurrent).toBeDisabled();
+	const todayButton = page.getByRole('button', { name: 'Today' });
+	await expect(todayButton).toBeDisabled();
 	await page.getByRole('button', { name: 'Previous week' }).click();
-	await expect(goCurrent).toBeEnabled();
-	await expect(page.getByText('Nothing tracked in this period.')).toBeVisible();
-	await goCurrent.click();
-	await expect(goCurrent).toBeDisabled();
+	await expect(todayButton).toBeEnabled();
+	await expect(page.getByText('Nothing tracked this week')).toBeVisible();
+	await todayButton.click();
+	await expect(todayButton).toBeDisabled();
 
 	await page.getByRole('button', { name: 'month', exact: true }).click();
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('October');
@@ -30,7 +30,7 @@ test('Stats shows the week, switches to month and moves between periods', async 
 
 test('Stats shows an empty message with no data', async ({ page }) => {
 	await openApp(page, '/stats', { today: TODAY, fixture: emptyFixture() });
-	await expect(page.getByText('Nothing tracked in this period.')).toBeVisible();
+	await expect(page.getByText('Nothing tracked this week')).toBeVisible();
 });
 
 test('Stats has a tab in the main navigation', async ({ page }) => {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { pauseTimer, resumeTimer } from '$lib/api';
+	import { tooltipProps } from '$lib/tooltip';
 
 	/**
 	 * The recording icon: a light that fades almost out and back, green while tracking, red otherwise.
@@ -17,20 +18,24 @@
 		class: className
 	}: {
 		tracking?: boolean;
-		tone?: 'green' | 'red';
+		tone?: 'green' | 'red' | 'muted';
 		decorative?: boolean;
 		pausable?: boolean;
 		resumable?: boolean;
 		class?: string;
 	} = $props();
 
-	const color = $derived(tone === 'green' ? 'bg-nord14' : 'bg-nord11');
+	// `muted`: nothing on the clock (the idle popup), where red read as an error.
+	const color = $derived(
+		tone === 'green' ? 'bg-nord14' : tone === 'muted' ? 'bg-muted-foreground/50' : 'bg-nord11'
+	);
 </script>
 
 {#if pausable}
 	<button
 		type="button"
 		aria-label="Pause timer"
+		{...tooltipProps('Pause timer')}
 		class="group/dot flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-nord13 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-nord13 {className ??
 			''}"
 		onclick={pauseTimer}
@@ -44,6 +49,7 @@
 	<button
 		type="button"
 		aria-label="Resume timer"
+		{...tooltipProps('Resume timer')}
 		class="group/dot flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-nord14 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-nord14 {className ??
 			''}"
 		onclick={resumeTimer}
