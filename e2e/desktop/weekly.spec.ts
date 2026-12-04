@@ -1,15 +1,15 @@
 import { expect, test } from '@playwright/test';
 import { openApp, taskStrip } from '../helpers';
-import { BREAK_TAG_ID, seedFixture } from '../fake-backend';
+import { BREAK_TAG_ID, emptyFixture, seedFixture } from '../fake-backend';
 
-test('Go To Current is disabled on the current week and enabled on another', async ({ page }) => {
+test('Today is disabled on the current week and enabled on another', async ({ page }) => {
 	await openApp(page, '/weekly');
-	const goCurrent = page.getByRole('button', { name: 'Go To Current' });
-	await expect(goCurrent).toBeDisabled();
+	const todayButton = page.getByRole('button', { name: 'Today' });
+	await expect(todayButton).toBeDisabled();
 	await page.getByRole('button', { name: 'Previous week' }).click();
-	await expect(goCurrent).toBeEnabled();
-	await goCurrent.click();
-	await expect(goCurrent).toBeDisabled();
+	await expect(todayButton).toBeEnabled();
+	await todayButton.click();
+	await expect(todayButton).toBeDisabled();
 });
 
 for (const { route, down, back: backName } of [
@@ -29,11 +29,11 @@ for (const { route, down, back: backName } of [
 	});
 }
 
-test('days with no tasks are hidden and the rest share the width', async ({ page }) => {
-	// A Wednesday; every task of the week falls Monday to Friday.
+test('Monday to Friday always have a column; only an empty weekend folds', async ({ page }) => {
+	// A Wednesday; every task of the week falls on Monday, Tuesday, Wednesday or Friday.
 	const today = '2026-10-14';
 	const fixture = seedFixture(today);
-	const weekday = ['2026-10-12', '2026-10-13', '2026-10-15', '2026-10-16'];
+	const weekday = ['2026-10-12', '2026-10-13', '2026-10-16'];
 	let i = 0;
 	for (const t of fixture.tasks) {
 		if (t.date && t.date !== today) t.date = weekday[i++ % weekday.length];
@@ -46,16 +46,36 @@ test('days with no tasks are hidden and the rest share the width', async ({ page
 		page.getByRole('region', {
 			name: new RegExp(`^${weekdayName}.*(October ${n}|${n} October)`)
 		});
+	// The empty Thursday keeps a full column with its New Task button.
+	await expect(day('Thursday', 15).getByRole('button', { name: 'New Task' })).toBeVisible();
 	await expect(day('Friday', 16)).toBeVisible();
-	await expect(day('Wednesday', 14)).toBeVisible();
-	await expect(day('Saturday', 17)).toHaveCount(0);
-	await expect(day('Sunday', 18)).toHaveCount(0);
+	await expect(page.getByTestId('folded-day')).toHaveCount(2);
 
-	const column = await day('Monday', 12).boundingBox();
-	const grid = await day('Monday', 12).locator('..').boundingBox();
-	expect(column && grid).toBeTruthy();
-	// Five columns, so each is well over a seventh of the board.
-	expect(column!.width).toBeGreaterThan(grid!.width / 6);
+	const monday = await day('Monday', 12).boundingBox();
+	const thursday = await day('Thursday', 15).boundingBox();
+	const saturday = await day('Saturday', 17).boundingBox();
+	expect(monday && thursday && saturday).toBeTruthy();
+	expect(thursday!.width).toBeCloseTo(monday!.width, 0);
+	expect(saturday!.width).toBeLessThan(monday!.width / 3);
+});
+
+test("a folded weekend day's + opens it with the New Task box", async ({ page }) => {
+	const today = '2026-10-14';
+	await page.setViewportSize({ width: 1600, height: 900 });
+	await openApp(page, '/weekly', { today, fixture: emptyFixture() });
+	const saturday = page.getByRole('region', { name: /^Saturday/ });
+	await expect(saturday).toHaveAttribute('data-testid', 'folded-day');
+	await saturday.getByRole('button', { name: /^Add a task on Saturday/ }).click();
+
+	const column = page.getByRole('region', { name: /^Saturday/ });
+	await expect(column).not.toHaveAttribute('data-testid', 'folded-day');
+	await expect(column.getByRole('textbox').first()).toBeFocused();
+	// Cancelling folds it again.
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('region', { name: /^Saturday/ })).toHaveAttribute(
+		'data-testid',
+		'folded-day'
+	);
 });
 
 test("a past day's breaks are one card, and its view lists every break taken that day", async ({

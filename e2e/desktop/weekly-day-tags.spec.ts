@@ -5,13 +5,16 @@ import { openApp, pageErrors } from '../helpers';
 const TODAY = '2026-10-14';
 const DAY_NAME = /^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day/;
 
-test('Weekly statistics show hours by tag per shown day, lined up with the day columns', async ({
+test('Weekly statistics show hours by tag per day, lined up with the day columns', async ({
 	page
 }) => {
 	await openApp(page, '/weekly', { today: TODAY });
 
-	// The day columns of the first page, measured before moving to the statistics.
-	const columns = page.getByRole('region', { name: DAY_NAME });
+	// The full day columns of the first page (not a folded empty weekend day, whose cell in the row
+	// below is an empty strip), measured before moving to the statistics.
+	const columns = page
+		.getByRole('region', { name: DAY_NAME })
+		.and(page.locator(':not([data-testid="folded-day"])'));
 	await expect(columns.first()).toBeVisible();
 	const count = await columns.count();
 	const columnBoxes = await Promise.all(

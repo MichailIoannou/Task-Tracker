@@ -1,52 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { shownWeekDays, weekGridStyle } from './weekGrid';
+import { foldedWeekDays, weekGridStyle } from './weekGrid';
 import type { Task } from './types';
 
 const t = (id: string, date: string | null) => ({ id, date }) as Task;
 
 // Monday 2026-10-12 to Sunday 2026-10-18.
 const week = Array.from({ length: 7 }, (_, i) => `2026-10-${12 + i}`);
+const [sat, sun] = week.slice(5);
 
-describe('shownWeekDays', () => {
-	it('hides the weekend when only weekdays have tasks', () => {
-		const tasks = week.slice(0, 5).map((d, i) => t(String(i), d));
-		expect(shownWeekDays(week, tasks, '2026-10-14')).toEqual(week.slice(0, 5));
+describe('foldedWeekDays', () => {
+	it('folds an empty weekend', () => {
+		expect([...foldedWeekDays(week, [t('a', '2026-10-14')], '2026-10-14')]).toEqual([sat, sun]);
 	});
-	it('keeps today even when it has no task', () => {
-		expect(shownWeekDays(week, [t('a', '2026-10-12')], '2026-10-17')).toEqual([
-			'2026-10-12',
-			'2026-10-17'
-		]);
+	it('never folds Monday to Friday, even in an empty week', () => {
+		expect([...foldedWeekDays(week, [], '2026-01-01')]).toEqual([sat, sun]);
 	});
-	it('keeps every day of a week with no task', () => {
-		expect(shownWeekDays(week, [], '2026-10-14')).toEqual(week);
-		expect(shownWeekDays(week, [], '2026-01-01')).toEqual(week);
+	it('keeps a weekend day with a task', () => {
+		expect([...foldedWeekDays(week, [t('a', sun)], '2026-01-01')]).toEqual([sat]);
 	});
-	it('ignores tasks dated outside the week', () => {
-		expect(shownWeekDays(week, [t('a', '2026-10-19')], '2026-01-01')).toEqual(week);
-		expect(shownWeekDays(week, [t('a', '2026-10-19'), t('b', '2026-10-13')], '2026-01-01')).toEqual(
-			['2026-10-13']
-		);
+	it('keeps today', () => {
+		expect([...foldedWeekDays(week, [], sat)]).toEqual([sun]);
 	});
-	it('ignores undated tasks', () => {
-		expect(shownWeekDays(week, [t('a', null)], '2026-01-01')).toEqual(week);
-		expect(shownWeekDays(week, [t('a', null), t('b', '2026-10-15')], '2026-01-01')).toEqual([
-			'2026-10-15'
-		]);
-	});
-	it('keeps the week order', () => {
-		const tasks = [t('a', '2026-10-16'), t('b', '2026-10-12')];
-		expect(shownWeekDays(week, tasks, '2026-10-14')).toEqual([
-			'2026-10-12',
-			'2026-10-14',
-			'2026-10-16'
+	it('ignores tasks dated outside the week and undated ones', () => {
+		expect([...foldedWeekDays(week, [t('a', '2026-10-24'), t('b', null)], '2026-01-01')]).toEqual([
+			sat,
+			sun
 		]);
 	});
 });
 
 describe('weekGridStyle', () => {
-	it('sets the column count, never below one', () => {
-		expect(weekGridStyle(5)).toBe('--week-cols: 5');
-		expect(weekGridStyle(0)).toBe('--week-cols: 1');
+	it('gives full days a share of the width and folded days a narrow strip', () => {
+		expect(weekGridStyle(week.slice(4), new Set([sun]))).toBe(
+			'--week-cols: minmax(0,1fr) minmax(0,1fr) 3rem'
+		);
+	});
+	it('never has no columns', () => {
+		expect(weekGridStyle([], new Set())).toBe('--week-cols: minmax(0,1fr)');
 	});
 });

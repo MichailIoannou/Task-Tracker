@@ -3,6 +3,7 @@ import {
 	CalendarDays,
 	CalendarRange,
 	ChartColumn,
+	ListTree,
 	ScrollText,
 	Settings,
 	SquareKanban
@@ -13,11 +14,12 @@ const TAB = {
 	calendar: { href: '/calendar', label: 'Calendar', icon: CalendarDays },
 	weekly: { href: '/weekly', label: 'Weekly', icon: CalendarRange },
 	daily: { href: '/today', label: 'Daily', icon: SquareKanban },
+	tasks: { href: '/tasks', label: 'Tasks', icon: ListTree },
 	settings: { href: '/settings', label: 'Settings', icon: Settings }
 } as const;
 
 /** The desktop tab bar; the order differs from the phone's on purpose. */
-export const TABS = [TAB.stats, TAB.calendar, TAB.weekly, TAB.daily] as const;
+export const TABS = [TAB.stats, TAB.calendar, TAB.weekly, TAB.daily, TAB.tasks] as const;
 
 /** The phone's bottom bar. Logs (developer mode) is a row in Settings instead. */
 export const PHONE_TABS = [TAB.daily, TAB.weekly, TAB.stats, TAB.calendar, TAB.settings] as const;

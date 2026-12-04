@@ -2,7 +2,7 @@
 	import { openTask } from '$lib/taskPanel';
 	import { onMount } from 'svelte';
 	import { listen } from '@tauri-apps/api/event';
-	import { toast } from 'svelte-sonner';
+	import { showToast } from '$lib/toasts';
 	import { Toaster } from '$lib/components/ui/sonner';
 	import { loadSettings, loadWindowDecorated } from '$lib/stores/settings';
 	import AppHeader from '$lib/components/layout/AppHeader.svelte';
@@ -31,14 +31,20 @@
 		loadSettings();
 		const unlisten = listen<string>('open-task', (e) => openTask(e.payload));
 		// A save that failed in any window (the popup has no toasts) or in a call that caught its
-		// error. The toast id is the text, so the same error from a rejection here shows once.
+		// error: a short title, the reason as the detail. The toast id is the text, so the same error
+		// from a rejection here shows once. Errors stay until dismissed.
 		const unlistenSave = listen<string>('save-failed', (e) =>
-			toast.error(e.payload, { id: e.payload })
+			showToast({
+				id: e.payload,
+				variant: 'error',
+				title: 'Your change could not be saved',
+				detail: e.payload
+			})
 		);
 		// Tauri command errors arrive as plain strings.
 		function onRejection(e: PromiseRejectionEvent) {
 			const message = typeof e.reason === 'string' ? e.reason : String(e.reason);
-			toast.error(message, { id: message });
+			showToast({ id: message, variant: 'error', title: 'Something went wrong', detail: message });
 			e.preventDefault();
 		}
 		window.addEventListener('unhandledrejection', onRejection);
@@ -79,6 +85,7 @@
 		}}
 	/>
 {:else}
-	<!-- Clear of Daily's bottom bar (start button, timeline, zoom). -->
-	<Toaster offset={{ bottom: '6rem', right: '1.5rem' }} />
+	<!-- Top right, just under the 56 px header and the page gutter in from the right: clear of
+	     Daily's busy bottom bar, and beside the header's update button. -->
+	<Toaster position="top-right" offset={{ top: '4.25rem', right: '1.5rem' }} />
 {/if}

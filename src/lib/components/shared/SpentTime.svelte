@@ -4,7 +4,7 @@
 	import { formatSpent } from '$lib/utils';
 	import type { Task } from '$lib/types';
 
-	/** "spent / scheduled" of a task. Only the task being timed reads the ticking timer, so the other cards do not re-render every second. */
+	/** "spent of scheduled" of a task. Only the task being timed reads the ticking timer, so the other cards do not re-render every second. */
 	let { task }: { task: Task } = $props();
 
 	const scheduledSecs = $derived(task.duration * 3600);

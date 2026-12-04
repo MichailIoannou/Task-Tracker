@@ -152,7 +152,7 @@
 					variant="outline"
 					class={cn(compact && 'h-11')}
 					disabled={month.slice(0, 7) === today.current.slice(0, 7)}
-					onclick={() => select(today.current)}>Go To Current</Button
+					onclick={() => select(today.current)}>Today</Button
 				>
 				<h1 class={cn('ml-2 font-semibold', compact ? 'min-w-0 truncate text-lg' : 'text-2xl')}>
 					{formatDate(month, { month: compact ? 'short' : 'long', year: 'numeric' })}

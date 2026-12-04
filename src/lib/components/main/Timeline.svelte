@@ -293,6 +293,15 @@
 						: 'h-8'} overflow-hidden rounded-md bg-muted/50 ring-1 ring-border ring-inset"
 					style:clip-path={wipeClip(wipe)}
 				>
+					{#if drawn.length === 0}
+						<!-- An empty strip says what it is for. -->
+						<span
+							class="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center text-xs text-muted-foreground"
+							>{isToday
+								? 'Nothing tracked yet. Start the day to fill this in.'
+								: 'Nothing tracked on this day.'}</span
+						>
+					{/if}
 					<div aria-hidden="true" class="pointer-events-none absolute inset-0">
 						{#each layout.ticks as tick (tick.left)}
 							<div
@@ -525,7 +534,12 @@
 			{/key}
 		{/if}
 		{#if !readonly}
-			<div class="flex shrink-0 items-center gap-0.5">
+			<!-- One outlined group as tall as the strip. -->
+			<div
+				class="flex h-8 shrink-0 items-center rounded-md border border-border p-0.5"
+				role="group"
+				aria-label="Zoom"
+			>
 				<Button
 					variant="ghost"
 					size="icon-xs"

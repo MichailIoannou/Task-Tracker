@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { openTask } from '$lib/taskPanel';
 	import { Copy, ExternalLink, MoveRight, Pencil, Trash2 } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
+	import { showToast } from '$lib/toasts';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import RenameTaskDialog from '$lib/components/shared/RenameTaskDialog.svelte';
@@ -25,9 +25,9 @@
 		open = false;
 		try {
 			await navigator.clipboard.writeText(task.title);
-			toast.success('Title copied');
+			showToast({ variant: 'success', title: 'Title copied' });
 		} catch {
-			toast.error('Could not copy the title');
+			showToast({ variant: 'error', title: 'Could not copy the title' });
 		}
 	}
 

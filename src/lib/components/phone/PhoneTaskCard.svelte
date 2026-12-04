@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { taskHref } from '$lib/taskPanel';
 	import { Ellipsis } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
+	import { showToast } from '$lib/toasts';
 	import { updateTask } from '$lib/api';
 	import { STATUSES } from '$lib/constants';
 	import { Button } from '$lib/components/ui/button';
@@ -30,7 +30,7 @@
 		const status = STATUSES.find((s) => s.value === target);
 		if (!status || status.value === task.status) return;
 		updateTask({ ...task, status: status.value });
-		toast.success(`Moved “${task.title}” to ${status.label}`);
+		showToast({ variant: 'success', title: `Moved “${task.title}” to ${status.label}` });
 	}
 
 	const running = $derived(runningTaskId.current === task.id);

@@ -140,7 +140,13 @@
 					{/each}
 				</ul>
 			{:else}
-				{#if $loaded}<p class="px-2 py-1.5 text-sm text-muted-foreground">No tasks match.</p>{/if}
+				{#if $loaded}
+					<p class="px-2 py-1.5 text-sm text-muted-foreground">
+						{query.trim()
+							? 'No tasks match.'
+							: 'No tasks yet. What you add on Daily or Weekly is listed here by name.'}
+					</p>
+				{/if}
 			{/each}
 		</div>
 	</section>

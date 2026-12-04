@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { ChevronLeft, ChevronRight } from '@lucide/svelte';
+	import { ChartColumn, ChevronLeft, ChevronRight } from '@lucide/svelte';
+	import EmptyState from '$lib/components/shared/EmptyState.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { getStats, type PeriodKind, type Stats } from '$lib/api';
 	import { addDays, addMonths, formatDate, startOfWeek } from '$lib/dates';
 	import { tags, tasks } from '$lib/stores/tasks';
 	import { today } from '$lib/stores/today.svelte';
+	import SegmentedControl from '$lib/components/shared/SegmentedControl.svelte';
 	import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
 	import { createCountUp, scaled, scaledPercent } from '$lib/countUp.svelte';
 	import { tagBgClass } from '$lib/tagColors';
@@ -79,16 +81,6 @@
 
 <div class="flex flex-col gap-4">
 	<div class="flex flex-wrap items-center gap-2">
-		<div class="flex rounded-md border border-border p-0.5" role="group" aria-label="Period">
-			{#each ['week', 'month'] as const as k (k)}
-				<Button
-					variant={kind === k ? 'default' : 'ghost'}
-					class="h-9 px-3 capitalize"
-					aria-pressed={kind === k}
-					onclick={() => (kind = k)}>{k}</Button
-				>
-			{/each}
-		</div>
 		<Button
 			variant="outline"
 			size="icon"
@@ -111,17 +103,27 @@
 			variant="outline"
 			class="h-11 md:h-9"
 			disabled={start === currentStart}
-			onclick={() => (anchor = today.current)}>Go To Current</Button
+			onclick={() => (anchor = today.current)}>Today</Button
 		>
+		<h1 class="ml-2 text-xl font-semibold md:text-2xl">{range}</h1>
+		<!-- A quiet segmented control at the right, as Settings' Theme and Colour scheme. -->
+		<SegmentedControl
+			class="ml-auto"
+			label="Period"
+			options={[
+				['week', 'week'],
+				['month', 'month']
+			]}
+			bind:value={kind}
+		/>
 	</div>
-	<h1 class="text-xl font-semibold md:text-2xl">{range}</h1>
 
 	{#if failed}
 		<p class="py-8 text-center text-muted-foreground">Could not load stats.</p>
 	{:else if shown}
-		<div class="grid grid-cols-3 gap-2" data-testid="stats-summary">
+		<div class="grid grid-cols-3 gap-3" data-testid="stats-summary">
 			{#each summaryCards as [label, value] (label)}
-				<div class="rounded-lg border border-border bg-card p-3">
+				<div class="rounded-lg border border-border bg-card px-3 py-2">
 					<div class="text-xs text-muted-foreground">{label}</div>
 					<div class="text-lg font-semibold tabular-nums">{value}</div>
 				</div>
@@ -129,14 +131,15 @@
 		</div>
 
 		{#if empty}
-			<p class="py-8 text-center text-muted-foreground">Nothing tracked in this period.</p>
+			<EmptyState
+				icon={ChartColumn}
+				title="Nothing tracked this {kind}"
+				hint="Start a timer on Daily and the hours show up here, per day and per tag."
+			/>
 		{:else}
-			<section class="flex flex-col gap-2">
-				<h2 class="text-sm font-medium text-muted-foreground">Tracked per day</h2>
-				<div
-					class="flex h-40 items-end gap-0.5 rounded-lg border border-border bg-card p-3"
-					data-testid="stats-days"
-				>
+			<section class="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3">
+				<h2 class="text-sm font-medium">Tracked per day</h2>
+				<div class="flex h-40 items-end gap-2" data-testid="stats-days">
 					{#each shown.byDay as day (day.date)}
 						<div
 							class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
@@ -146,7 +149,7 @@
 							data-testid="stats-day"
 						>
 							<div
-								class="w-full rounded-t bg-primary"
+								class="w-full max-w-12 rounded-t-[3px] bg-primary"
 								style="height: {scaled(
 									(day.trackedSecs / maxDay) * 100,
 									progress
@@ -160,9 +163,9 @@
 				</div>
 			</section>
 
-			<section class="flex flex-col gap-2">
-				<h2 class="text-sm font-medium text-muted-foreground">By tag</h2>
-				<ul class="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
+			<section class="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3">
+				<h2 class="text-sm font-medium">By tag</h2>
+				<ul class="flex flex-col gap-3">
 					{#each shown.byTag as row (row.tagId ?? 'none')}
 						{@const info = tagInfo(row.tagId)}
 						<li

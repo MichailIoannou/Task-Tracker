@@ -71,3 +71,20 @@ test('tracked: a task that was never timed shows nothing', async ({ page }) => {
 	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Review pull requests');
 	await expect(page.getByRole('region', { name: 'Tracked' })).toHaveCount(0);
 });
+
+test('Delete sits at the foot of the page, away from Start timer, and asks first', async ({
+	page
+}) => {
+	await openApp(page, '/task/task-notes');
+	await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+	const remove = page.getByRole('button', { name: 'Delete task' });
+	const start = (await page.getByRole('button', { name: 'Start timer' }).boundingBox())!;
+	const editor = (await page.getByRole('textbox', { name: 'Description' }).boundingBox())!;
+	const box = (await remove.boundingBox())!;
+	expect(box.y).toBeGreaterThan(start.y + 200);
+	expect(box.y).toBeGreaterThan(editor.y);
+
+	await remove.click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+	await expect.poll(async () => (await calls(page, 'delete_task')).length).toBe(1);
+});

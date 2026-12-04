@@ -121,6 +121,10 @@
 							>
 						</button>
 					</li>
+				{:else}
+					<li class="px-4 py-1.5 text-sm text-muted-foreground">
+						The names you use most show up here once you have tracked a few.
+					</li>
 				{/each}
 			</ul>
 		</div>

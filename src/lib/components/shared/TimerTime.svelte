@@ -4,7 +4,7 @@
 	import { timerView } from '$lib/tracking';
 	import { formatMinSec, formatSecsHM } from '$lib/utils';
 
-	/** "elapsed / planned" for the running task, just "elapsed" during a break. The look is the caller's. */
+	/** "elapsed of planned" for the running task, just "elapsed" during a break. The look is the caller's. */
 	let { planned = true, ...rest }: HTMLAttributes<HTMLSpanElement> & { planned?: boolean } =
 		$props();
 
@@ -14,5 +14,5 @@
 <span {...rest}>
 	{formatMinSec(timer.current?.elapsedSecs ?? 0)}{onBreak || !planned
 		? ''
-		: ` / ${formatSecsHM(timer.current?.plannedSecs ?? 0)}`}
+		: ` of ${formatSecsHM(timer.current?.plannedSecs ?? 0)}`}
 </span>

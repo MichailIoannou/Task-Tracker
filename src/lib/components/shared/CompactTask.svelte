@@ -22,7 +22,7 @@
 	<a
 		href={taskHref(task.id)}
 		title={task.title}
-		class="block min-w-0 truncate pr-7 text-sm font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+		class="line-clamp-2 min-w-0 pr-7 text-sm font-medium break-words focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
 	>
 		{task.title}
 	</a>

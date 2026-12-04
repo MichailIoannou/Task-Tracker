@@ -92,9 +92,6 @@
 				<Button variant="ghost" size="sm" onclick={() => closeTask()}><ArrowLeft /> Back</Button>
 				<span class="flex-1"></span>
 				<TimerButton {task} labelled variant="default" size="sm" />
-				<Button variant="outline" size="sm" onclick={() => (deleteOpen = true)}
-					><Trash2 /> Delete</Button
-				>
 			</div>
 
 			<div class="flex flex-col gap-1">
@@ -294,6 +291,15 @@
 						{/if}
 					</section>
 				{/if}
+			</div>
+			<!-- At the foot of the page, away from Start timer, so a missed click cannot reach it. -->
+			<div class="flex justify-end border-t border-border pt-4">
+				<Button
+					variant="ghost"
+					size="sm"
+					class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+					onclick={() => (deleteOpen = true)}><Trash2 /> Delete task</Button
+				>
 			</div>
 		</div>
 		<DeleteTaskDialog {task} bind:open={deleteOpen} />

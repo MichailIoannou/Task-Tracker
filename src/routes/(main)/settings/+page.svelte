@@ -11,13 +11,13 @@
 <div class="mx-auto flex max-w-2xl flex-col gap-4">
 	<h1 class="text-2xl font-semibold">Settings</h1>
 
-	<DataCard />
-	<TagsCard />
+	<!-- Most used first. -->
 	<AppearanceCard />
 	<TrackingCard />
-	<DeveloperCard />
-
+	<TagsCard />
+	<DataCard />
 	{#if !isPhone}
 		<ShortcutsCard />
 	{/if}
+	<DeveloperCard />
 </div>

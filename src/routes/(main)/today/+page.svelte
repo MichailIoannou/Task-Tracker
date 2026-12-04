@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronLeft, ChevronRight, Circle, Square } from '@lucide/svelte';
+	import { CalendarPlus, ChevronLeft, ChevronRight, Circle, Square } from '@lucide/svelte';
 	import { startDay, stopDay } from '$lib/api';
 	import CurrentTimer from '$lib/components/main/CurrentTimer.svelte';
 	import Timeline from '$lib/components/main/Timeline.svelte';
@@ -11,6 +11,7 @@
 	import { todayDay } from '$lib/components/phone/viewState';
 	import { day } from '$lib/stores/day.svelte';
 	import BreakBox from '$lib/components/main/BreakBox.svelte';
+	import EmptyState from '$lib/components/shared/EmptyState.svelte';
 	import { tags, tasks } from '$lib/stores/tasks';
 	import { today } from '$lib/stores/today.svelte';
 	import { tooltipProps } from '$lib/tooltip';
@@ -39,9 +40,9 @@
 {:else}
 	<div class="flex h-full min-h-0 flex-col gap-4">
 		<div class="relative z-[2] flex h-10 items-center gap-x-4">
-			<div class="flex items-center">
+			<div class="flex items-center gap-2">
 				<Button
-					variant="ghost"
+					variant="outline"
 					size="icon"
 					aria-label="Previous day"
 					onclick={() => ($todayDay = addDays(date, -1))}
@@ -49,7 +50,7 @@
 					<ChevronLeft />
 				</Button>
 				<Button
-					variant="ghost"
+					variant="outline"
 					size="icon"
 					aria-label="Next day"
 					onclick={() => ($todayDay = addDays(date, 1))}
@@ -77,6 +78,14 @@
 		</div>
 		<div class="relative min-h-0 flex-1">
 			<div class="h-full overflow-y-auto">
+				{#if listed.length === 0}
+					<EmptyState
+						icon={CalendarPlus}
+						class="mx-1 mb-3"
+						title="Nothing planned for {isToday ? 'today' : weekday}"
+						hint="Add a task under a status, paste a list of lines, or drag a card here from Weekly."
+					/>
+				{/if}
 				<div class="grid grid-cols-2 gap-4 p-1 lg:grid-cols-4">
 					{#each STATUSES as { value } (value)}
 						<StatusColumn
@@ -89,22 +98,22 @@
 					{/each}
 				</div>
 			</div>
-			<BreakBox {date} canStart={isToday} />
 		</div>
 		<div
 			class="relative z-[2] flex shrink-0 items-center gap-4 border-t border-border bg-background pt-3"
 		>
 			<!-- Start begins (or continues) the day with a timed break; Stop ends all tracking, with no break. -->
 			{#if isToday}
+				<!-- A labelled pill, so it reads as "start the day" and not as a record light. It has its own
+				     aria-label: without one the tooltip would name it with its longer text. -->
 				<Button
-					size="icon"
-					class="size-12 shrink-0 rounded-full [&_svg:not([class*='size-'])]:size-6"
+					class="h-12 shrink-0 gap-2 rounded-full px-5 text-sm font-semibold"
 					variant={running ? 'outline' : 'default'}
 					aria-label={running ? 'Stop day' : 'Start day'}
-					{...tooltipProps(running ? 'Stop day' : 'Start day')}
+					{...tooltipProps(running ? 'Stop day' : 'Start day: a break runs until you start a task')}
 					onclick={running ? stopDay : startDay}
 				>
-					{#if running}<Square />{:else}<Circle fill="currentColor" />{/if}
+					{#if running}<Square />Stop day{:else}<Circle fill="currentColor" />Start day{/if}
 				</Button>
 			{/if}
 			<Timeline
@@ -112,6 +121,7 @@
 				day={isToday ? undefined : date}
 				intro="day:{date}:timeline"
 			/>
+			<BreakBox {date} canStart={isToday} />
 		</div>
 	</div>
 {/if}
