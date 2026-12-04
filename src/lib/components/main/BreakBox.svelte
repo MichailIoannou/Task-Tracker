@@ -104,14 +104,14 @@
 
 <style>
 	/* Steam: each wisp is one long S-curve (1.5 waves, 9 units tall) of which only a short dash shows. The
-	   dash slides up the curve, so the visible piece sways as it rises, and fades out. A 2 s loop; the
+	   dash slides up the curve, so the visible piece sways as it rises, fading in and out. A 2 s loop; the
 	   second wisp runs half a loop behind. Reduced motion: still, on the middle bend. */
 	.wisp {
 		stroke-dasharray: 0.38 1;
 		stroke-dashoffset: 0.38;
 		animation:
 			wisp-rise 2s linear infinite,
-			wisp-fade 2s ease-in infinite;
+			wisp-fade 2s linear infinite;
 	}
 	.wisp:nth-of-type(2) {
 		animation-delay: -1s;
@@ -121,11 +121,18 @@
 			stroke-dashoffset: -0.62;
 		}
 	}
+	/* Fades in as the dash comes out of the cup and out as it leaves the top, so the loop's restart (the dash
+	   jumping back to the bottom) happens while it is invisible: no round cap popping into view. */
 	@keyframes wisp-fade {
-		from {
-			opacity: 1;
+		0% {
+			opacity: 0;
+			animation-timing-function: ease-out;
 		}
-		to {
+		20% {
+			opacity: 1;
+			animation-timing-function: ease-in;
+		}
+		100% {
 			opacity: 0;
 		}
 	}
