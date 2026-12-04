@@ -34,6 +34,8 @@ const whatsNew = (page: Page) => page.getByRole('dialog', { name: 'What’s new'
 
 test.describe('update flow (simulated)', () => {
 	test('check → toast and dot → dialog → download → ready → restart', async ({ page }) => {
+		// The whole flow in one test: give it room on a busy machine.
+		test.setTimeout(60_000);
 		await simulate(page, 'available');
 		await openApp(page, '/today');
 

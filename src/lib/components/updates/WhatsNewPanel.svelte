@@ -32,6 +32,9 @@
 			(phase.kind === 'downloading' || phase.kind === 'installing' || phase.kind === 'ready')
 	);
 	const canDownload = $derived(isUpdate && (phase.kind === 'available' || phase.kind === 'error'));
+	const canRestart = $derived(isUpdate && phase.kind === 'ready');
+	// With a next step (Download / Restart) in the header, the release link shrinks to its icon.
+	const compactLink = $derived(canDownload || canRestart);
 	const pageUrl = $derived(releaseUrl(release.version));
 
 	const status = $derived.by(() => {
@@ -107,7 +110,7 @@
 						<Button
 							variant="outline"
 							size="sm"
-							class="hidden {canDownload || phase.kind === 'ready' ? '' : '@3xl:inline-flex'}"
+							class="hidden {compactLink ? '' : '@3xl:inline-flex'}"
 							onclick={openReleasePage}
 						>
 							<ExternalLink /> Release on GitHub
@@ -115,7 +118,7 @@
 						<Button
 							variant="outline"
 							size="icon-sm"
-							class={canDownload || phase.kind === 'ready' ? '' : '@3xl:hidden'}
+							class={compactLink ? '' : '@3xl:hidden'}
 							aria-label="Release on GitHub"
 							title="Release on GitHub"
 							onclick={openReleasePage}
@@ -127,7 +130,7 @@
 						<Button size="sm" onclick={() => updater.download()}>
 							<ArrowDownToLine /> Download and install
 						</Button>
-					{:else if isUpdate && phase.kind === 'ready'}
+					{:else if canRestart}
 						<Button size="sm" onclick={() => updater.restart()}>
 							<RotateCw /> Restart to update
 						</Button>
@@ -176,7 +179,7 @@
 					>
 						All releases
 					</h2>
-					<ReleaseList {releases} selected={release.version} onchoose={choose} />
+					<ReleaseList selected={release.version} onchoose={choose} />
 				</aside>
 			</div>
 		</div>

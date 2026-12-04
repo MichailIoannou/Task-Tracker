@@ -3,14 +3,10 @@
 	// offered or installed (its progress), the installed version, and the version the last update came from.
 	import { APP_VERSION } from '$lib/constants';
 	import { progressOf } from '$lib/updates/machine';
-	import { RELEASES_URL, releaseDate, type Release } from '$lib/updates/releases';
+	import { RELEASES_URL, releaseDate } from '$lib/updates/releases';
 	import { updater } from '$lib/updates/updater.svelte';
 
-	let {
-		releases,
-		selected,
-		onchoose
-	}: { releases: Release[]; selected: string; onchoose: (version: string) => void } = $props();
+	let { selected, onchoose }: { selected: string; onchoose: (version: string) => void } = $props();
 
 	const phase = $derived(updater.state);
 	const updateVersion = $derived(updater.update?.version ?? null);
@@ -32,7 +28,7 @@
 </script>
 
 <ul class="flex flex-col">
-	{#each releases as r (r.version)}
+	{#each updater.releases as r (r.version)}
 		{@const tag = tagOf(r.version)}
 		{@const current = r.version === selected}
 		<li>

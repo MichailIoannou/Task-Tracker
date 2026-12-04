@@ -99,10 +99,14 @@ export const SAMPLE_UPDATE: Release = {
 const wait = (ms: number, signal?: AbortSignal) =>
 	new Promise<void>((resolve, reject) => {
 		const t = setTimeout(resolve, ms);
-		signal?.addEventListener('abort', () => {
-			clearTimeout(t);
-			reject(new DOMException('Aborted', 'AbortError'));
-		});
+		signal?.addEventListener(
+			'abort',
+			() => {
+				clearTimeout(t);
+				reject(new DOMException('Aborted', 'AbortError'));
+			},
+			{ once: true }
+		);
 	});
 
 export class SimulatedSource implements UpdateSource {
