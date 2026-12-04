@@ -137,7 +137,13 @@ export function pageErrors(page: Page): string[] {
 export async function openApp(
 	page: Page,
 	path: string,
-	options: { fixture?: Fixture; today?: string; tick?: boolean } = {}
+	options: {
+		fixture?: Fixture;
+		today?: string;
+		tick?: boolean;
+		/** Stored settings that differ from the defaults (see `FakeOptions.settings`). */
+		settings?: Record<string, unknown>;
+	} = {}
 ) {
 	const today = options.today ?? localDateKey();
 	await page.clock.install({ time: new Date(`${today}T11:30:00`) });
@@ -152,7 +158,12 @@ export async function openApp(
 	await page.addInitScript({ content: timelineRulesScript() });
 	await page.addInitScript(installFakeBackend, {
 		fixture: options.fixture ?? seedFixture(today),
-		options: { today, tick: options.tick ?? false, tagColors: NEW_TAG_COLORS }
+		options: {
+			today,
+			tick: options.tick ?? false,
+			tagColors: NEW_TAG_COLORS,
+			settings: options.settings
+		}
 	});
 	await page.goto(path);
 	await page.waitForFunction(() => {

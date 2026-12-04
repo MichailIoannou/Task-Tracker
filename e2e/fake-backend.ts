@@ -49,6 +49,8 @@ export interface FakeOptions {
 	label?: string;
 	/** The colours new tags cycle through, in the backend's order (`NEW_TAG_COLORS` in src/lib/tagColors.ts). */
 	tagColors: string[];
+	/** Stored settings that differ from the defaults (settings.rs `Settings`), e.g. `{ lastSeenVersion: '1.02a' }`. */
+	settings?: Record<string, unknown>;
 }
 
 /** What `window.__fake` gives a test. Everything is a live reference into the fake's state. */
@@ -237,7 +239,14 @@ export function installFakeBackend({
 		skipRecentAnimations: true,
 		wheelEffect: true,
 		dragAsText: false,
-		autoBreak: { onLock: true, onIdle: true, idleMins: 10 }
+		autoBreak: { onLock: true, onIdle: true, idleMins: 10 },
+		autoCheckUpdates: true,
+		whatsNewAfterUpdate: true,
+		// Absent, as on a fresh install: What's new does not open.
+		lastSeenVersion: null as string | null,
+		updatedFrom: null as string | null,
+		skippedVersion: null as string | null,
+		...options.settings
 	};
 	const state = {
 		hiddenTitles: clone(fixture.hiddenTitles ?? []) as string[],
@@ -1027,9 +1036,13 @@ export function installFakeBackend({
 				'nativeDecorations',
 				'skipRecentAnimations',
 				'wheelEffect',
-				'dragAsText'
+				'dragAsText',
+				'autoCheckUpdates',
+				'whatsNewAfterUpdate'
 			] as const)
 				if (p[key] !== undefined) settings[key] = Boolean(p[key]);
+			for (const key of ['lastSeenVersion', 'updatedFrom', 'skippedVersion'] as const)
+				if (typeof p[key] === 'string') settings[key] = p[key];
 			if (p.autoBreak !== undefined)
 				settings.autoBreak = { ...p.autoBreak, idleMins: whole(p.autoBreak.idleMins, 1, 240) };
 			return clone(settings);
