@@ -15,7 +15,7 @@
 	import * as Select from '$lib/components/ui/select';
 	import StatusBadge from '$lib/components/shared/StatusBadge.svelte';
 	import UsageStrip from './UsageStrip.svelte';
-	import { applyBatch, type BatchOp } from '$lib/api';
+	import { applyBatch } from '$lib/api';
 	import { byUse, combine, commonTags, crossTagOps, hideOps, mergeOps } from '$lib/bulk';
 	import { isBreakTagName } from '$lib/constants';
 	import type { CrossDayTask } from '$lib/crossDay';
@@ -66,12 +66,10 @@
 	let showAll = $state(false);
 	const rows = $derived(showAll ? together.days : together.days.slice(0, SHOWN_ROWS));
 
-	const run = (ops: BatchOp[]) => (ops.length ? applyBatch(ops) : Promise.resolve(0));
-
 	// The tag picker acts on a choice and goes back to empty, so the same tag can be picked again.
 	let addTag = $state('');
 	function tagAll(id: string) {
-		void run(crossTagOps(tasks, id, true));
+		void applyBatch(crossTagOps(tasks, id, true));
 		void tick().then(() => (addTag = ''));
 	}
 
@@ -86,7 +84,7 @@
 	async function merge() {
 		const kept = keep;
 		mergeOpen = false;
-		await run(mergeOps(kept, tasks));
+		await applyBatch(mergeOps(kept, tasks));
 		onmerged(kept.key);
 	}
 </script>
@@ -124,12 +122,12 @@
 		</div>
 		<div class="flex shrink-0 items-center gap-1 pt-1">
 			{#if hidden < n}
-				<Button variant="ghost" size="sm" onclick={() => run(hideOps(tasks, true))}
+				<Button variant="ghost" size="sm" onclick={() => applyBatch(hideOps(tasks, true))}
 					><EyeOff />{hidden ? `Hide the other ${n - hidden}` : `Hide all ${n}`}</Button
 				>
 			{/if}
 			{#if hidden > 0}
-				<Button variant="ghost" size="sm" onclick={() => run(hideOps(tasks, false))}
+				<Button variant="ghost" size="sm" onclick={() => applyBatch(hideOps(tasks, false))}
 					><Eye />{hidden === n ? `Unhide all ${n}` : `Unhide ${hidden}`}</Button
 				>
 			{/if}
@@ -167,7 +165,7 @@
 					type="button"
 					class="rounded p-0.5 hover:bg-black/10"
 					aria-label="Remove {tag.name} from all"
-					onclick={() => run(crossTagOps(tasks, tag.id, false))}><X class="size-3" /></button
+					onclick={() => applyBatch(crossTagOps(tasks, tag.id, false))}><X class="size-3" /></button
 				>
 			</span>
 			{#if full < n && !isBreakTagName(tag.name)}
@@ -175,7 +173,7 @@
 					type="button"
 					class="text-xs text-muted-foreground underline-offset-2 hover:underline"
 					aria-label="Add {tag.name} to all"
-					onclick={() => run(crossTagOps(tasks, tag.id, true))}>add to all</button
+					onclick={() => applyBatch(crossTagOps(tasks, tag.id, true))}>add to all</button
 				>
 			{/if}
 		{/each}

@@ -7,7 +7,12 @@
 	import TaskQuickAdd from '$lib/components/shared/TaskQuickAdd.svelte';
 	import { applyBatch, moveTask, updateTask } from '$lib/api';
 	import { moveOps, statusOps } from '$lib/bulk';
-	import { cardSelection, dragGroup, selectableCard } from '$lib/stores/cardSelection';
+	import {
+		cardSelection,
+		dragGroup,
+		droppedGroup,
+		selectableCard
+	} from '$lib/stores/cardSelection';
 	import { STATUSES } from '$lib/constants';
 	import { tasks as allTasks, tags } from '$lib/stores/tasks';
 	import { draggableTask, taskDropZone } from '$lib/dnd';
@@ -66,8 +71,8 @@
 
 	// The dragged card usually comes from another column, so look it up in the full list.
 	async function drop(id: string, beforeId: string | null) {
-		const group = dragGroup(id);
-		if (group.length > 1) return dropGroup(group, beforeId);
+		const group = droppedGroup(id, $allTasks);
+		if (group) return dropGroup(group, beforeId);
 		const task = $allTasks.find((t) => t.id === id);
 		if (!task) return;
 		if (task.status !== status) await updateTask({ ...task, status });
@@ -75,11 +80,9 @@
 	}
 
 	/** A dragged multi-selection: every card takes this status (and the drop position), as one undo step. */
-	async function dropGroup(ids: string[], beforeId: string | null) {
-		const moved = ids.flatMap((id) => $allTasks.find((t) => t.id === id) ?? []);
-		const placed = reorder ? ids.filter((id) => pinned(id) !== null) : [];
-		const ops = [...statusOps(moved, status), ...moveOps(placed, beforeId)];
-		if (ops.length) await applyBatch(ops);
+	async function dropGroup(group: Task[], beforeId: string | null) {
+		const placed = reorder ? group.filter((t) => pinned(t.id) !== null).map((t) => t.id) : [];
+		await applyBatch([...statusOps(group, status), ...moveOps(placed, beforeId)]);
 	}
 	const selected = $derived(new Set($cardSelection.ids));
 </script>

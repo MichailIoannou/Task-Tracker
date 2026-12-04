@@ -3,6 +3,7 @@
 // week changes. The board order is the document order of the selectable cards, which is reading
 // order column by column on every board.
 import { get, writable } from 'svelte/store';
+import type { Task } from '$lib/types';
 import {
 	clickSelect,
 	inOrder,
@@ -33,6 +34,15 @@ export const pruneCards = () => cardSelection.update((s) => pruneSelection(s, bo
 export function dragGroup(id: string): string[] {
 	const { ids } = get(cardSelection);
 	return ids.includes(id) ? inOrder(ids, boardOrder()) : [id];
+}
+
+/**
+ * The tasks a drop of card `id` moves when it carries a multi-selection (looked up in `all`, in board
+ * order); null when the card was dragged alone, which the drop handles as before.
+ */
+export function droppedGroup(id: string, all: Task[]): Task[] | null {
+	const ids = dragGroup(id);
+	return ids.length > 1 ? ids.flatMap((g) => all.find((t) => t.id === g) ?? []) : null;
 }
 
 /**

@@ -32,8 +32,9 @@ export type BatchOp =
 	| { op: 'tag'; title: string; tagId: string; on: boolean }
 	| { op: 'merge'; keepTitle: string; absorbedTitle: string };
 /** Runs `ops` in order as one operation (one save, one undo step), all or nothing: a failing step
- * leaves everything as it was. Resolves to the number of steps run. */
-export const applyBatch = (ops: BatchOp[]) => invoke<number>('apply_batch', { ops });
+ * leaves everything as it was. Resolves to the number of steps run; an empty batch is not sent. */
+export const applyBatch = (ops: BatchOp[]) =>
+	ops.length ? invoke<number>('apply_batch', { ops }) : Promise.resolve(0);
 
 // Cross-day tasks: every task with the same title key (`normalizeTitle`) is one task across days.
 /** The title keys hidden from autocomplete. */

@@ -16,7 +16,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import DateField from '$lib/components/shared/DateField.svelte';
 	import StatusBadge from '$lib/components/shared/StatusBadge.svelte';
-	import { applyBatch, type BatchOp } from '$lib/api';
+	import { applyBatch } from '$lib/api';
 	import { deleteOps, statusOps, tagOps, tagState, updateOps } from '$lib/bulk';
 	import { STATUSES, isBreakTagName, isBreakTask } from '$lib/constants';
 	import { selectionKey } from '$lib/selection';
@@ -66,11 +66,9 @@
 		)
 	);
 
-	const run = (ops: BatchOp[]) => (ops.length ? applyBatch(ops) : Promise.resolve(0));
-
 	async function confirmDelete() {
 		confirmOpen = false;
-		await run(deleteOps(picked.map((t) => t.id)));
+		await applyBatch(deleteOps(picked.map((t) => t.id)));
 		clearCards();
 	}
 
@@ -109,7 +107,7 @@
 		<Select.Root
 			type="single"
 			value={common ?? ''}
-			onValueChange={(status) => status && run(statusOps(picked, status as TaskStatus))}
+			onValueChange={(status) => status && applyBatch(statusOps(picked, status as TaskStatus))}
 		>
 			<Select.Trigger size="sm" aria-label="Status of the selected cards" class="h-8 border-0">
 				Status
@@ -126,7 +124,7 @@
 			label="Move the selected cards to a day"
 			placeholder="Move to day…"
 			class="h-8 text-foreground"
-			onchange={(date) => date && run(updateOps(picked, { date }))}
+			onchange={(date) => date && applyBatch(updateOps(picked, { date }))}
 		/>
 		<Popover.Root bind:open={tagOpen}>
 			<Popover.Trigger class={barButton} aria-label="Tag the selected cards">
@@ -140,7 +138,7 @@
 						type="button"
 						class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
 						aria-pressed={state === 'all' ? 'true' : state === 'some' ? 'mixed' : 'false'}
-						onclick={() => run(tagOps(picked, tag.id, state !== 'all'))}
+						onclick={() => applyBatch(tagOps(picked, tag.id, state !== 'all'))}
 					>
 						<span class="flex size-4 items-center justify-center rounded border border-border">
 							{#if state === 'all'}<Check class="size-3" />{:else if state === 'some'}<Minus

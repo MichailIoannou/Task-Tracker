@@ -11,7 +11,7 @@
 	import { applyBatch, updateTask } from '$lib/api';
 	import { updateOps } from '$lib/bulk';
 	import CardSelectionBar from '$lib/components/main/CardSelectionBar.svelte';
-	import { dragGroup } from '$lib/stores/cardSelection';
+	import { droppedGroup } from '$lib/stores/cardSelection';
 	import { isPhone } from '$lib/platform';
 	import { tags, tasks } from '$lib/stores/tasks';
 	import { timer } from '$lib/stores/timer.svelte';
@@ -38,16 +38,9 @@
 	const split = $derived(splitBreaks(dayTasks, $tags, timer.current, true));
 
 	function reschedule(id: string, date: string) {
-		const group = dragGroup(id);
-		if (group.length > 1) {
-			// A dragged multi-selection moves as a whole, as one undo step.
-			const ops = updateOps(
-				group.flatMap((g) => $tasks.find((t) => t.id === g) ?? []),
-				{ date }
-			);
-			if (ops.length) applyBatch(ops);
-			return;
-		}
+		// A dragged multi-selection moves as a whole, as one undo step.
+		const group = droppedGroup(id, $tasks);
+		if (group) return void applyBatch(updateOps(group, { date }));
 		const task = $tasks.find((t) => t.id === id);
 		if (task && task.date !== date) updateTask({ ...task, date });
 	}
