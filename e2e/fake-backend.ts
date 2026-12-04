@@ -49,6 +49,8 @@ export interface FakeOptions {
 	label?: string;
 	/** The colours new tags cycle through, in the backend's order (`NEW_TAG_COLORS` in src/lib/tagColors.ts). */
 	tagColors: string[];
+	/** The saved onboarding hints (settings.json `hints`); `null`: none saved yet, as on a fresh install. */
+	hints: { on: boolean; seen: string[] } | null;
 }
 
 /** What `window.__fake` gives a test. Everything is a live reference into the fake's state. */
@@ -58,6 +60,8 @@ export interface FakeHandle {
 	hiddenTitles: string[];
 	timer: Timer | null;
 	day: DayTracker | null;
+	/** Whether the popup was last told to grow for its hints (`set_popup_expanded`). */
+	popupExpanded: boolean;
 	/** Every command the page invoked, in order (plugin:event traffic left out). */
 	calls: { cmd: string; args: Record<string, unknown> }[];
 	logs: unknown[];
@@ -237,7 +241,8 @@ export function installFakeBackend({
 		skipRecentAnimations: true,
 		wheelEffect: true,
 		dragAsText: false,
-		autoBreak: { onLock: true, onIdle: true, idleMins: 10 }
+		autoBreak: { onLock: true, onIdle: true, idleMins: 10 },
+		hints: clone(options.hints) as { on: boolean; seen: string[] } | null
 	};
 	const state = {
 		hiddenTitles: clone(fixture.hiddenTitles ?? []) as string[],
@@ -247,7 +252,8 @@ export function installFakeBackend({
 		day: clone(fixture.day ?? null) as DayTracker | null,
 		calls: [] as { cmd: string; args: Record<string, unknown> }[],
 		logs: [] as unknown[],
-		dialog: { open: null, save: null } as { open: string | null; save: string | null }
+		dialog: { open: null, save: null } as { open: string | null; save: string | null },
+		popupExpanded: false
 	};
 	if (!state.tags.some((t) => t.name === breakTagName))
 		state.tags.unshift({ id: breakTagId, name: breakTagName, color: 'nord3', track: false });
@@ -1010,6 +1016,7 @@ export function installFakeBackend({
 		// Harmless stubs.
 		show_popup: () => null,
 		dismiss_popup: () => null,
+		set_popup_expanded: (a) => void (state.popupExpanded = Boolean(a.expanded)),
 		get_popup_shortcut: () => null, // as on Linux: no built-in key
 		get_popup_monitors: () => [
 			{ name: 'Fake monitor', width: 1920, height: 1080, primary: true, chosen: true }
@@ -1032,6 +1039,7 @@ export function installFakeBackend({
 				if (p[key] !== undefined) settings[key] = Boolean(p[key]);
 			if (p.autoBreak !== undefined)
 				settings.autoBreak = { ...p.autoBreak, idleMins: whole(p.autoBreak.idleMins, 1, 240) };
+			if (p.hints) settings.hints = clone(p.hints);
 			return clone(settings);
 		},
 		auto_show_popup: () => undefined,
@@ -1124,6 +1132,9 @@ export function installFakeBackend({
 		},
 		get day() {
 			return state.day;
+		},
+		get popupExpanded() {
+			return state.popupExpanded;
 		},
 		get calls() {
 			return state.calls;

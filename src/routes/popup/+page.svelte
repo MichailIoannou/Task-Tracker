@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { listen } from '@tauri-apps/api/event';
-	import { autoShowPopup } from '$lib/api';
+	import { autoShowPopup, setPopupExpanded } from '$lib/api';
+	import { hints } from '$lib/hints/hints.svelte';
+	import HintsHost from '$lib/components/hints/HintsHost.svelte';
 	import '$lib/stores/settings';
 	import { beep } from '$lib/windows';
 	import TimerPopup from '$lib/components/popup/TimerPopup.svelte';
@@ -14,6 +16,15 @@
 		return () => {
 			unlisten.then((f) => f());
 		};
+	});
+
+	// The window grows upwards while its hints show; the bar keeps its place at the bottom.
+	const expanded = $derived(hints.active !== null);
+	let wasExpanded = false;
+	$effect(() => {
+		if (expanded === wasExpanded) return;
+		wasExpanded = expanded;
+		setPopupExpanded(expanded);
 	});
 </script>
 
@@ -30,7 +41,11 @@
 </svelte:head>
 
 <div
-	class="h-screen w-screen overflow-hidden rounded-xl border border-border bg-background text-foreground"
+	class="flex h-screen w-screen flex-col overflow-hidden rounded-xl border border-border bg-background text-foreground"
 >
-	<TimerPopup />
+	<!-- 88 px: the normal window's 90 less its border. -->
+	<div class={expanded ? 'mt-auto h-[88px] shrink-0' : 'h-full'}>
+		<TimerPopup />
+	</div>
 </div>
+<HintsHost window="popup" />

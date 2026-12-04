@@ -101,6 +101,7 @@
 					class="size-12 shrink-0 rounded-full [&_svg:not([class*='size-'])]:size-6"
 					variant={running ? 'outline' : 'default'}
 					aria-label={running ? 'Stop day' : 'Start day'}
+					data-hint="start-day"
 					{...tooltipProps(running ? 'Stop day' : 'Start day')}
 					onclick={running ? stopDay : startDay}
 				>
@@ -111,6 +112,7 @@
 				tasks={isToday ? todays : $tasks}
 				day={isToday ? undefined : date}
 				intro="day:{date}:timeline"
+				hint="timeline"
 			/>
 		</div>
 	</div>

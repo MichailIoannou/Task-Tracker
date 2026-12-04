@@ -5,6 +5,7 @@
 	import AppearanceCard from '$lib/components/main/AppearanceCard.svelte';
 	import TrackingCard from '$lib/components/main/TrackingCard.svelte';
 	import DeveloperCard from '$lib/components/main/DeveloperCard.svelte';
+	import HintsCard from '$lib/components/main/HintsCard.svelte';
 	import ShortcutsCard from '$lib/components/main/ShortcutsCard.svelte';
 </script>
 
@@ -15,6 +16,7 @@
 	<TagsCard />
 	<AppearanceCard />
 	<TrackingCard />
+	{#if !isPhone}<HintsCard />{/if}
 	<DeveloperCard />
 
 	{#if !isPhone}

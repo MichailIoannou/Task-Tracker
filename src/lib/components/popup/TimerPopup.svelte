@@ -12,6 +12,7 @@
 	import { createTaskSuggest } from '$lib/taskSuggest.svelte';
 	import { runningTaskId, timer } from '$lib/stores/timer.svelte';
 	import { openTaskInMain } from '$lib/windows';
+	import { hints } from '$lib/hints/hints.svelte';
 	import DurationStep from '$lib/components/shared/DurationStep.svelte';
 	import TimerBar from '$lib/components/shared/TimerBar.svelte';
 	import TimerTime from '$lib/components/shared/TimerTime.svelte';
@@ -153,7 +154,8 @@
 			shownFor = taskId;
 			autoShowPopup();
 		}
-		if (!popupIdleHides(tracking, text + tagQuery)) return;
+		// Not while its hints show: they would vanish mid-read.
+		if (!popupIdleHides(tracking, text + tagQuery) || hints.active) return;
 		const handle = setTimeout(() => getCurrentWindow().hide(), IDLE_MS);
 		return () => clearTimeout(handle);
 	});
@@ -258,6 +260,7 @@
 			tracking={view.tracking}
 			pausable={!!timer.current && !view.onBreak}
 			resumable={canResume(timer.current)}
+			hint="popup-dot"
 			class={timer.current && (!view.onBreak || canResume(timer.current)) ? '-m-[9px]' : ''}
 		/>
 		{#if timer.current}
@@ -289,6 +292,7 @@
 			size="icon"
 			class="ml-2 size-6 shrink-0"
 			aria-label="Dismiss"
+			data-hint="popup-hide"
 			onpointerdown={stopActivity}
 			onpointermove={stopActivity}
 			onfocusin={stopActivity}

@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { clock, toDateKey } from '../src/lib/dates';
 import { NEW_TAG_COLORS } from '../src/lib/tagColors';
+import { SEQUENCE_IDS } from '../src/lib/hints/sequences';
 import { timelineRulesScript } from './fake/timelineRules';
 import { installFakeBackend, seedFixture, type FakeHandle, type Fixture } from './fake-backend';
 
@@ -121,6 +122,9 @@ export const fakeTimer = (page: Page) => page.evaluate(() => window.__fake.timer
 export const taskCard = (page: Page, title: string) =>
 	page.locator('.group').filter({ has: page.getByRole('link', { name: title, exact: true }) });
 
+/** Hints on with every sequence seen: what specs start with unless they test the hints. */
+export const ALL_HINTS_SEEN = { on: true, seen: [...SEQUENCE_IDS] };
+
 const errors = new WeakMap<Page, string[]>();
 
 /** Uncaught page errors and `console.error` lines seen since `openApp`. */
@@ -131,13 +135,20 @@ export function pageErrors(page: Page): string[] {
 /**
  * Installs the fake backend, goes to `path` and waits until the app has read its stores.
  * `fixture` defaults to the seed data for `today` (default: the real today); pass `emptyFixture()` for none.
+ * `hints` is the saved onboarding state; by default every sequence is seen, so no hint covers the page
+ * (`null`: none saved, a fresh install; `{ on: true, seen: [...] }` to meet the others).
  * The browser clock starts at 11:30 local time on `today`, so the time of day never depends on when
  * the tests run; time keeps flowing from there, so timers (tooltips, transitions) run as usual.
  */
 export async function openApp(
 	page: Page,
 	path: string,
-	options: { fixture?: Fixture; today?: string; tick?: boolean } = {}
+	options: {
+		fixture?: Fixture;
+		today?: string;
+		tick?: boolean;
+		hints?: { on: boolean; seen: string[] } | null;
+	} = {}
 ) {
 	const today = options.today ?? localDateKey();
 	await page.clock.install({ time: new Date(`${today}T11:30:00`) });
@@ -152,7 +163,12 @@ export async function openApp(
 	await page.addInitScript({ content: timelineRulesScript() });
 	await page.addInitScript(installFakeBackend, {
 		fixture: options.fixture ?? seedFixture(today),
-		options: { today, tick: options.tick ?? false, tagColors: NEW_TAG_COLORS }
+		options: {
+			today,
+			tick: options.tick ?? false,
+			tagColors: NEW_TAG_COLORS,
+			hints: options.hints === undefined ? ALL_HINTS_SEEN : options.hints
+		}
 	});
 	await page.goto(path);
 	await page.waitForFunction(() => {

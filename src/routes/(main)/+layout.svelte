@@ -11,6 +11,7 @@
 	import OopsPopup from '$lib/components/main/OopsPopup.svelte';
 	import TaskPanel from '$lib/components/main/TaskPanel.svelte';
 	import MergePrompt from '$lib/components/shared/MergePrompt.svelte';
+	import HintsHost from '$lib/components/hints/HintsHost.svelte';
 
 	let { children } = $props();
 
@@ -61,6 +62,7 @@
 		</main>
 		<TaskPanel />
 	</div>
+	<HintsHost window="main" />
 {/if}
 <OopsPopup />
 <MergePrompt />

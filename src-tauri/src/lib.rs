@@ -145,6 +145,7 @@ pub fn run() {
             popup::show_popup,
             popup::auto_show_popup,
             popup::dismiss_popup,
+            popup::set_popup_expanded,
             popup::get_popup_shortcut,
             popup_monitor::get_popup_monitors,
             popup_monitor::set_popup_monitor,

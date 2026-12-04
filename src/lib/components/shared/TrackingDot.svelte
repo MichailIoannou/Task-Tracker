@@ -14,6 +14,7 @@
 		decorative = false,
 		pausable = false,
 		resumable = false,
+		hint,
 		class: className
 	}: {
 		tracking?: boolean;
@@ -21,6 +22,8 @@
 		decorative?: boolean;
 		pausable?: boolean;
 		resumable?: boolean;
+		/** Marks the pause button as an onboarding hint's target (`data-hint`). */
+		hint?: string;
 		class?: string;
 	} = $props();
 
@@ -31,6 +34,7 @@
 	<button
 		type="button"
 		aria-label="Pause timer"
+		data-hint={hint}
 		class="group/dot flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-nord13 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-nord13 {className ??
 			''}"
 		onclick={pauseTimer}

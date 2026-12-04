@@ -37,6 +37,15 @@ impl Default for AutoBreak {
     }
 }
 
+/// The onboarding hints (the frontend's `hints/state.ts`): on / off and the ids of the hint sequences
+/// already seen. Rust only keeps them; the frontend decides what they mean.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Hints {
+    pub on: bool,
+    pub seen: Vec<String>,
+}
+
 fn default_min_segment_secs() -> u64 {
     DEFAULT_MIN_SEGMENT_SECS
 }
@@ -68,6 +77,10 @@ pub struct Settings {
     pub drag_as_text: bool,
     #[serde(default)]
     pub auto_break: AutoBreak,
+    /// Absent until the frontend's first start decides (a fresh install gets the welcome; a file from
+    /// before hints existed belongs to someone who knows the app).
+    #[serde(default)]
+    pub hints: Option<Hints>,
 }
 
 impl Default for Settings {
@@ -80,6 +93,7 @@ impl Default for Settings {
             wheel_effect: true,
             drag_as_text: false,
             auto_break: AutoBreak::default(),
+            hints: None,
         }
     }
 }
@@ -267,6 +281,8 @@ pub struct SettingsPatch {
     /// The whole automatic-break group; takes effect within the watcher's next round. The idle
     /// time is clamped to 1..=240 minutes.
     pub auto_break: Option<AutoBreak>,
+    /// Replaces the whole hints state.
+    pub hints: Option<Hints>,
 }
 
 impl Settings {
@@ -290,6 +306,9 @@ impl Settings {
         if let Some(value) = patch.auto_break {
             let idle_mins = value.idle_mins.clamp(1, MAX_IDLE_MINS);
             self.auto_break = AutoBreak { idle_mins, ..value };
+        }
+        if let Some(hints) = patch.hints {
+            self.hints = Some(hints);
         }
     }
 }
@@ -480,5 +499,27 @@ mod tests {
         s.apply(patch);
         assert_eq!(s.auto_break.idle_mins, MAX_IDLE_MINS);
         assert!(serde_json::from_str::<SettingsPatch>(r#"{"popupMonitor":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn hints_start_undecided_and_a_patch_replaces_them() {
+        let mut s: Settings = serde_json::from_str(r#"{"wheelEffect":false}"#).unwrap();
+        assert_eq!(s.hints, None);
+        let patch: SettingsPatch =
+            serde_json::from_str(r#"{"hints":{"on":true,"seen":["firstRun"]}}"#).unwrap();
+        s.apply(patch);
+        let hints = Hints {
+            on: true,
+            seen: vec!["firstRun".into()],
+        };
+        assert_eq!(s.hints.as_ref(), Some(&hints));
+        // A patch without hints, or with null, leaves them.
+        s.apply(serde_json::from_str(r#"{"hints":null}"#).unwrap());
+        assert_eq!(s.hints.as_ref(), Some(&hints));
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(
+            text.contains(r#""hints":{"on":true,"seen":["firstRun"]}"#),
+            "{text}"
+        );
     }
 }
