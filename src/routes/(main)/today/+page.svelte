@@ -106,10 +106,11 @@
 		>
 			<!-- Start begins (or continues) the day with a timed break; Stop ends all tracking, with no break. -->
 			{#if isToday}
-				<!-- A labelled pill, so it reads as "start the day" and not as a record light. It has its own
-				     aria-label: without one the tooltip would name it with its longer text. -->
+				<!-- A labelled pill, so it reads as "start the day" and not as a record light; one width for both
+				     labels, so the bar never shifts. It has its own aria-label: without one the tooltip would name
+				     it with its longer text. -->
 				<Button
-					class="h-12 shrink-0 gap-2 rounded-full px-5 text-sm font-semibold"
+					class="h-12 w-[8.5rem] shrink-0 justify-center gap-2 rounded-full px-5 text-sm font-semibold"
 					variant={running ? 'outline' : 'default'}
 					aria-label={running ? 'Stop day' : 'Start day'}
 					data-hint="start-day"
@@ -119,13 +120,14 @@
 					{#if running}<Square />Stop day{:else}<Circle fill="currentColor" />Start day{/if}
 				</Button>
 			{/if}
+			<!-- Breaks sits after Start day at the bar's left end, so it never covers a card on the board. -->
+			<BreakBox {date} canStart={isToday} />
 			<Timeline
 				tasks={isToday ? todays : $tasks}
 				day={isToday ? undefined : date}
 				intro="day:{date}:timeline"
 				hint="timeline"
 			/>
-			<BreakBox {date} canStart={isToday} />
 		</div>
 	</div>
 {/if}
