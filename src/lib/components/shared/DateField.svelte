@@ -12,6 +12,7 @@
 		onchange,
 		label = 'Date',
 		clearable = false,
+		placeholder = 'No date',
 		class: className
 	}: {
 		/** 'YYYY-MM-DD', or '' for no date. */
@@ -21,6 +22,8 @@
 		label?: string;
 		/** Offers "Clear" (an empty value) in the popover. */
 		clearable?: boolean;
+		/** What the field shows with no date. */
+		placeholder?: string;
 		class?: string;
 	} = $props();
 
@@ -77,7 +80,7 @@
 		)}
 	>
 		<CalendarDays class="size-4 shrink-0 text-muted-foreground" />
-		{value ? formatDate(value, { year: 'numeric', month: 'short', day: 'numeric' }) : 'No date'}
+		{value ? formatDate(value, { year: 'numeric', month: 'short', day: 'numeric' }) : placeholder}
 	</Popover.Trigger>
 	<Popover.Content
 		bind:ref={content}

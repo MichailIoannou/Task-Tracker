@@ -1,4 +1,4 @@
-use crate::changes::apply;
+use crate::changes::{apply, Ctx};
 use crate::store::{NewTask, Store, Tag, Task, TaskStatus};
 use crate::tracking;
 use std::path::{Path, PathBuf};
@@ -52,40 +52,46 @@ pub fn create_task(app: AppHandle, task: NewTask) -> Result<Task, String> {
 
 #[tauri::command]
 pub fn update_task(app: AppHandle, task: Task) -> Result<Task, String> {
-    apply(&app, |c| {
-        let running = c
-            .timer
-            .as_ref()
-            .is_some_and(|t| t.times_task(&task.id) && !t.is_break);
-        let before = c.store.task(&task.id).cloned();
-        let updated = c.store.update_task(task, running)?;
-        if let Some(old) = before.as_ref().filter(|old| old.title != updated.title) {
-            c.log(format!("task \"{}\" renamed to \"{}\"", old.title, updated.title));
-        }
-        if let Some(line) = before.and_then(|old| move_message(&old, &updated)) {
-            c.log(line);
-        }
-        c.changes.record_updated(updated.clone());
-        tracking::sync_planned_time(c, &updated);
-        Ok(updated)
-    })
+    apply(&app, |c| update(c, task))
+}
+
+/// Saves `task` over the stored one (`update_task`, and a step of `batch::apply_batch`).
+pub(crate) fn update(c: &mut Ctx, task: Task) -> Result<Task, String> {
+    let running = c
+        .timer
+        .as_ref()
+        .is_some_and(|t| t.times_task(&task.id) && !t.is_break);
+    let before = c.store.task(&task.id).cloned();
+    let updated = c.store.update_task(task, running)?;
+    if let Some(old) = before.as_ref().filter(|old| old.title != updated.title) {
+        c.log(format!("task \"{}\" renamed to \"{}\"", old.title, updated.title));
+    }
+    if let Some(line) = before.and_then(|old| move_message(&old, &updated)) {
+        c.log(line);
+    }
+    c.changes.record_updated(updated.clone());
+    tracking::sync_planned_time(c, &updated);
+    Ok(updated)
 }
 
 #[tauri::command]
 pub fn delete_task(app: AppHandle, id: String) -> Result<(), String> {
-    apply(&app, |c| {
-        // A timer must not outlive its task (ended first, while the title can still be logged).
-        let taken_over = tracking::end_timer_of_deleted(c, &id);
-        let title = c.store.task(&id).map(|t| t.title.clone());
-        // Tracked time stays as a break task, unless the live break just took it over.
-        let kept = c.store.delete_task_keeping_time(&id, !taken_over)?;
-        if let Some(title) = title {
-            c.log(format!("task \"{title}\" deleted"));
-        }
-        c.changes.deleted.push(id);
-        c.changes.created.extend(kept);
-        Ok(())
-    })
+    apply(&app, |c| delete(c, &id))
+}
+
+/// Deletes task `id` (`delete_task`, and a step of `batch::apply_batch`).
+pub(crate) fn delete(c: &mut Ctx, id: &str) -> Result<(), String> {
+    // A timer must not outlive its task (ended first, while the title can still be logged).
+    let taken_over = tracking::end_timer_of_deleted(c, id);
+    let title = c.store.task(id).map(|t| t.title.clone());
+    // Tracked time stays as a break task, unless the live break just took it over.
+    let kept = c.store.delete_task_keeping_time(id, !taken_over)?;
+    if let Some(title) = title {
+        c.log(format!("task \"{title}\" deleted"));
+    }
+    c.changes.deleted.push(id.to_string());
+    c.changes.created.extend(kept);
+    Ok(())
 }
 
 /// The task of the same day that already has `title` (what renaming task `id` to it would collide
@@ -137,11 +143,14 @@ fn move_message(old: &Task, new: &Task) -> Option<String> {
 /// Moves a task before `before_id` (or to the end) and tells every window the new order.
 #[tauri::command]
 pub fn move_task(app: AppHandle, id: String, before_id: Option<String>) -> Result<(), String> {
-    apply(&app, |c| {
-        c.store.move_task(&id, before_id.as_deref())?;
-        c.changes.order = Some(c.store.tasks.iter().map(|t| t.id.clone()).collect());
-        Ok(())
-    })
+    apply(&app, |c| move_to(c, &id, before_id.as_deref()))
+}
+
+/// Moves task `id` before `before_id` (`move_task`, and a step of `batch::apply_batch`).
+pub(crate) fn move_to(c: &mut Ctx, id: &str, before_id: Option<&str>) -> Result<(), String> {
+    c.store.move_task(id, before_id)?;
+    c.changes.order = Some(c.store.tasks.iter().map(|t| t.id.clone()).collect());
+    Ok(())
 }
 
 #[tauri::command]

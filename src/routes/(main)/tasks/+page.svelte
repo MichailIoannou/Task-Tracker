@@ -8,6 +8,7 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import CrossDayTaskView from '$lib/components/main/CrossDayTaskView.svelte';
 	import TasksOverview from '$lib/components/main/TasksOverview.svelte';
+	import MultiTaskView from '$lib/components/main/MultiTaskView.svelte';
 	import {
 		crossDayTasks,
 		filterCrossDay,
@@ -18,6 +19,16 @@
 		type CrossDayTask
 	} from '$lib/crossDay';
 	import { formatDate } from '$lib/dates';
+	import {
+		clickSelect,
+		inOrder,
+		isSelectClick,
+		NO_SELECTION,
+		pruneSelection,
+		selectAll,
+		selectionKey,
+		type Selection
+	} from '$lib/selection';
 	import { notDuplicates } from '$lib/stores/notDuplicates';
 	import { hiddenTitles, loaded, tags, tasks } from '$lib/stores/tasks';
 	import { today } from '$lib/stores/today.svelte';
@@ -57,6 +68,59 @@
 		sort === 'last-used' ? recencyGroups(shown, today.current) : [{ label: '', items: shown }]
 	);
 
+	// Multi-select (`$lib/selection`): Ctrl/Cmd+click, Shift+click in the list's order, Ctrl/Cmd+A, Esc.
+	// Two or more names show what applies to all of them; one left is simply the open task.
+	let picks = $state<Selection>(NO_SELECTION);
+	const order = $derived(groups.flatMap((g) => g.items.map((t) => t.key)));
+	const multi = $derived(picks.ids.length > 1);
+	const isPicked = (key: string) => (multi ? picks.ids.includes(key) : key === selectedKey);
+	// List order, then any selected name the search hides now.
+	const pickedTasks = $derived(
+		inOrder(picks.ids, [...new Set([...order, ...all.map((t) => t.key)])]).flatMap(
+			(key) => all.find((t) => t.key === key) ?? []
+		)
+	);
+
+	/** Takes a new selection: with one name left that name is simply open, with none nothing is. */
+	function pick(next: Selection) {
+		if (next.ids.length > 1) {
+			picks = next;
+			return;
+		}
+		picks = { ids: [], anchor: next.anchor };
+		select(next.ids[0] ?? null);
+	}
+
+	function clickRow(e: MouseEvent, key: string) {
+		if (!isSelectClick(e)) {
+			picks = { ids: [], anchor: key };
+			select(key);
+			return;
+		}
+		pick(clickSelect(picks, key, e, order, selectedKey));
+	}
+	const clearPicks = () => (picks = { ids: [], anchor: picks.anchor });
+
+	// Names merged away (or gone) leave the selection.
+	$effect(() => {
+		if (!multi) return;
+		const next = pruneSelection(
+			picks,
+			all.map((t) => t.key)
+		);
+		if (next !== picks) pick(next);
+	});
+
+	function onkeydown(e: KeyboardEvent) {
+		if (e.defaultPrevented || document.querySelector('[role="dialog"], [role="listbox"]')) return;
+		const key = selectionKey(e);
+		if (key === 'all' && order.length) pick(selectAll(picks, order));
+		else if (key === 'clear' && multi) clearPicks();
+		else return;
+		e.preventDefault();
+		e.stopPropagation();
+	}
+
 	const shortDate = (key: string) => formatDate(key, { day: 'numeric', month: 'short' });
 	const days = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 	const meta = (t: CrossDayTask) =>
@@ -69,11 +133,24 @@
 			.filter((g) => !!g);
 </script>
 
+<svelte:window {onkeydown} />
+
 <div class="mx-auto flex h-full max-w-6xl flex-col gap-6 md:flex-row">
 	<section aria-label="Task names" class="flex min-h-0 shrink-0 flex-col gap-3 md:w-72">
 		<div class="flex items-baseline justify-between">
 			<h1 class="text-2xl font-semibold">Tasks</h1>
-			<span class="text-sm text-muted-foreground">{all.length} names</span>
+			{#if multi}
+				<span class="text-sm text-primary"
+					>{picks.ids.length} of {shown.length} selected
+					<button
+						type="button"
+						class="ml-1 text-muted-foreground hover:text-foreground"
+						onclick={clearPicks}>Clear</button
+					></span
+				>
+			{:else}
+				<span class="text-sm text-muted-foreground">{all.length} names</span>
+			{/if}
 		</div>
 		<Input type="search" placeholder="Search tasks…" aria-label="Search tasks" bind:value={query} />
 		<div class="flex items-center justify-between gap-2 px-1 text-sm text-muted-foreground">
@@ -107,11 +184,15 @@
 						<li>
 							<button
 								type="button"
-								class="relative flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left hover:bg-muted/60 aria-[current=true]:bg-muted"
-								aria-current={t.key === selectedKey}
-								onclick={() => select(t.key)}
+								class="relative flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left select-none hover:bg-muted/60 aria-[current=true]:bg-muted {multi &&
+								isPicked(t.key)
+									? 'bg-primary/15! hover:bg-primary/20!'
+									: ''}"
+								aria-current={isPicked(t.key)}
+								data-selected={(multi && isPicked(t.key)) || undefined}
+								onclick={(e) => clickRow(e, t.key)}
 							>
-								{#if t.key === selectedKey}
+								{#if isPicked(t.key)}
 									<span class="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-full bg-primary"
 									></span>
 								{/if}
@@ -146,7 +227,17 @@
 	</section>
 
 	<section aria-label="Selected task" class="min-h-0 min-w-0 flex-1 overflow-y-auto pr-1">
-		{#if selected}
+		{#if pickedTasks.length > 1}
+			<MultiTaskView
+				tasks={pickedTasks}
+				ondeselect={(key) => pick({ ...picks, ids: picks.ids.filter((k) => k !== key) })}
+				onclear={clearPicks}
+				onmerged={(key) => {
+					picks = NO_SELECTION;
+					select(key);
+				}}
+			/>
+		{:else if selected}
 			<CrossDayTaskView task={selected} {all} onselect={select} />
 		{:else}
 			<TasksOverview {all} onselect={select} />

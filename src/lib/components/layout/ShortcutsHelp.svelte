@@ -38,7 +38,14 @@
 		{ key: 'Ctrl+Z', label: 'Undo' },
 		{ key: 'Ctrl+Shift+Z', label: 'Redo' },
 		{ key: 'Ctrl+Y', label: 'Redo' },
-		{ key: 'Delete', label: 'Delete the focused task card' }
+		{ key: 'Delete', label: 'Delete the focused card or the selection' }
+	];
+	// Multi-select in the lists that have one (cards, task names, the days table): `$lib/selection`.
+	const selectionKeys = [
+		{ label: 'Add to the selection', keys: ['Ctrl+click'] },
+		{ label: 'Select a range', keys: ['Shift+click'] },
+		{ label: 'Select all in the list', keys: ['Ctrl+A'] },
+		{ label: 'Clear the selection', keys: ['Esc'] }
 	];
 
 	function onkeydown(e: KeyboardEvent) {
@@ -108,6 +115,7 @@
 					...historyKeys.filter((s) => s.key === 'Delete')
 				].map((s) => ({ label: s.label, keys: [s.key] }))
 			],
+			['Select', selectionKeys],
 			[
 				'Edit',
 				[

@@ -591,7 +591,8 @@ export function installFakeBackend({
 		'merge_tasks_everywhere',
 		'split_task_days',
 		'set_tag_everywhere',
-		'set_task_hidden'
+		'set_task_hidden',
+		'apply_batch'
 	]);
 	/** Swaps the current data with the newest snapshot of `from`, keeping the current one on `to`. */
 	const step = (from: Snap[], to: Snap[]) => {
@@ -798,6 +799,30 @@ export function installFakeBackend({
 				? [...state.hiddenTitles, key]
 				: state.hiddenTitles.filter((k) => k !== key);
 			emit('hidden-titles-changed', state.hiddenTitles);
+		},
+		// batch.rs: the steps run through the single commands' handlers; one failing step puts everything back.
+		apply_batch: ({ ops }) => {
+			const before = snap();
+			const commands: Record<string, string> = {
+				update: 'update_task',
+				delete: 'delete_task',
+				move: 'move_task',
+				hide: 'set_task_hidden',
+				tag: 'set_tag_everywhere',
+				merge: 'merge_tasks_everywhere'
+			};
+			try {
+				for (const { op, ...args } of ops as { op: string }[]) handlers[commands[op]](args);
+			} catch (e) {
+				state.tasks = before.tasks;
+				state.tags = before.tags;
+				state.hiddenTitles = before.hiddenTitles;
+				state.day = before.day;
+				state.timer = before.timer;
+				emit('tags-changed');
+				throw e;
+			}
+			return ops.length;
 		},
 		move_task: ({ id, beforeId }) => {
 			const task = find(id);

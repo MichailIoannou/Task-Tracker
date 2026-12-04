@@ -42,22 +42,39 @@ export function draggedTaskId(): string | null {
 	return draggedId;
 }
 
-/** What a drag source carries: its DataTransfer data by type, the dragged task's id (none for a break), and what its ball flies to on a drop. */
-type Carried = { data: Record<string, string>; id: string | null; target: () => BallTarget };
+/** What a drag source carries: its DataTransfer data by type, the dragged task's id (none for a break), what its ball flies to on a drop,
+ * and a label shown beside the ball ("3 tasks" when a multi-selection rides along). */
+type Carried = {
+	data: Record<string, string>;
+	id: string | null;
+	target: () => BallTarget;
+	label?: string;
+};
 
 /** The timeline blocks shown now. */
 const shownBlocks = () => [...document.querySelectorAll<HTMLElement>('[data-block-start]')];
 
+type DraggedTask = {
+	id: string;
+	text: string;
+	/** How many tasks the drag moves (the card's multi-selection, read when the drag starts); 1 by default. */
+	count?: () => number;
+};
+
 /** Makes `node` draggable, carrying the task `id` and its `text` line (see `formatTasks`). */
-export function draggableTask(node: HTMLElement, task: { id: string; text: string }) {
-	const source = dragSource(node, () => ({
-		// The text makes the system show a text-file icon, and cannot be added later in the drag, so it is a setting.
-		data: { [ID_TYPE]: task.id, ...(get(dragAsText) ? { 'text/plain': task.text } : {}) },
-		id: task.id,
-		target: () => task.id
-	}));
+export function draggableTask(node: HTMLElement, task: DraggedTask) {
+	const source = dragSource(node, () => {
+		const n = task.count?.() ?? 1;
+		return {
+			// The text makes the system show a text-file icon, and cannot be added later in the drag, so it is a setting.
+			data: { [ID_TYPE]: task.id, ...(get(dragAsText) ? { 'text/plain': task.text } : {}) },
+			id: task.id,
+			target: () => task.id,
+			label: n > 1 ? `${n} tasks` : undefined
+		};
+	});
 	return {
-		update(next: { id: string; text: string }) {
+		update(next: DraggedTask) {
 			task = next;
 		},
 		destroy: source.destroy
@@ -79,6 +96,23 @@ export function draggableBreak(node: HTMLElement) {
 	}));
 }
 
+/** A small pill beside the pointer (below and to the right of the ball) saying what the drag carries. */
+function dragLabel(text: string, x: number, y: number) {
+	const el = document.createElement('div');
+	el.setAttribute('aria-hidden', 'true');
+	el.dataset.testid = 'drag-label';
+	el.className =
+		'pointer-events-none fixed z-[1] rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground shadow';
+	el.textContent = text;
+	const move = (px: number, py: number) => {
+		el.style.left = `${px + 18}px`;
+		el.style.top = `${py + 12}px`;
+	};
+	move(x, y);
+	document.body.appendChild(el);
+	return { move, remove: () => el.remove() };
+}
+
 /** The drag of a card: `carried` is read when a drag starts. */
 function dragSource(node: HTMLElement, carried: () => Carried) {
 	node.draggable = true;
@@ -88,7 +122,7 @@ function dragSource(node: HTMLElement, carried: () => Carried) {
 	node.style.webkitUserSelect = 'none';
 	let activeEnd: (() => void) | null = null;
 	const ondragstart = (e: DragEvent) => {
-		const { data, id, target } = carried();
+		const { data, id, target, label } = carried();
 		if (e.dataTransfer) {
 			// Nothing but these types: other programs prefer a URL or HTML to the text line.
 			e.dataTransfer.clearData();
@@ -106,9 +140,12 @@ function dragSource(node: HTMLElement, carried: () => Carried) {
 		e.dataTransfer?.setDragImage(hidden, 0, 0);
 		setTimeout(() => hidden.remove());
 		const ball = startBall(node, e.clientX, e.clientY);
+		const badge = label ? dragLabel(label, e.clientX, e.clientY) : null;
 		const follow = (ev: DragEvent) => {
 			// The last dragover can report 0, 0 (the pointer left the window): keep the ball where it was.
-			if (ev.clientX || ev.clientY) ball.move(ev.clientX, ev.clientY);
+			if (!(ev.clientX || ev.clientY)) return;
+			ball.move(ev.clientX, ev.clientY);
+			badge?.move(ev.clientX, ev.clientY);
 		};
 		document.addEventListener('dragover', follow, true);
 		// A drag can end without a drop or dragend reaching the page (WebKitGTK lost it while dragging the running
@@ -121,6 +158,7 @@ function dragSource(node: HTMLElement, carried: () => Carried) {
 		// A dropped card often moves out of its list, and then it never sees its own dragend.
 		const end = (ev?: Event) => {
 			draggedId = null;
+			badge?.remove();
 			document.removeEventListener('dragover', follow, true);
 			document.removeEventListener('drop', end, true);
 			document.removeEventListener('dragend', end, true);

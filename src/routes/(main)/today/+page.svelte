@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ChevronLeft, ChevronRight, Circle, Square } from '@lucide/svelte';
 	import { startDay, stopDay } from '$lib/api';
+	import CardSelectionBar from '$lib/components/main/CardSelectionBar.svelte';
 	import CurrentTimer from '$lib/components/main/CurrentTimer.svelte';
 	import Timeline from '$lib/components/main/Timeline.svelte';
 	import StatusColumn from '$lib/components/main/StatusColumn.svelte';
@@ -90,6 +91,7 @@
 				</div>
 			</div>
 			<BreakBox {date} canStart={isToday} />
+			<CardSelectionBar scope={date} />
 		</div>
 		<div
 			class="relative z-[2] flex shrink-0 items-center gap-4 border-t border-border bg-background pt-3"

@@ -9,6 +9,7 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Plus from '@lucide/svelte/icons/plus';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -17,26 +18,22 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import BlockEditor from '$lib/components/shared/BlockEditor.svelte';
 	import StatusBadge from '$lib/components/shared/StatusBadge.svelte';
+	import UsageStrip from './UsageStrip.svelte';
 	import {
+		applyBatch,
 		mergeTasksEverywhere,
 		renameTaskEverywhere,
 		setTagEverywhere,
 		setTaskHidden,
 		splitTaskDays
 	} from '$lib/api';
+	import { deleteOps } from '$lib/bulk';
 	import { isBreakTagName } from '$lib/constants';
-	import {
-		renameImpact,
-		sharedDates,
-		similarTasks,
-		usageLevel,
-		usageWeeks,
-		type CrossDayTask
-	} from '$lib/crossDay';
+	import { clickSelect, selectionKey } from '$lib/selection';
+	import { renameImpact, sharedDates, similarTasks, type CrossDayTask } from '$lib/crossDay';
 	import { formatDate } from '$lib/dates';
 	import { markNotDuplicate, notDuplicates } from '$lib/stores/notDuplicates';
 	import { saveDescription, tags } from '$lib/stores/tasks';
-	import { today } from '$lib/stores/today.svelte';
 	import { tagBgClass, tagColorClass } from '$lib/tagColors';
 	import { taskHref } from '$lib/taskPanel';
 	import { normalizeTitle } from '$lib/taskSuggest';
@@ -57,6 +54,7 @@
 		name = task.title;
 		untrack(() => {
 			chosen = [];
+			anchor = null;
 			notesOpen = null;
 		});
 	});
@@ -191,8 +189,38 @@
 		};
 	}
 
-	function toggle(id: string, on: boolean) {
-		chosen = on ? [...chosen, id] : chosen.filter((c) => c !== id);
+	// The days table: a checkbox click toggles its day (as Ctrl+click does in a list), Shift+click adds
+	// the days from the one clicked last; Ctrl/Cmd+A chooses every day, Esc clears, Delete asks first.
+	let anchor = $state<string | null>(null);
+	function chooseDay(e: MouseEvent & { currentTarget: HTMLInputElement }, id: string) {
+		const keys = { ctrlKey: true, metaKey: false, shiftKey: e.shiftKey };
+		const order = task.days.map((d) => d.id);
+		({ ids: chosen, anchor } = clickSelect({ ids: chosen, anchor }, id, keys, order));
+		// A Shift+click on a chosen day keeps it chosen: undo the box's own toggle.
+		e.currentTarget.checked = chosen.includes(id);
+	}
+
+	function onDaysKey(e: KeyboardEvent) {
+		const key = selectionKey(e);
+		if (key === 'all') chosen = task.days.map((d) => d.id);
+		else if (key === 'clear' && chosen.length) chosen = [];
+		else if (key === 'delete' && chosen.length) deleteOpen = true;
+		else return;
+		// Kept from the page's own keys (Ctrl/Cmd+A there selects names, Esc closes).
+		e.preventDefault();
+		e.stopPropagation();
+	}
+
+	let deleteOpen = $state(false);
+	const chosenKeepTime = $derived(
+		task.days.some((d) => chosen.includes(d.id) && d.trackedSecs > 0)
+	);
+	async function deleteChosen() {
+		deleteOpen = false;
+		const ids = chosen;
+		chosen = [];
+		await applyBatch(deleteOps(ids));
+		if (ids.length === total) onselect(null);
 	}
 
 	function openSplit() {
@@ -251,16 +279,6 @@
 		formatDate(d, { weekday: 'short', day: 'numeric', month: 'short' });
 	const fmtDay = (d: string | null) =>
 		d ? formatDate(d, { day: 'numeric', month: 'short' }) : '-';
-	/** A year of days, Monday-first week columns, for "When it was used". */
-	const heat = $derived(usageWeeks(task.days, today.current));
-	const months = $derived(
-		heat.map((col, i) => {
-			const m = formatDate(col[0].date, { month: 'short' });
-			const prev = i ? formatDate(heat[i - 1][0].date, { month: 'short' }) : '';
-			return m !== prev && i < heat.length - 2 ? m : '';
-		})
-	);
-	const level = usageLevel;
 	const tagsOfDay = (ids: string[]) =>
 		ids.map((id) => $tags.find((t) => t.id === id)).filter((t) => !!t);
 </script>
@@ -356,51 +374,7 @@
 			</div>
 		{/each}
 	</div>
-	<div
-		class="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3"
-		aria-label="When it was used"
-	>
-		<div class="flex items-center justify-between text-xs text-muted-foreground">
-			<span class="text-sm font-medium text-foreground">When it was used</span>
-			<span class="inline-flex items-center gap-1"
-				>less
-				<span class="size-2.5 rounded-[2px] bg-foreground/8"></span><span
-					class="size-2.5 rounded-[2px] bg-primary/40"
-				></span><span class="size-2.5 rounded-[2px] bg-primary/70"></span><span
-					class="size-2.5 rounded-[2px] bg-primary"
-				></span>
-				more</span
-			>
-		</div>
-		<div class="flex gap-2 overflow-x-auto">
-			<div
-				class="flex flex-col justify-between pt-[1px] pb-[15px] text-[10px] leading-none text-muted-foreground"
-			>
-				<span>Mon</span><span>Thu</span><span>Sun</span>
-			</div>
-			<div class="flex flex-1 flex-col gap-1">
-				<div class="flex gap-[3px]">
-					{#each heat as col, i (i)}
-						<div class="flex flex-col gap-[3px]">
-							{#each col as cell (cell.date)}
-								<span
-									class="size-3 rounded-[2px] {cell.future ? 'bg-transparent' : level(cell.secs)}"
-									title={cell.secs === null
-										? shortDay(cell.date)
-										: `${shortDay(cell.date)} · ${formatSecsHM(cell.secs)}`}
-								></span>
-							{/each}
-						</div>
-					{/each}
-				</div>
-				<div class="flex gap-[3px] text-[10px] leading-none text-muted-foreground">
-					{#each months as m, i (i)}<span class="w-3 shrink-0 overflow-visible whitespace-nowrap"
-							>{m}</span
-						>{/each}
-				</div>
-			</div>
-		</div>
-	</div>
+	<UsageStrip days={task.days} title="When it was used" />
 
 	<!-- Tags across its days: the count shows how many days carry each tag. -->
 	<div class="flex flex-wrap items-center gap-2">
@@ -453,7 +427,14 @@
 	</div>
 
 	<!-- Days as a table; choosing days brings up the action bar. -->
-	<div class="overflow-hidden rounded-lg border border-border bg-card">
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<div
+		class="overflow-hidden rounded-lg border border-border bg-card outline-none"
+		role="group"
+		aria-label="Days"
+		tabindex="-1"
+		onkeydown={onDaysKey}
+	>
 		<div
 			class="grid grid-cols-[1.5rem_9.5rem_6.5rem_3.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground"
 		>
@@ -473,7 +454,7 @@
 							class="size-4 accent-primary"
 							aria-label="Choose {dayLabel(day.date)}"
 							checked={on}
-							onchange={(e) => toggle(day.id, e.currentTarget.checked)}
+							onclick={(e) => chooseDay(e, day.id)}
 						/>
 						<span class="flex flex-col">
 							<span class="text-sm">{day.date ? shortDay(day.date) : 'No date'}</span>
@@ -537,6 +518,12 @@
 			{#if others.length}<Button size="sm" variant="outline" onclick={openMove}
 					><ArrowRight />Move to another task…</Button
 				>{/if}
+			<Button
+				size="sm"
+				variant="ghost"
+				class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+				onclick={() => (deleteOpen = true)}><Trash2 />Delete…</Button
+			>
 			<Button size="sm" variant="ghost" class="ml-auto" onclick={() => (chosen = [])}>Clear</Button>
 		</div>
 	{/if}
@@ -661,5 +648,28 @@
 				<Button type="submit" disabled={!moveTarget}><ArrowRight />Move</Button>
 			</Dialog.Footer>
 		</form>
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root bind:open={deleteOpen}>
+	<Dialog.Content>
+		<Dialog.Header>
+			<Dialog.Title>Delete {days(chosen.length)} of “{task.title}”?</Dialog.Title>
+			<Dialog.Description>
+				{#if chosenKeepTime}
+					The time tracked on them will be kept as breaks. You can undo this afterwards.
+				{:else}
+					You can undo this afterwards.
+				{/if}
+			</Dialog.Description>
+		</Dialog.Header>
+		<Dialog.Footer>
+			<Button variant="outline" onclick={() => (deleteOpen = false)}>Cancel</Button>
+			<Button
+				variant="destructive"
+				class="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive/90"
+				onclick={deleteChosen}>Delete</Button
+			>
+		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
