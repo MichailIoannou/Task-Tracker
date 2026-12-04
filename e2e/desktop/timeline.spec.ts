@@ -648,3 +648,33 @@ test('a one-tag block blends from a darker to a lighter version of its own colou
 	await page.waitForTimeout(500);
 	await shot(strip, 'timeline-one-tag-blend-catppuccin-light');
 });
+
+test('dragging an end across a block into the running block of the same task still ends on release', async ({
+	page
+}) => {
+	const today = localDateKey();
+	const fixture = seedFixture(today);
+	const task = (id: string, title: string, spans: [string, string][]) =>
+		trackedTask(fixture, today, { id, title, tagIds: [], spans });
+	// The same task before and after another one, and running again since 11:10 (the clock is at 11:30).
+	const v = task('v', 'Questionnaire', [['10:50', '11:00']]);
+	fixture.tasks = [v, task('p', 'Planning', [['11:00', '11:10']])];
+	await openApp(page, '/today', { fixture });
+	await emitTick(page, { taskId: 'v', plannedSecs: 3600, elapsedSecs: v.trackedSecs + 1200 });
+	const strip = timelineStrip(page);
+	const ppm = await pxPerMin(strip.getByRole('link', { name: 'Planning · 11:00–11:10 · 10m' }), 10);
+	const handle = strip.getByRole('separator', { name: 'End of Questionnaire, 11:00' });
+	await handle.hover();
+	// Its end reaches the running block: the preview joins the two, which takes the dragged block (and the
+	// handle holding the pointer) off the strip. The release must still end the drag and send it.
+	const { x, y } = await dragHandleBy(page, handle, 15, ppm, { release: false, steps: 15 });
+	await expect(handle).toHaveCount(0);
+	await expect(page.getByTestId('timeline-drag-label')).toHaveText('11:15');
+	await page.mouse.up();
+	await expect(page.getByTestId('timeline-drag-label')).toHaveCount(0);
+	expect(await calls(page, 'resize_stretch')).toHaveLength(1);
+	// Hovering afterwards moves nothing: no drag is left behind.
+	await page.mouse.move(x - 20 * ppm, y, { steps: 5 });
+	await expect(page.getByTestId('timeline-drag-label')).toHaveCount(0);
+	expect(await calls(page, 'resize_stretch')).toHaveLength(1);
+});

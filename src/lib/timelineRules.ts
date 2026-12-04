@@ -410,7 +410,7 @@ export function resizeStretches(
 	to: number,
 	now: number,
 	steal = true
-): EditResult {
+): EditResult & { at?: number } {
 	const i = find(blocks, target);
 	if (i < 0) return { error: 'That block no longer exists' };
 	const b = blocks[i];
@@ -430,7 +430,9 @@ export function resizeStretches(
 		cuts = carveBefore(blocks.slice(0, i), at).reverse();
 	const moved = edge === 'end' ? change(b, b.start, at) : change(b, at, b.end);
 	const stays = at === (edge === 'end' ? b.end : b.start);
-	return { changes: joinTouching(blocks, stays ? cuts : [...cuts, moved]) };
+	// `at`: where the edge lands, also when the target is joined into a block of its own task (the running
+	// one keeps its identity) and its own change is then a removal.
+	return { changes: joinTouching(blocks, stays ? cuts : [...cuts, moved]), at };
 }
 
 /**
@@ -623,7 +625,6 @@ export function placeTask(
 ): EditResult {
 	if (at >= now) return planTask(blocks, taskId, remaining, at, now);
 	at = freeAt(blocks, at);
-	const ownRunning = blocks.some((b) => b.running && b.taskId === taskId);
 	const hit = blockAt(blocks, at);
 	const len = Math.max(remaining, FALLBACK_STRETCH);
 	const wall = (from: number) =>
@@ -635,7 +636,7 @@ export function placeTask(
 	if (hit?.running) {
 		return { error: 'That time is taken' };
 	} else if (!hit) {
-		if (ownRunning) return { error: 'The task is already running' };
+		// The running task too: its stretch stops at its open block and joins it.
 		limit = Math.min(at + len, wall(at));
 	} else if (at >= hit.end) {
 		// The planned part of a block (a break's too) is not free either.
@@ -644,8 +645,6 @@ export function placeTask(
 		// A break goes whole to the task dropped on it (it joins the running one's block).
 		start = hit.start;
 		limit = hit.end;
-	} else if (ownRunning) {
-		return { error: 'The task is already running' };
 	} else if (remaining < FALLBACK_STRETCH && hit.taskId !== taskId && !hit.continued) {
 		// Starts at the drop and takes a quarter hour from the stretch, at most to its end.
 		stolen = hit;

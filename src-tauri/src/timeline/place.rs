@@ -50,8 +50,9 @@ fn free_end(all: &[Block], at: Time, len_ms: i64) -> i64 {
 /// most to its end), splitting it when it lies inside. A stretch reaching now makes the task the
 /// running one (its timer starts; `place_task_with` then starts the day). Tracked time follows the
 /// stretch sum. The placed task keeps its plan (`settle`; at least its tracked time): what the stretch
-/// did not take stays planned time, off the timeline. Refused onto a block that cannot be taken, with no
-/// room, or for the task already running (unless dropped onto a break).
+/// did not take stays planned time, off the timeline. Refused onto a block that cannot be taken or with
+/// no room. The running task may be placed too: its stretch stops at its open block (a wall like any
+/// other block) and, touching it, joins it (`changes::normalise`): a quick way to add time before it.
 pub fn place_task(
     store: &mut Store,
     timer: &mut Option<Timer>,
@@ -66,7 +67,6 @@ pub fn place_task(
         return plan_task(store, timer, now_local, task_id, at);
     }
     let ti = task_index(store, task_id)?;
-    let own_running = timer.as_ref().is_some_and(|r| r.times_task(task_id));
     let day = local_date(at);
     let all = blocks(store, timer, now, day);
     let at = free_at(&all, at);
@@ -83,13 +83,11 @@ pub fn place_task(
     let mut stolen = None;
     let (start, limit) = match hit {
         Some(b) if b.open => return Err("That time is taken".into()),
-        None if own_running => return Err("The task is already running".into()),
         None => (at, (ms(at) + len * 1000).min(wall(at))),
         // The planned part of a block (a break's too) is not free either.
         Some(b) if at >= b.end => return Err("That time is taken".into()),
         // A break goes whole to the task dropped on it (it joins the running one's block).
         Some(b) if is_break(b) => (b.start, ms(b.end)),
-        Some(_) if own_running => return Err("The task is already running".into()),
         // Not guarded against a block continued from the day before (the TS rule refuses it): `all`
         // holds only the blocks starting on `day` (`blocks::blocks`), so `hit` is never one of those.
         Some(b) if left < FALLBACK_SECS && b.task != ti => {

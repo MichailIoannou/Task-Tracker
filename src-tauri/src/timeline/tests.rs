@@ -768,3 +768,63 @@ fn a_block_continued_from_the_day_before_is_deleted_from_its_midnight() {
     delete_block(&mut s, &mut None, now, &named).unwrap();
     assert!(get(&s, &id).stretches.is_empty());
 }
+
+#[test]
+fn an_end_dragged_over_a_block_into_its_own_running_block_joins_them() {
+    // V 9:00-9:20, P 9:20-9:30, V running again since 9:30; the clock is at 10:00.
+    let _clock = crate::clock::pin(at(10, 0));
+    let mut s = Store::default();
+    let v = task(&mut s, "V", &[(9, 0, 9, 20)]);
+    let p = task(&mut s, "P", &[(9, 20, 9, 30)]);
+    let mut timer = Some(Timer::new(v.clone(), 3600, 1200 + 1800));
+    let out = resize_at(&mut s, &mut timer, (10, 0), &v, (9, 0), Edge::End, (9, 40)).unwrap();
+    assert_eq!(
+        out.log,
+        vec!["resized \"V\": 09:00–09:20 → 09:00–09:40 (\"P\" removed 09:20–09:30; \"V\" now 09:40–10:00)"]
+    );
+    assert!(get(&s, &p).stretches.is_empty());
+    is(&s, &v, 0, (9, 0), (9, 40));
+    // One block from 9:00 to now: the saved part and the session, which still ends at now.
+    let t = timer.as_ref().unwrap();
+    assert!(t.continues);
+    assert_eq!(get(&s, &v).tracked_secs, 2400);
+    assert_eq!(t.elapsed_secs, 3600);
+    let b = on_day(&s, &timer, at(10, 0).fixed_offset(), at(10, 0).date_naive());
+    assert_eq!(b.len(), 1);
+    assert!(b[0].0.open);
+    assert_eq!(
+        (b[0].0.start, b[0].0.end),
+        (at(9, 0).fixed_offset(), at(10, 0).fixed_offset())
+    );
+}
+
+#[test]
+fn the_running_task_placed_right_before_its_open_block_joins_it() {
+    // T started at 9:45 (nothing saved yet), planned an hour; the clock is at 10:00.
+    let _clock = crate::clock::pin(at(10, 0));
+    let mut s = Store::default();
+    let p = task(&mut s, "P", &[(9, 0, 9, 20)]);
+    let t = task(&mut s, "T", &[]);
+    s.tasks[1].duration = 1.0;
+    let mut timer = Some(Timer::new(t.clone(), 3600, 900));
+    // Dropped at 9:25: its stretch fills the free time up to its own open block.
+    let out = normalised_edit(&mut s, &mut timer, |s, tm| {
+        place_task(s, tm, at(10, 0), &t, &iso(9, 25))
+    })
+    .unwrap();
+    assert_eq!(out.log, vec!["placed \"T\" on the timeline: 09:25–09:45"]);
+    is(&s, &t, 0, (9, 25), (9, 45));
+    is(&s, &p, 0, (9, 0), (9, 20));
+    // One block from 9:25 to now: the open block stays where it was, the timer counts the added time.
+    let r = timer.as_ref().unwrap();
+    assert!(r.continues);
+    assert_eq!(get(&s, &t).tracked_secs, 1200);
+    assert_eq!(r.elapsed_secs, 2100);
+    let b = on_day(&s, &timer, at(10, 0).fixed_offset(), at(10, 0).date_naive());
+    assert_eq!(b.len(), 2);
+    assert!(b[1].0.open);
+    assert_eq!(
+        (b[1].0.start, b[1].0.end),
+        (at(9, 25).fixed_offset(), at(10, 0).fixed_offset())
+    );
+}

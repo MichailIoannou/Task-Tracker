@@ -5,6 +5,7 @@ import {
 	clockOf,
 	column,
 	fakeTask,
+	fakeTimer,
 	localDateKey,
 	addStretch,
 	openApp,
@@ -205,4 +206,33 @@ test('a break dropped near now stops there, and one dropped on a block is refuse
 	const taken = await dropBreakAt(page, 10, 0);
 	expect(await calls(page, 'add_break_at')).toHaveLength(0);
 	await expect(taken.getByRole('link', { name: /^Break · 10:00/ })).toHaveCount(0);
+});
+
+test('the running task dropped just before its running block joins it', async ({ page }) => {
+	await openApp(page, '/today');
+	const strip = timelineStrip(page);
+	const card = page.locator('[data-task-id]', { hasText: 'Write the weekly report' }).first();
+	const id = (await card.getAttribute('data-task-id'))!;
+	// Started 5 minutes ago (the clock reads 11:30): running 11:25-11:30.
+	await page.evaluate(
+		(taskId) =>
+			(window as any).__TAURI_INTERNALS__.invoke('start_timer', { taskId, elapsedSecs: 300 }),
+		id
+	);
+	await expect(
+		strip.getByRole('link', { name: /^Write the weekly report · 11:25–11:30/ })
+	).toBeVisible();
+	const ref = (await strip
+		.getByRole('link', { name: /^Design notes · 08:15–09:00/ })
+		.boundingBox())!;
+	const box = (await strip.boundingBox())!;
+	const x = ref.x - box.x + (11 * 60 + 10 - (8 * 60 + 15)) * (ref.width / 45);
+	await card.dragTo(strip, { targetPosition: { x, y: box.height / 2 } });
+	// Placed (not refused as already running): the stretch fills the gap up to the running block.
+	expect(await calls(page, 'place_task_at')).toHaveLength(1);
+	// One block up to now (the fake moves the open block's start; Rust saves 11:10-11:25 and joins it).
+	expect(Math.round((await fakeTimer(page))!.elapsedSecs / 60)).toBe(20);
+	await expect(
+		strip.getByRole('link', { name: /^Write the weekly report · 11:10–11:30/ })
+	).toBeVisible();
 });

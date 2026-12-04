@@ -423,7 +423,16 @@ export function installFakeBackend({
 				delta.set(o, (delta.get(o) ?? 0) + (c.end - c.start) / 1000);
 				continue;
 			}
-			const b = all.find((k) => k.taskId === c.taskId && k.start === c.from)!;
+			// The open block's start is derived from the clock, which has moved on since the rule ran: a start
+			// within a few seconds names it (as Rust's `find`, `RUNNING_SLACK_MS`).
+			const b = all.find(
+				(k) =>
+					k.taskId === c.taskId &&
+					(k.start === c.from || (k.running && Math.abs(k.start - c.from) <= 3000))
+			);
+			// A placed stretch joined into the running block of its task (`joinTouching`) was never saved:
+			// the running block's own change below carries its time.
+			if (!b) continue;
 			if (c.removed) {
 				// Consumed: the stretch goes (below, once every index is used), its length is lost.
 				delta.set(b.task, (delta.get(b.task) ?? 0) - (b.end - b.start) / 1000);
