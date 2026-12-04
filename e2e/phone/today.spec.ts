@@ -62,7 +62,7 @@ test('Start new task creates the task and starts its timer; pause and stop day',
 	await shot(page, 'today-timing');
 
 	await card.getByRole('button', { name: 'Add 15 minutes' }).click();
-	await expect(card).toContainText('/ 30:00');
+	await expect(card).toContainText('of 0:30');
 
 	await card.getByRole('button', { name: 'Pause timer' }).click();
 	await expect(card.getByText('Break', { exact: true })).toBeVisible();
