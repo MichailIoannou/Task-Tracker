@@ -4,6 +4,7 @@
 	import * as Card from '$lib/components/ui/card';
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
+	import SettingRow from '$lib/components/shared/SettingRow.svelte';
 	import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -112,32 +113,28 @@
 				</Button>
 			{/if}
 		</div>
-		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-			<div class="flex flex-col">
-				<span id="auto-check-label" class="text-sm">Check for updates automatically</span>
-				<span class="text-xs text-muted-foreground">
-					At start and every few hours. Nothing is downloaded until you choose.
-				</span>
-			</div>
+		<SettingRow
+			title="Check for updates automatically"
+			description="At start and every few hours. Nothing is downloaded until you choose."
+			labelId="auto-check-label"
+		>
 			<Switch
 				checked={$autoCheckUpdates}
 				labelledby="auto-check-label"
 				onchange={chooseAutoCheckUpdates}
 			/>
-		</div>
-		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-			<div class="flex flex-col">
-				<span id="show-notes-label" class="text-sm">Show what’s new after an update</span>
-				<span class="text-xs text-muted-foreground">
-					Opens the release notes once, the first time the new version starts.
-				</span>
-			</div>
+		</SettingRow>
+		<SettingRow
+			title="Show what’s new after an update"
+			description="Opens the release notes once, the first time the new version starts."
+			labelId="show-notes-label"
+		>
 			<Switch
 				checked={$whatsNewAfterUpdate}
 				labelledby="show-notes-label"
 				onchange={chooseWhatsNewAfterUpdate}
 			/>
-		</div>
+		</SettingRow>
 		<div class="flex flex-wrap gap-2">
 			<Button variant="outline" onclick={() => updater.openWhatsNew()}>
 				<Sparkles /> What’s new in {APP_VERSION}
