@@ -97,7 +97,7 @@
 			<CardSelectionBar scope={date} />
 		</div>
 		<div
-			class="relative z-[2] flex shrink-0 items-center gap-4 border-t border-border bg-background pt-3"
+			class="relative z-[2] -mx-2 flex shrink-0 items-end gap-4 border-t border-border bg-background pt-3"
 		>
 			<!-- Start begins (or continues) the day with a timed break; Stop ends all tracking, with no break. -->
 			{#if isToday}
@@ -144,6 +144,7 @@
 				day={isToday ? undefined : date}
 				intro="day:{date}:timeline"
 				hint="timeline"
+				bar
 			/>
 		</div>
 	</div>

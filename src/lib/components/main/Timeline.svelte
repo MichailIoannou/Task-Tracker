@@ -57,7 +57,8 @@
 		focusTaskIds,
 		readonly = false,
 		intro,
-		hint
+		hint,
+		bar = false
 	}: {
 		tasks: Task[];
 		day?: string;
@@ -67,6 +68,9 @@
 		intro?: string;
 		/** Marks the strip as an onboarding hint's target (`data-hint`). */
 		hint?: string;
+		/** Daily's bottom bar: the labels above a 42 px track whose bottom lines up with the bar's 48 px pills,
+		 * and the zoom group as a matching pill. Off (the task page): the compact strip. */
+		bar?: boolean;
 	} = $props();
 
 	// Opening animation (`intro`, the Today tab): the background wipes in from the left and the blocks
@@ -267,7 +271,10 @@
 <svelte:window onkeydown={drag.onKey} />
 
 {#if !readonly || drawn.length > 0}
-	<div class="relative flex min-w-0 flex-1 items-start gap-2" data-hint={hint}>
+	<div
+		class="relative flex min-w-0 flex-1 {bar ? 'items-end gap-4' : 'items-start gap-2'}"
+		data-hint={hint}
+	>
 		{#if notice}
 			<p
 				role="status"
@@ -277,7 +284,7 @@
 				{notice}
 			</p>
 		{/if}
-		<!-- The scroller's fixed height is its content (strip h-8 / h-7 + labels h-4) plus 12 px that hold its
+		<!-- The scroller's fixed height is its content (strip h-8 / h-7, or h-[42px] in the bar, + labels h-4) plus 12 px that hold its
 			horizontal scroll bar, so the timeline does not move when the bar appears or goes (zoom); the negative
 			margin (-mb-3) cancels those 12 px. The gap-4 between strips in TrackedTimes.svelte is sized to clear
 			that bar: change them together. -->
@@ -287,13 +294,20 @@
 			onscroll={scroll.onScroll}
 			class="-mb-3 min-w-0 flex-1 [scrollbar-width:thin] {readonly
 				? 'h-14 touch-pan-y overflow-hidden'
-				: 'h-15 overflow-x-auto overflow-y-hidden'}"
+				: `${bar ? 'h-[70px]' : 'h-15'} overflow-x-auto overflow-y-hidden`}"
 		>
-			<div bind:this={strip} style:width="{layout.contentWidth}px">
+			<!-- In the bar the time labels sit above the track (a 16 px row), so the track's bottom meets the pills'. -->
+			<div
+				bind:this={strip}
+				class="flex {bar ? 'flex-col-reverse' : 'flex-col'}"
+				style:width="{layout.contentWidth}px"
+			>
 				<div
 					class="relative {readonly
 						? 'h-7'
-						: 'h-8'} overflow-hidden rounded-md bg-muted/50 ring-1 ring-border ring-inset"
+						: bar
+							? 'h-[42px]'
+							: 'h-8'} overflow-hidden rounded-md bg-muted/50 ring-1 ring-border ring-inset"
 					style:clip-path={wipeClip(wipe)}
 				>
 					{#if drawn.length === 0}
@@ -537,35 +551,37 @@
 			{/key}
 		{/if}
 		{#if !readonly}
-			<!-- One outlined group as tall as the strip. -->
+			<!-- One outlined group as tall as the strip; in the bar, a pill like Start day and Breaks. -->
 			<div
-				class="flex h-8 shrink-0 items-center rounded-md border border-border p-0.5"
+				class="flex shrink-0 items-center border border-border {bar
+					? 'h-12 rounded-xl bg-card px-[7px] shadow-sm'
+					: 'h-8 rounded-md p-0.5'}"
 				role="group"
 				aria-label="Zoom"
 			>
 				<Button
 					variant="ghost"
-					size="icon-xs"
+					size={bar ? 'icon' : 'icon-xs'}
 					aria-label="Zoom out"
 					disabled={layout.zoom <= 1}
 					{...tooltipProps('Zoom out')}
 					onclick={zoom.zoomOut}
 				>
-					<Minus />
+					<Minus class={bar ? 'size-5' : undefined} strokeWidth={bar ? 1.6 : 2} />
 				</Button>
 				<Button
 					variant="ghost"
-					size="icon-xs"
+					size={bar ? 'icon' : 'icon-xs'}
 					aria-label="Zoom in"
 					disabled={layout.zoom >= layout.maxZoom}
 					{...tooltipProps('Zoom in')}
 					onclick={zoom.zoomIn}
 				>
-					<Plus />
+					<Plus class={bar ? 'size-5' : undefined} strokeWidth={bar ? 1.6 : 2} />
 				</Button>
 				<Button
 					variant="ghost"
-					size="icon-xs"
+					size={bar ? 'icon' : 'icon-xs'}
 					aria-label="Fit the day"
 					disabled={layout.zoom <= 1}
 					{...tooltipProps('Fit the whole day')}
