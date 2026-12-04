@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CardSelectionBar from '$lib/components/main/CardSelectionBar.svelte';
 	import DayColumn from '$lib/components/main/DayColumn.svelte';
 	import FoldedDay from '$lib/components/main/FoldedDay.svelte';
 	import PagedTab from '$lib/components/main/PagedTab.svelte';
@@ -66,7 +67,8 @@
 		/>
 
 		<!-- Two stacked full-height pages: the week's days, then the statistics. -->
-		<div class="min-h-0 flex-1">
+		<div class="relative min-h-0 flex-1">
+			<CardSelectionBar scope="{weekStart}:{page}" />
 			<PagedTab bind:page>
 				{#snippet first()}
 					<!-- No frame of its own: the day columns are already cards. The gutter is kept below `xl`

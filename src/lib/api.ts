@@ -23,6 +23,19 @@ export const moveTask = (id: string, beforeId: string | null) =>
 	invoke<void>('move_task', { id, beforeId });
 export const deleteTask = (id: string) => invoke<void>('delete_task', { id });
 
+/** One step of `applyBatch` (batch.rs `BatchOp`): the same rules as the command it names. */
+export type BatchOp =
+	| { op: 'update'; task: Task }
+	| { op: 'delete'; id: string }
+	| { op: 'move'; id: string; beforeId: string | null }
+	| { op: 'hide'; title: string; hidden: boolean }
+	| { op: 'tag'; title: string; tagId: string; on: boolean }
+	| { op: 'merge'; keepTitle: string; absorbedTitle: string };
+/** Runs `ops` in order as one operation (one save, one undo step), all or nothing: a failing step
+ * leaves everything as it was. Resolves to the number of steps run; an empty batch is not sent. */
+export const applyBatch = (ops: BatchOp[]) =>
+	ops.length ? invoke<number>('apply_batch', { ops }) : Promise.resolve(0);
+
 // Cross-day tasks: every task with the same title key (`normalizeTitle`) is one task across days.
 /** The title keys hidden from autocomplete. */
 export const getHiddenTitles = () => invoke<string[]>('get_hidden_titles');

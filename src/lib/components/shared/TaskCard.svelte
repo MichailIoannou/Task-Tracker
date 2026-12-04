@@ -7,9 +7,11 @@
 	import SpentTime from './SpentTime.svelte';
 	import { runningTaskId } from '$lib/stores/timer.svelte';
 	import { tagsOf } from '$lib/totals';
+	import SelectedCheck from './SelectedCheck.svelte';
 	import type { Task } from '$lib/types';
 
-	let { task }: { task: Task } = $props();
+	/** `selected`: part of the board's multi-selection (primary border, tint and a check). */
+	let { task, selected = false }: { task: Task; selected?: boolean } = $props();
 
 	let confirmOpen = $state(false);
 
@@ -26,12 +28,16 @@
 		e.preventDefault();
 		confirmOpen = true;
 	}}
-	class="group relative isolate flex flex-col gap-1.5 rounded-lg border {running
-		? 'border-primary'
-		: 'border-border'} bg-card p-3 text-card-foreground transition-colors hover:bg-muted has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50"
+	data-selected={selected || undefined}
+	class="group relative isolate flex flex-col gap-1.5 rounded-lg border {selected
+		? 'border-primary bg-primary/10 ring-1 ring-primary'
+		: running
+			? 'border-primary bg-card'
+			: 'border-border bg-card'} p-3 text-card-foreground transition-colors hover:bg-muted has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/50"
 >
 	<!-- Stretched link: the ::after covers the whole card, so the timer button can live outside the anchor.
 	     The card is its own stacking context (`isolate`), so the button's z-index stays inside it and the drag ball covers the whole card. -->
+	{#if selected}<SelectedCheck />{/if}
 	<!-- One meta row (time, then tags) under the title and aligned with it, as on Weekly and Calendar. -->
 	<div class="flex items-start gap-1">
 		<TimerButton {task} size="icon-sm" tinted class="relative z-10 -my-1.5 -ml-1.5" />

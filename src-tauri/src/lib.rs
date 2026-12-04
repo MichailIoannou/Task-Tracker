@@ -1,6 +1,7 @@
 mod atomic_write;
 #[cfg(desktop)]
 mod auto_break;
+mod batch;
 mod blocks;
 mod changes;
 mod clock;
@@ -110,6 +111,7 @@ pub fn run() {
             commands::merge_tasks,
             commands::delete_task,
             commands::move_task,
+            batch::apply_batch,
             crossday::get_hidden_titles,
             crossday::get_task_days,
             crossday::rename_task_everywhere,

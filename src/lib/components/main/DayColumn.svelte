@@ -3,7 +3,14 @@
 	import StatusBadge from '$lib/components/shared/StatusBadge.svelte';
 	import BreaksCard from '$lib/components/shared/BreaksCard.svelte';
 	import TaskQuickAdd from '$lib/components/shared/TaskQuickAdd.svelte';
-	import { updateTask } from '$lib/api';
+	import { applyBatch, updateTask } from '$lib/api';
+	import { updateOps } from '$lib/bulk';
+	import {
+		cardSelection,
+		dragGroup,
+		droppedGroup,
+		selectableCard
+	} from '$lib/stores/cardSelection';
 	import { tasks as allTasks, tags } from '$lib/stores/tasks';
 	import { formatDate } from '$lib/dates';
 	import { today } from '$lib/stores/today.svelte';
@@ -38,6 +45,9 @@
 	// The dragged card usually comes from another column, so look it up in the full list.
 	// `status` is set when dropped on a status group, left alone when dropped beside the groups.
 	function drop(id: string, status?: TaskStatus) {
+		// A dragged multi-selection moves as a whole, as one undo step.
+		const group = droppedGroup(id, $allTasks);
+		if (group) return void applyBatch(updateOps(group, status ? { date, status } : { date }));
 		const task = $allTasks.find((t) => t.id === id);
 		if (!task) return;
 		if (task.date !== date || (status && task.status !== status))
@@ -49,6 +59,8 @@
 	const split = $derived(splitBreaks(tasks, $tags, timer.current, date < today.current));
 	const taken = $derived(split.taken);
 	const listed = $derived(split.listed);
+
+	const selected = $derived(new Set($cardSelection.ids));
 
 	// Every status group shows, so a card can be dropped on any of them.
 	const groups = $derived(
@@ -98,8 +110,15 @@
 				{#if group.tasks.length > 0 || taken[0]?.status === group.status}
 					<ul class="flex flex-col gap-2">
 						{#each group.tasks as task (task.id)}
-							<li use:draggableTask={{ id: task.id, text: formatTasks([task], $tags) }}>
-								<CompactTask {task} />
+							<li
+								use:draggableTask={{
+									id: task.id,
+									text: formatTasks([task], $tags),
+									count: () => dragGroup(task.id).length
+								}}
+								use:selectableCard={task.id}
+							>
+								<CompactTask {task} selected={selected.has(task.id)} />
 							</li>
 						{/each}
 						{#if taken[0]?.status === group.status}

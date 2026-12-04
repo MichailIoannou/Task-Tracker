@@ -5,7 +5,14 @@
 	import TimelineMenu from './TimelineMenu.svelte';
 	import BreaksCard from '$lib/components/shared/BreaksCard.svelte';
 	import TaskQuickAdd from '$lib/components/shared/TaskQuickAdd.svelte';
-	import { moveTask, updateTask } from '$lib/api';
+	import { applyBatch, moveTask, updateTask } from '$lib/api';
+	import { moveOps, statusOps } from '$lib/bulk';
+	import {
+		cardSelection,
+		dragGroup,
+		droppedGroup,
+		selectableCard
+	} from '$lib/stores/cardSelection';
 	import { STATUSES } from '$lib/constants';
 	import { tasks as allTasks, tags } from '$lib/stores/tasks';
 	import { draggableTask, taskDropZone } from '$lib/dnd';
@@ -64,11 +71,20 @@
 
 	// The dragged card usually comes from another column, so look it up in the full list.
 	async function drop(id: string, beforeId: string | null) {
+		const group = droppedGroup(id, $allTasks);
+		if (group) return dropGroup(group, beforeId);
 		const task = $allTasks.find((t) => t.id === id);
 		if (!task) return;
 		if (task.status !== status) await updateTask({ ...task, status });
 		if (reorder && pinned(id) !== null) await moveTask(id, beforeId);
 	}
+
+	/** A dragged multi-selection: every card takes this status (and the drop position), as one undo step. */
+	async function dropGroup(group: Task[], beforeId: string | null) {
+		const placed = reorder ? group.filter((t) => pinned(t.id) !== null).map((t) => t.id) : [];
+		await applyBatch([...statusOps(group, status), ...moveOps(placed, beforeId)]);
+	}
+	const selected = $derived(new Set($cardSelection.ids));
 </script>
 
 <section
@@ -92,14 +108,19 @@
 					<div
 						role="listitem"
 						data-task-id={task.id}
-						use:draggableTask={{ id: task.id, text: formatTasks([task], $tags) }}
+						use:draggableTask={{
+							id: task.id,
+							text: formatTasks([task], $tags),
+							count: () => dragGroup(task.id).length
+						}}
+						use:selectableCard={task.id}
 						class="rounded-lg"
 						style:opacity={fade(i, ordered.length)}
 					>
 						{#if compact}
-							<CompactTask {task} />
+							<CompactTask {task} selected={selected.has(task.id)} />
 						{:else}
-							<TaskCard {task} />
+							<TaskCard {task} selected={selected.has(task.id)} />
 						{/if}
 					</div>
 				{/each}
