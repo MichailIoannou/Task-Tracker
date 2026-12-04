@@ -109,6 +109,7 @@
 	// Between hints the cut-out and the callout glide; following a moving target (or a resize) is instant.
 	const holeAt = new Tween<Box>({ x: 0, y: 0, width: 0, height: 0 }, { easing: cubicOut });
 	const cardAt = new Tween({ x: 0, y: 0 }, { easing: cubicOut });
+	// The step last drawn with its target: a different one glides, the same one follows instantly.
 	let lastIndex = -1;
 	$effect(() => {
 		const duration = lastIndex >= 0 && lastIndex !== index ? motionMs(GLIDE_MS) : 0;

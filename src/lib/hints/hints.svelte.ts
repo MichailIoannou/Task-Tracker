@@ -33,8 +33,8 @@ function presentSteps(seq: HintSequence): HintStep[] {
 }
 
 class Hints {
-	/** Which window this is. */
-	window: 'main' | 'popup' = 'main';
+	/** Which window this is (set by its HintsHost). */
+	windowKind: 'main' | 'popup' = 'main';
 	/** The saved state; null until read, and while nothing is saved yet (a fresh install before its welcome). */
 	saved = $state<HintsState | null>(null);
 	loaded = $state(false);
@@ -69,11 +69,11 @@ class Hints {
 	next() {
 		const a = this.active;
 		if (!a) return;
-		if (a.welcome) {
-			const steps = presentSteps(a.seq);
-			if (steps.length === 0) return this.close();
+		// After the welcome its hints start with the targets on the page by then.
+		const steps = a.welcome ? presentSteps(a.seq) : a.steps;
+		if (a.welcome && steps.length > 0) {
 			this.active = { ...a, steps, index: 0, welcome: false };
-		} else if (a.index < a.steps.length - 1) {
+		} else if (!a.welcome && a.index < steps.length - 1) {
 			this.active = { ...a, index: a.index + 1 };
 		} else {
 			this.close();
@@ -94,7 +94,7 @@ class Hints {
 		if (!a) return;
 		this.active = null;
 		await this.change(turnedOff);
-		if (this.window === 'popup') {
+		if (this.windowKind === 'popup') {
 			await emitTo('main', HINTS_SKIPPED);
 			return;
 		}

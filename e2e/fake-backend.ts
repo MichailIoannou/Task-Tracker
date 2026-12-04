@@ -1016,6 +1016,7 @@ export function installFakeBackend({
 		// Harmless stubs.
 		show_popup: () => null,
 		dismiss_popup: () => null,
+		// Only remembered (the page's viewport does not grow): specs read it from `window.__fake.popupExpanded`.
 		set_popup_expanded: (a) => void (state.popupExpanded = Boolean(a.expanded)),
 		get_popup_shortcut: () => null, // as on Linux: no built-in key
 		get_popup_monitors: () => [

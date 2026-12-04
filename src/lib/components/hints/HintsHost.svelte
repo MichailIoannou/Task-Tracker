@@ -51,7 +51,7 @@
 	}
 
 	onMount(() => {
-		hints.window = kind;
+		hints.windowKind = kind;
 		const unlisten = [
 			listen(HINTS_CHANGED, (e) => {
 				hints.saved = parseHints(e.payload);
