@@ -17,7 +17,7 @@ export type ReleaseBlock =
 	| { kind: 'list'; items: string[] }
 	/** `src` absent (not bundled, not downloaded yet): a placeholder says so. */
 	| { kind: 'image'; src?: MediaSrc; caption?: string }
-	/** A short muted looping video. `length` is shown on the poster, e.g. "0:12". */
+	/** A short muted looping video. `length` is shown under the clip, e.g. "0:12". */
 	| { kind: 'clip'; src?: MediaSrc; poster?: MediaSrc; length?: string; caption?: string };
 
 /** The file of `src` for the app's theme. */
@@ -47,30 +47,31 @@ export const BUNDLED_RELEASES: Release[] = [
 	{
 		version: '1.00b',
 		date: '2026-12-06',
-		summary: 'The first beta: track your day, task by task',
+		summary: 'First beta! Track your day, one task at a time',
 		highlights: [
-			'Track time on each task, with breaks',
-			'Daily, weekly, calendar, stats and Tasks'
+			'Hit play on a task and the timer keeps count',
+			'Weekly, calendar, stats and Tasks too'
 		],
 		blocks: [
-			{ kind: 'heading', text: 'Track your day' },
+			{ kind: 'heading', text: 'Tracking your day' },
 			{
 				kind: 'text',
-				text: 'Start the day, press play on a task and the timer follows it on the timeline. Switch tasks or take a break in one click; planned and tracked time sit side by side.'
+				text: 'Start the day, hit play on whatever you’re working on, and the timer keeps count on the timeline at the bottom. Switching tasks is one click, and so is a coffee break. Each card shows the time you spent next to the time you planned.'
 			},
 			{
 				kind: 'clip',
 				src: themed('tracking', 'webm'),
 				poster: themed('tracking', 'jpg'),
 				length: '0:12',
-				caption: 'Start a task, take a break, resume'
+				caption: 'Start a task, grab a break, pick it back up'
 			},
-			{ kind: 'heading', text: 'See the bigger picture' },
+			{ kind: 'heading', text: 'Other stuff' },
 			{
 				kind: 'text',
-				text: 'The weekly view, calendar, stats and Tasks page show where the time went.'
+				text: 'There’s also a weekly view, a calendar, some stats and a Tasks page for when you want to see where the time went.'
 			},
-			{ kind: 'image', src: themed('weekly', 'jpg'), caption: 'The weekly view' }
+			{ kind: 'image', src: themed('weekly', 'jpg'), caption: 'The weekly view' },
+			{ kind: 'text', text: 'That’s it for now. Thank you for trying my beta app :)' }
 		]
 	}
 ];

@@ -1,7 +1,8 @@
 <script lang="ts">
 	// An image or clip of the release notes. A clip is a muted looping video with its poster: it plays
-	// while at least half of it is on screen and pauses when scrolled away, a click toggles it, and a thin
-	// line shows its progress while it plays. With reduced motion it waits on the poster for a click. If
+	// while at least half of it is on screen and pauses when scrolled away, a click toggles it (its pause
+	// button shows only on hover, so it hides none of the recording), and a thin line shows its progress
+	// while it plays. With reduced motion it waits on the poster for a click. If
 	// the video cannot play, the poster stays as a still; with no media at all a placeholder says so.
 	// Media with a dark and a light copy show the one for the app's theme, switching with it.
 	import { onMount } from 'svelte';
@@ -98,13 +99,13 @@
 			></video>
 			<button
 				type="button"
-				class="absolute inset-0 flex items-center justify-center"
+				class="group absolute inset-0 flex items-center justify-center"
 				aria-label={playing ? 'Pause clip' : 'Play clip'}
 				onclick={toggle}
 			>
 				{#if playing}
 					<span
-						class="absolute top-3 right-3 flex size-8 items-center justify-center rounded-full bg-black/55 text-white"
+						class="absolute top-3 right-3 flex size-8 items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
 					>
 						<Pause class="size-4" />
 					</span>
@@ -130,15 +131,16 @@
 				onerror={() => (stillFailed = true)}
 			/>
 		{/if}
-		{#if clip?.length && !missing}
-			<div
-				class="pointer-events-none absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-md bg-black/60 px-2 py-0.5 text-xs font-medium text-white"
-			>
-				<Repeat class="size-3" /> Loop · {clip.length}
-			</div>
-		{/if}
 	</div>
-	{#if block.caption}<figcaption class="text-sm text-muted-foreground">
-			{block.caption}
-		</figcaption>{/if}
+	<!-- The loop length sits under the clip, not on it, so it covers none of the recorded UI. -->
+	{#if block.caption || (clip?.length && !missing)}
+		<figcaption class="flex items-center gap-3 text-sm text-muted-foreground">
+			{#if block.caption}<span class="min-w-0 flex-1">{block.caption}</span>{/if}
+			{#if clip?.length && !missing}
+				<span class="ml-auto inline-flex shrink-0 items-center gap-1 text-xs">
+					<Repeat class="size-3" /> Loop · {clip.length}
+				</span>
+			{/if}
+		</figcaption>
+	{/if}
 </figure>
