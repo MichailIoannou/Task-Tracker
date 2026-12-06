@@ -23,8 +23,7 @@ describe('format', () => {
 describe('release notes', () => {
 	it('count the changes as the design does', () => {
 		expect(changeCount(SAMPLE_UPDATE)).toBe(8);
-		expect(changeCount(BUNDLED_RELEASES[0])).toBe(3);
-		expect(changeCount(BUNDLED_RELEASES.at(-1)!)).toBe(0);
+		expect(changeCount(BUNDLED_RELEASES[0])).toBe(2);
 	});
 
 	it('bundled releases are newest first', () => {

@@ -2,6 +2,9 @@
 // two-digit minor, a = alpha, b = beta) or semver ("1.6.0", "1.6.0-beta"); the scheme is still open, so
 // both compare: numbers part by part (missing parts are 0, so "1.06" = "1.6.0"), then a release beats any
 // pre-release suffix, and suffixes compare alphabetically (a < b).
+//
+// One exception: the alpha builds came before the beta line restarted the numbering at 1.00b, so an alpha
+// label of major 1 ("1.05a") is older than every other 1.x version ("1.00b", "1.01b", "1.0.0-beta").
 
 type Parsed = { parts: number[]; suffix: string };
 
@@ -11,10 +14,15 @@ function parse(version: string): Parsed {
 	return { parts: m[1].split('.').map(Number), suffix: m[2].toLowerCase() };
 }
 
+/** An alpha build from before the beta line, e.g. "1.05a". */
+const isPreBetaAlpha = (v: Parsed) => v.parts[0] === 1 && v.suffix === 'a';
+
 /** Negative when `a` is older than `b`, positive when newer, 0 when they name the same version. */
 export function compareVersions(a: string, b: string): number {
 	const pa = parse(a);
 	const pb = parse(b);
+	if (pa.parts[0] === 1 && pb.parts[0] === 1 && isPreBetaAlpha(pa) !== isPreBetaAlpha(pb))
+		return isPreBetaAlpha(pa) ? -1 : 1;
 	for (let i = 0; i < Math.max(pa.parts.length, pb.parts.length); i++) {
 		const d = (pa.parts[i] ?? 0) - (pb.parts[i] ?? 0);
 		if (d !== 0) return Math.sign(d);

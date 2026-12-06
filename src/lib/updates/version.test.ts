@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import cargoToml from '../../../src-tauri/Cargo.toml?raw';
+import tauriConf from '../../../src-tauri/tauri.conf.json';
+import pkg from '../../../package.json';
+import { APP_VERSION } from '$lib/constants';
 import { compareVersions, isNewer, startupWhatsNew } from './version';
+
+describe('APP_VERSION', () => {
+	// The label ("1.00b") and the semver the build tools need ("1.0.0-beta") name the same version.
+	it('matches package.json, tauri.conf.json and Cargo.toml', () => {
+		const [, major, minor, stage] = APP_VERSION.match(/^(\d+)\.(\d{2})([ab])$/)!;
+		const semver = `${major}.${Number(minor)}.0-${stage === 'a' ? 'alpha' : 'beta'}`;
+		expect(pkg.version).toBe(semver);
+		expect(tauriConf.version).toBe(semver);
+		expect(cargoToml).toContain(`
+version = "${semver}"`);
+	});
+});
 
 describe('compareVersions', () => {
 	it.each([
@@ -13,7 +29,12 @@ describe('compareVersions', () => {
 		['1.06', '1.6.0', 0],
 		['1.6.1', '1.06', 1],
 		['1.6.0-beta', '1.6.0', -1],
-		['v1.06', '1.06', 0]
+		['v1.06', '1.06', 0],
+		// The alpha builds predate the beta line that restarted at 1.00b.
+		['1.00b', '1.05a', 1],
+		['1.0.0-beta', '1.05a', 1],
+		['1.04a', '1.00b', -1],
+		['2.00a', '1.05b', 1]
 	])('%s vs %s -> %d', (a, b, expected) => {
 		expect(compareVersions(a, b)).toBe(expected);
 	});
@@ -56,6 +77,10 @@ describe('startupWhatsNew', () => {
 			remember: true,
 			updatedFrom: '1.05a'
 		});
+	});
+
+	it('the first beta opens What’s new after the alpha builds', () => {
+		expect(startupWhatsNew('1.05a', '1.00b', true).show).toBe(true);
 	});
 
 	it('a downgrade opens nothing', () => {

@@ -1,9 +1,14 @@
 // Release notes bundled with the app, so What's new works offline on the first start of a version.
 // Newest first. When a version ships, its notes go at the top (the same blocks a release's
 // whats-new.json would hold on GitHub); media files go in static/whats-new/ and stay small (posters a
-// few tens of kB; clips are better fetched on demand from the release, see source.ts).
+// few tens of kB). Each image and clip comes in a dark and a light copy, shown with the app's theme;
+// e2e/whats-new/capture.spec.ts records them from the app.
 
 import { formatDate } from '$lib/dates';
+import type { Theme } from '$lib/stores/settings';
+
+/** A media file, or one per theme. */
+export type MediaSrc = string | Record<Theme, string>;
 
 /** One piece of a release's notes, in reading order. */
 export type ReleaseBlock =
@@ -11,9 +16,19 @@ export type ReleaseBlock =
 	| { kind: 'text'; text: string }
 	| { kind: 'list'; items: string[] }
 	/** `src` absent (not bundled, not downloaded yet): a placeholder says so. */
-	| { kind: 'image'; src?: string; caption?: string }
+	| { kind: 'image'; src?: MediaSrc; caption?: string }
 	/** A short muted looping video. `length` is shown on the poster, e.g. "0:12". */
-	| { kind: 'clip'; src?: string; poster?: string; length?: string; caption?: string };
+	| { kind: 'clip'; src?: MediaSrc; poster?: MediaSrc; length?: string; caption?: string };
+
+/** The file of `src` for the app's theme. */
+export const mediaFor = (src: MediaSrc | undefined, theme: Theme): string | undefined =>
+	typeof src === 'object' ? src[theme] : src;
+
+/** static/whats-new/<name>-dark.<ext> and -light.<ext>. */
+const themed = (name: string, ext: string): Record<Theme, string> => ({
+	dark: `/whats-new/${name}-dark.${ext}`,
+	light: `/whats-new/${name}-light.${ext}`
+});
 
 export type Release = {
 	version: string;
@@ -30,33 +45,33 @@ export type Release = {
 
 export const BUNDLED_RELEASES: Release[] = [
 	{
-		version: '1.05a',
-		date: '2026-10-15',
-		summary: 'UI kit, colour schemes and contrast',
-		highlights: ['Colour schemes: Nord, Catppuccin, Islands', 'Contrast and vibrancy sliders'],
+		version: '1.00b',
+		date: '2026-12-06',
+		summary: 'The first beta: track your day, task by task',
+		highlights: [
+			'Track time on each task, with breaks',
+			'Daily, weekly, calendar, stats and Tasks'
+		],
 		blocks: [
-			{ kind: 'heading', text: 'Colour schemes' },
+			{ kind: 'heading', text: 'Track your day' },
 			{
 				kind: 'text',
-				text: 'Choose Nord, Catppuccin or Islands in Settings › Appearance, then tune contrast and vibrancy.'
+				text: 'Start the day, press play on a task and the timer follows it on the timeline. Switch tasks or take a break in one click; planned and tracked time sit side by side.'
 			},
-			{ kind: 'heading', text: 'Also in this release' },
-			{ kind: 'list', items: ['Keyboard shortcuts help (press ?)', 'Many small fixes'] }
+			{
+				kind: 'clip',
+				src: themed('tracking', 'webm'),
+				poster: themed('tracking', 'jpg'),
+				length: '0:12',
+				caption: 'Start a task, take a break, resume'
+			},
+			{ kind: 'heading', text: 'See the bigger picture' },
+			{
+				kind: 'text',
+				text: 'The weekly view, calendar, stats and Tasks page show where the time went.'
+			},
+			{ kind: 'image', src: themed('weekly', 'jpg'), caption: 'The weekly view' }
 		]
-	},
-	{
-		version: '1.04a',
-		date: '2026-10-14',
-		summary: 'Breaks, timer popup fixes',
-		highlights: [],
-		blocks: [{ kind: 'text', text: 'Breaks on the timeline and fixes to the timer popup.' }]
-	},
-	{
-		version: '1.02a',
-		date: '2026-10-12',
-		summary: 'Weekly and calendar views',
-		highlights: [],
-		blocks: [{ kind: 'text', text: 'Weekly and calendar views, tags and stats.' }]
 	}
 ];
 

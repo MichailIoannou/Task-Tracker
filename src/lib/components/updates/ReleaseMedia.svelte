@@ -3,21 +3,29 @@
 	// while at least half of it is on screen and pauses when scrolled away, a click toggles it, and a thin
 	// line shows its progress while it plays. With reduced motion it waits on the poster for a click. If
 	// the video cannot play, the poster stays as a still; with no media at all a placeholder says so.
+	// Media with a dark and a light copy show the one for the app's theme, switching with it.
 	import { onMount } from 'svelte';
 	import Pause from '@lucide/svelte/icons/pause';
 	import Play from '@lucide/svelte/icons/play';
 	import Repeat from '@lucide/svelte/icons/repeat';
 	import WifiOff from '@lucide/svelte/icons/wifi-off';
 	import { prefersReducedMotion } from '$lib/motion';
-	import type { ReleaseBlock } from '$lib/updates/releases';
+	import { theme } from '$lib/stores/settings';
+	import { mediaFor, type ReleaseBlock } from '$lib/updates/releases';
 
 	let { block }: { block: Extract<ReleaseBlock, { kind: 'image' | 'clip' }> } = $props();
 
 	const clip = $derived(block.kind === 'clip' ? block : null);
-	const still = $derived(block.kind === 'image' ? block.src : clip?.poster);
+	const videoSrc = $derived(mediaFor(clip?.src, $theme));
+	const still = $derived(mediaFor(block.kind === 'image' ? block.src : clip?.poster, $theme));
 	let stillFailed = $state(false);
 	let videoFailed = $state(false);
-	const playable = $derived(!!clip?.src && !videoFailed);
+	// Another theme's copy gets its own chance to load.
+	$effect.pre(() => {
+		void [videoSrc, still];
+		stillFailed = videoFailed = false;
+	});
+	const playable = $derived(!!videoSrc && !videoFailed);
 	const missing = $derived(!playable && (!still || stillFailed));
 
 	let video: HTMLVideoElement | undefined = $state();
@@ -26,6 +34,8 @@
 	let progress = $state(0);
 	/** A click paused it: scrolling back does not start it again. */
 	let heldByUser = false;
+	/** At least half of it is on screen, with motion allowed: it should be playing. */
+	let inView = false;
 
 	function toggle() {
 		if (!video) return;
@@ -38,10 +48,10 @@
 		if (!frame || prefersReducedMotion()) return;
 		const observer = new IntersectionObserver(
 			([entry]) => {
+				inView = entry.intersectionRatio >= 0.5;
 				if (!video || videoFailed) return;
-				if (entry.intersectionRatio >= 0.5 && !heldByUser)
-					video.play().catch(() => (videoFailed = true));
-				else if (entry.intersectionRatio < 0.5) video.pause();
+				if (inView && !heldByUser) video.play().catch(() => (videoFailed = true));
+				else if (!inView) video.pause();
 			},
 			{ threshold: [0, 0.5] }
 		);
@@ -68,7 +78,7 @@
 			<!-- svelte-ignore a11y_media_has_caption: the clips are silent screen recordings -->
 			<video
 				bind:this={video}
-				src={clip!.src}
+				src={videoSrc}
 				poster={still}
 				muted
 				loop
@@ -76,6 +86,11 @@
 				preload="metadata"
 				class="h-full w-full object-cover"
 				aria-label={clip!.caption ?? 'Clip'}
+				oncanplay={() => {
+					// A new source (the theme changed) loads paused: carry on playing if it was.
+					if (inView && !heldByUser && video?.paused)
+						video.play().catch(() => (videoFailed = true));
+				}}
 				onplay={() => (playing = true)}
 				onpause={() => (playing = false)}
 				ontimeupdate={() => video && (progress = video.currentTime / (video.duration || 1))}

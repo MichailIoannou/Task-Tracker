@@ -46,6 +46,16 @@ export default defineConfig({
 			}
 		},
 		{
+			// Not a test: refreshes the What's new media (skipped unless CAPTURE_WHATS_NEW is set).
+			name: 'whats-new',
+			testDir: 'e2e/whats-new',
+			use: {
+				browserName: 'chromium',
+				viewport: { width: 1280, height: 800 },
+				baseURL: `http://127.0.0.1:${desktopPort}`
+			}
+		},
+		{
 			name: 'phone',
 			testDir: 'e2e/phone',
 			use: {

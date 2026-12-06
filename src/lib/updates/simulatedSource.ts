@@ -1,5 +1,5 @@
 // A pretend update source for trying the update flow without GitHub: chosen in Settings › Developer
-// (developer mode), it finds a sample 1.06 and walks it through download, install and "restart" with fake
+// (developer mode), it finds a sample 1.01b and walks it through download, install and "restart" with fake
 // progress. Nothing is downloaded or installed. UI tests drive it through `window.__updateSimulation`
 // (dev builds only), e.g. setting `paused` to hold the download at its current percentage.
 
@@ -48,7 +48,7 @@ updateSimulation.subscribe((value) => {
 /** The sample update: the 2 Dec 2026 release notes from the design. No media is bundled for it, so its
  * clips and image show the "not downloaded" placeholder. */
 export const SAMPLE_UPDATE: Release = {
-	version: '1.06',
+	version: '1.01b',
 	date: '2026-12-02',
 	sizeBytes: 7_400_000,
 	summary: 'Tasks across days, merge duplicates, a bigger task popup',
