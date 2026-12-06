@@ -5,13 +5,13 @@
 //    BUNDLED_RELEASES in src/lib/updates/releases.ts).
 // 2. Signs with the updater key, by default ~/.tauri/task-tracker.key (TAURI_SIGNING_PRIVATE_KEY_PATH
 //    picks another; its password, if it has one, comes from TAURI_SIGNING_PRIVATE_KEY_PASSWORD). The
-//    first run copies the key's public half into tauri.conf.json (plugins.updater.pubkey): commit that,
-//    as the apps that should trust the releases are built with it.
+//    first run copies the key's public half into tauri.conf.json (plugins.updater.pubkey) and stops:
+//    commit that, as the apps that should trust the releases are built with it, then run again.
 // 3. Builds the Windows installer (NSIS) and its signature, then writes Publish/release-<version>/:
 //    Task-Tracker-<version>-setup.exe, latest.json (what the apps read; the notes ride in its `notes`
 //    field as JSON, their media pointing at this release's files) and the media files.
-// 4. --upload creates the GitHub release v<version> in the releases repository (from the updater
-//    endpoint in tauri.conf.json) with those files, as the latest release, using the gh CLI.
+// 4. --upload creates the GitHub release for the tag v<version> (push the tag first) in the repository
+//    of the updater endpoint in tauri.conf.json, with those files, as the latest release (gh CLI).
 //    Without it, the folder is ready to upload by hand.
 import { spawnSync } from 'node:child_process';
 import {
@@ -72,8 +72,9 @@ if (!updater.pubkey) {
 	updater.pubkey = pubkey;
 	writeFileSync(CONF, JSON.stringify(conf, null, 2) + '\n');
 	run('bunx', ['prettier', '--write', CONF]);
-	console.log(
-		'release: the public key is now in src-tauri/tauri.conf.json. Commit it with this release.'
+	// The installer must match the committed source, so the first run stops here.
+	die(
+		'the public key is now in src-tauri/tauri.conf.json: commit and push it, then run this again'
 	);
 } else if (updater.pubkey !== pubkey) {
 	die(`${keyPath}.pub is not the key in tauri.conf.json: installed apps would reject this release`);
@@ -158,6 +159,7 @@ run('gh', [
 	`Task Tracker ${label}`,
 	'--notes',
 	notes.summary,
-	'--latest'
+	'--latest',
+	'--verify-tag'
 ]);
 console.log(`release: published https://github.com/${releases}/releases/tag/v${label}`);
