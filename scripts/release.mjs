@@ -1,6 +1,7 @@
 // Build a signed release for the in-app updater and (with --upload) publish it on GitHub.
 // Usage: bun scripts/release.mjs [--upload]        (Windows; package.json: bun run release)
 //
+// 0. Installs the packages in bun.lock (a pull may have added some).
 // 1. Reads the version (APP_VERSION in src/lib/constants.ts, e.g. 1.00b) and its notes (the top entry of
 //    BUNDLED_RELEASES in src/lib/updates/releases.ts).
 // 2. Signs with the updater key, by default ~/.tauri/task-tracker.key (TAURI_SIGNING_PRIVATE_KEY_PATH
@@ -48,6 +49,9 @@ function run(command, args, env = {}) {
 }
 
 if (process.platform !== 'win32') die('the installer is built on Windows');
+
+// The packages main needs (a pull may have added some), exactly as bun.lock lists them.
+run('bun', ['install', '--frozen-lockfile']);
 
 // The version and its notes.
 const label = readFileSync(join(ROOT, 'src/lib/constants.ts'), 'utf8').match(

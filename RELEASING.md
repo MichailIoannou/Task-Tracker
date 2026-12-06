@@ -37,7 +37,7 @@ The repository must stay public, because the app downloads updates without signi
    ```
 3. Merge to main, then tag it and push the tag:
    ```powershell
-   git checkout main; git pull; git tag v1.01b; git push origin v1.01b
+   git checkout main; git pull; bun install; git tag v1.01b; git push origin v1.01b
    ```
 4. Build, sign and publish:
 
