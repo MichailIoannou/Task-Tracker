@@ -78,13 +78,15 @@ jobs:
       # On Windows the unit-test exe links comctl32 v6 (through Tauri's common-controls-v6
       # feature) but, unlike the app's own exe, gets no embedded manifest asking for that version,
       # so it dies at start with STATUS_ENTRYPOINT_NOT_FOUND (0xc0000139). Build the tests first,
-      # then put a side-by-side `<exe>.manifest` beside each test exe before running them.
+      # then put a side-by-side `<exe>.manifest` beside each test exe before running them. Cargo
+      # itself names the test exes (--message-format=json), so this works wherever the runner puts
+      # the target directory (CARGO_TARGET_DIR, a cache), not only in target/debug/deps.
       - name: cargo test (Windows, with a common-controls manifest)
         if: runner.os == 'Windows'
         working-directory: src-tauri
         shell: pwsh
         run: |
-          cargo test --locked --no-run
+          $built = cargo test --locked --no-run --message-format=json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $manifest = @'
           <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -96,10 +98,12 @@ jobs:
             </dependency>
           </assembly>
           '@
-          $exes = Get-ChildItem target/debug/deps -Filter 'task_tracker_lib-*.exe'
-          if (-not $exes) { Write-Error 'no task_tracker_lib test exe found'; exit 1 }
+          $exes = $built | Where-Object { $_.StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json } |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.profile.test -and $_.executable } |
+            ForEach-Object { $_.executable }
+          if (-not $exes) { Write-Error 'cargo named no test exe'; exit 1 }
           foreach ($exe in $exes) {
-            Set-Content -Path "$($exe.FullName).manifest" -Value $manifest.Trim() -Encoding utf8NoBOM
-            Write-Host "wrote $($exe.Name).manifest"
+            Set-Content -Path "$exe.manifest" -Value $manifest.Trim() -Encoding utf8NoBOM
+            Write-Host "wrote $exe.manifest"
           }
           cargo test --locked
