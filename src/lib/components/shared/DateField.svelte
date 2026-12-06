@@ -4,7 +4,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Popover from '$lib/components/ui/popover';
 	import { addDays, addMonths, addMonthsKeepDay, formatDate, monthGrid } from '$lib/dates';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import { cn } from '$lib/utils';
 
 	let {
@@ -12,6 +12,7 @@
 		onchange,
 		label = 'Date',
 		clearable = false,
+		placeholder = 'No date',
 		class: className
 	}: {
 		/** 'YYYY-MM-DD', or '' for no date. */
@@ -21,6 +22,8 @@
 		label?: string;
 		/** Offers "Clear" (an empty value) in the popover. */
 		clearable?: boolean;
+		/** What the field shows with no date. */
+		placeholder?: string;
 		class?: string;
 	} = $props();
 
@@ -36,7 +39,7 @@
 	);
 
 	$effect(() => {
-		if (open) cursor = value || $today;
+		if (open) cursor = value || today.current;
 	});
 
 	async function moveTo(day: string) {
@@ -77,7 +80,7 @@
 		)}
 	>
 		<CalendarDays class="size-4 shrink-0 text-muted-foreground" />
-		{value ? formatDate(value, { year: 'numeric', month: 'short', day: 'numeric' }) : 'No date'}
+		{value ? formatDate(value, { year: 'numeric', month: 'short', day: 'numeric' }) : placeholder}
 	</Popover.Trigger>
 	<Popover.Content
 		bind:ref={content}
@@ -134,7 +137,7 @@
 						'flex size-8 items-center justify-center rounded-md text-sm transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
 						day === value ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
 						day !== value && !day.startsWith(month.slice(0, 7)) && 'text-muted-foreground/50',
-						day === $today && 'ring-2 ring-ring'
+						day === today.current && 'ring-2 ring-ring'
 					)}
 				>
 					{Number(day.slice(8))}
@@ -142,7 +145,7 @@
 			{/each}
 		</div>
 		<div class="flex justify-between">
-			<Button variant="ghost" size="sm" onclick={() => pick($today)}>Today</Button>
+			<Button variant="ghost" size="sm" onclick={() => pick(today.current)}>Today</Button>
 			{#if clearable && value}
 				<Button variant="ghost" size="sm" onclick={() => pick('')}>Clear</Button>
 			{/if}

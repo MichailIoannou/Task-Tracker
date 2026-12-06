@@ -37,6 +37,15 @@ impl Default for AutoBreak {
     }
 }
 
+/// The onboarding hints (the frontend's `hints/state.ts`): on / off and the ids of the hint sequences
+/// already seen. Rust only keeps them; the frontend decides what they mean.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Hints {
+    pub on: bool,
+    pub seen: Vec<String>,
+}
+
 fn default_min_segment_secs() -> u64 {
     DEFAULT_MIN_SEGMENT_SECS
 }
@@ -68,6 +77,25 @@ pub struct Settings {
     pub drag_as_text: bool,
     #[serde(default)]
     pub auto_break: AutoBreak,
+    /// Look for a new version at start and every few hours (the page runs the checks).
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+    /// Open What's new once on the first start of a new version.
+    #[serde(default = "default_true")]
+    pub whats_new_after_update: bool,
+    /// The app version that last started on this device; absent on a fresh install.
+    #[serde(default)]
+    pub last_seen_version: Option<String>,
+    /// The version the last update came from (What's new tags it "Updated from").
+    #[serde(default)]
+    pub updated_from: Option<String>,
+    /// A version the user chose to skip: background checks do not announce it.
+    #[serde(default)]
+    pub skipped_version: Option<String>,
+    /// Absent until the frontend's first start decides (a fresh install gets the welcome; a file from
+    /// before hints existed belongs to someone who knows the app).
+    #[serde(default)]
+    pub hints: Option<Hints>,
 }
 
 impl Default for Settings {
@@ -80,6 +108,12 @@ impl Default for Settings {
             wheel_effect: true,
             drag_as_text: false,
             auto_break: AutoBreak::default(),
+            auto_check_updates: true,
+            whats_new_after_update: true,
+            last_seen_version: None,
+            updated_from: None,
+            skipped_version: None,
+            hints: None,
         }
     }
 }
@@ -90,12 +124,18 @@ pub struct SettingsState {
 }
 
 impl SettingsState {
-    pub fn load(path: Option<PathBuf>) -> Self {
-        let settings = path.as_deref().map(load).unwrap_or_default();
-        SettingsState {
+    /// Loads the file (see `load`). The error, when the file was damaged, is returned for the caller
+    /// to log once the log state exists.
+    pub fn load(path: Option<PathBuf>) -> (Self, Option<String>) {
+        let (settings, error) = match path.as_deref() {
+            Some(p) => load(p, chrono::Local::now()),
+            None => (Settings::default(), None),
+        };
+        let state = SettingsState {
             path,
             settings: Mutex::new(settings),
-        }
+        };
+        (state, error)
     }
 
     /// Reads one value out of the settings.
@@ -119,15 +159,43 @@ pub fn settings_path<R: Runtime>(app: &impl Manager<R>) -> Option<PathBuf> {
     app.path().app_data_dir().ok().map(|d| d.join("settings.json"))
 }
 
-/// A missing or unreadable file gives the defaults; unreadable ones are logged.
-fn load(path: &Path) -> Settings {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return Settings::default();
+/// A missing file gives the defaults, silently. One that cannot be read or parsed gives the
+/// defaults too, and is renamed to `settings.broken-<ts>.json` beside it so the next change does not
+/// overwrite it; the error says what happened.
+fn load(path: &Path, now: chrono::DateTime<chrono::Local>) -> (Settings, Option<String>) {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Settings::default(), None),
+        Err(e) => {
+            let error = set_aside(path, now, format!("could not be read ({e})"));
+            return (Settings::default(), Some(error));
+        }
     };
-    serde_json::from_str(&text).unwrap_or_else(|e| {
-        eprintln!("warning: settings.json unreadable, using the defaults: {e}");
-        Settings::default()
-    })
+    match serde_json::from_str(&text) {
+        Ok(settings) => (settings, None),
+        Err(e) => {
+            let error = set_aside(path, now, format!("could not be parsed ({e})"));
+            (Settings::default(), Some(error))
+        }
+    }
+}
+
+/// Moves a damaged settings file aside and describes it, `reason` being why it was not loaded.
+fn set_aside(path: &Path, now: chrono::DateTime<chrono::Local>, reason: String) -> String {
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("settings");
+    let name = format!("{stem}.broken-{}.json", now.format("%Y-%m-%d-%H-%M-%S"));
+    let target = path.with_file_name(name);
+    match std::fs::rename(path, &target) {
+        Ok(()) => format!(
+            "{} {reason}; using the defaults, the file was moved to {}",
+            path.display(),
+            target.display()
+        ),
+        Err(e) => format!(
+            "{} {reason}; using the defaults, and the file could not be moved aside ({e}), so the next settings change replaces it",
+            path.display()
+        ),
+    }
 }
 
 fn save(path: &Path, settings: &Settings) -> Result<(), String> {
@@ -135,12 +203,8 @@ fn save(path: &Path, settings: &Settings) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    // Write beside the target, then rename, like the data file.
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    // Write beside the target, flush, then rename, like the data file.
+    crate::atomic_write::write(path, text).map_err(|e| e.to_string())
 }
 
 /// Reads one value out of the managed settings; `None` without managed state (bare test apps) or when the lock is poisoned.
@@ -160,19 +224,6 @@ pub fn popup_monitor<R: Runtime>(app: &impl Manager<R>) -> Option<String> {
 /// Without managed state (bare test apps) the default.
 pub fn min_segment_secs<R: Runtime>(app: &impl Manager<R>) -> u64 {
     peek(app, |s| s.min_segment_secs).unwrap_or(DEFAULT_MIN_SEGMENT_SECS)
-}
-
-// Uses `read`, not `peek`: as a command it always has the managed state, and `read` returns a
-// poisoned-lock error to the caller, where `peek` would quietly hand back the default.
-#[tauri::command]
-pub fn get_min_segment_secs(state: tauri::State<SettingsState>) -> Result<u64, String> {
-    state.read(|s| s.min_segment_secs)
-}
-
-/// Takes effect on the next switch. Clamped to 0..=3600.
-#[tauri::command]
-pub fn set_min_segment_secs(state: tauri::State<SettingsState>, secs: u64) -> Result<(), String> {
-    state.update(|s| s.min_segment_secs = secs.min(MAX_MIN_SEGMENT_SECS))
 }
 
 /// Start-up: creates the main window (`"create": false` in tauri.conf.json) already without its native frame
@@ -212,19 +263,10 @@ pub fn get_window_decorated(app: tauri::AppHandle) -> bool {
     true
 }
 
-#[tauri::command]
-pub fn get_native_decorations(state: tauri::State<SettingsState>) -> Result<bool, String> {
-    state.read(|s| s.native_decorations)
-}
-
-/// Applies at once to the main window where the platform allows (the popup is always frameless); on Wayland and
-/// the phone it is only stored and the window follows it at the next start.
-#[tauri::command]
-pub fn set_native_decorations(
-    app: tauri::AppHandle,
-    state: tauri::State<SettingsState>,
-    on: bool,
-) -> Result<(), String> {
+/// Applies the native frame setting at once to the main window where the platform allows (the popup
+/// is always frameless); on Wayland and the phone it is only stored and the window follows it at the
+/// next start.
+fn apply_native_decorations(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
     #[cfg(all(desktop, target_os = "linux"))]
     let live = !crate::kwin::is_wayland();
     #[cfg(all(desktop, not(target_os = "linux")))]
@@ -234,38 +276,8 @@ pub fn set_native_decorations(
         main.set_decorations(on).map_err(|e| e.to_string())?;
     }
     #[cfg(mobile)]
-    let _ = app;
-    state.update(|s| s.native_decorations = on)
-}
-
-#[tauri::command]
-pub fn get_skip_recent_animations(state: tauri::State<SettingsState>) -> Result<bool, String> {
-    state.read(|s| s.skip_recent_animations)
-}
-
-#[tauri::command]
-pub fn set_skip_recent_animations(state: tauri::State<SettingsState>, on: bool) -> Result<(), String> {
-    state.update(|s| s.skip_recent_animations = on)
-}
-
-#[tauri::command]
-pub fn get_wheel_effect(state: tauri::State<SettingsState>) -> Result<bool, String> {
-    state.read(|s| s.wheel_effect)
-}
-
-#[tauri::command]
-pub fn set_wheel_effect(state: tauri::State<SettingsState>, on: bool) -> Result<(), String> {
-    state.update(|s| s.wheel_effect = on)
-}
-
-#[tauri::command]
-pub fn get_drag_as_text(state: tauri::State<SettingsState>) -> Result<bool, String> {
-    state.read(|s| s.drag_as_text)
-}
-
-#[tauri::command]
-pub fn set_drag_as_text(state: tauri::State<SettingsState>, on: bool) -> Result<(), String> {
-    state.update(|s| s.drag_as_text = on)
+    let _ = (app, on);
+    Ok(())
 }
 
 /// The automatic-break settings the watcher reads every round (state, no file read).
@@ -274,16 +286,99 @@ pub fn auto_break<R: Runtime>(app: &impl Manager<R>) -> AutoBreak {
     peek(app, |s| s.auto_break).unwrap_or_default()
 }
 
-#[tauri::command]
-pub fn get_auto_break(state: tauri::State<SettingsState>) -> Result<AutoBreak, String> {
-    state.read(|s| s.auto_break)
+/// A change to some of the settings: each field that is present replaces the stored one. The popup
+/// monitor is not here (`popup_monitor::set_popup_monitor`, which checks the name).
+#[derive(Deserialize, Default, Debug)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SettingsPatch {
+    /// Takes effect on the next switch. Clamped to 0..=3600.
+    pub min_segment_secs: Option<u64>,
+    /// Applied live where the platform allows (see `apply_native_decorations`).
+    pub native_decorations: Option<bool>,
+    pub skip_recent_animations: Option<bool>,
+    pub wheel_effect: Option<bool>,
+    pub drag_as_text: Option<bool>,
+    /// The whole automatic-break group; takes effect within the watcher's next round. The idle
+    /// time is clamped to 1..=240 minutes.
+    pub auto_break: Option<AutoBreak>,
+    pub auto_check_updates: Option<bool>,
+    pub whats_new_after_update: Option<bool>,
+    /// The version strings are set, never cleared (a later version replaces them).
+    pub last_seen_version: Option<String>,
+    pub updated_from: Option<String>,
+    pub skipped_version: Option<String>,
+    /// Replaces the whole hints state.
+    pub hints: Option<Hints>,
 }
 
-/// Takes effect within the watcher's next round. The idle time is clamped to 1..=240 minutes.
+impl Settings {
+    /// Applies `patch`, clamping what has a range.
+    pub fn apply(&mut self, patch: SettingsPatch) {
+        if let Some(secs) = patch.min_segment_secs {
+            self.min_segment_secs = secs.min(MAX_MIN_SEGMENT_SECS);
+        }
+        if let Some(on) = patch.native_decorations {
+            self.native_decorations = on;
+        }
+        if let Some(on) = patch.skip_recent_animations {
+            self.skip_recent_animations = on;
+        }
+        if let Some(on) = patch.wheel_effect {
+            self.wheel_effect = on;
+        }
+        if let Some(on) = patch.drag_as_text {
+            self.drag_as_text = on;
+        }
+        if let Some(value) = patch.auto_break {
+            let idle_mins = value.idle_mins.clamp(1, MAX_IDLE_MINS);
+            self.auto_break = AutoBreak { idle_mins, ..value };
+        }
+        if let Some(on) = patch.auto_check_updates {
+            self.auto_check_updates = on;
+        }
+        if let Some(on) = patch.whats_new_after_update {
+            self.whats_new_after_update = on;
+        }
+        if let Some(v) = patch.last_seen_version {
+            self.last_seen_version = Some(v);
+        }
+        if let Some(v) = patch.updated_from {
+            self.updated_from = Some(v);
+        }
+        if let Some(v) = patch.skipped_version {
+            self.skipped_version = Some(v);
+        }
+        if let Some(hints) = patch.hints {
+            self.hints = Some(hints);
+        }
+    }
+}
+
+// Uses `read`, not `peek`: as a command it always has the managed state, and `read` returns a
+// poisoned-lock error to the caller, where `peek` would quietly hand back the default.
+/// All the settings as stored.
 #[tauri::command]
-pub fn set_auto_break(state: tauri::State<SettingsState>, value: AutoBreak) -> Result<(), String> {
-    let idle_mins = value.idle_mins.clamp(1, MAX_IDLE_MINS);
-    state.update(|s| s.auto_break = AutoBreak { idle_mins, ..value })
+pub fn get_settings(state: tauri::State<SettingsState>) -> Result<Settings, String> {
+    state.read(|s| s.clone())
+}
+
+/// Changes the settings named in `patch` (clamped), rewrites the file and returns all the settings
+/// as they now are. A new window-frame setting is applied first (a failure there changes nothing).
+#[tauri::command]
+pub fn update_settings(
+    app: tauri::AppHandle,
+    state: tauri::State<SettingsState>,
+    patch: SettingsPatch,
+) -> Result<Settings, String> {
+    if let Some(on) = patch.native_decorations {
+        apply_native_decorations(&app, on)?;
+    }
+    let mut updated = Settings::default();
+    state.update(|s| {
+        s.apply(patch);
+        updated = s.clone();
+    })?;
+    Ok(updated)
 }
 
 #[cfg(test)]
@@ -339,13 +434,158 @@ mod tests {
     fn a_change_is_written_and_keeps_the_other_fields() {
         let path = std::env::temp_dir().join(format!("task-tracker-settings-{}.json", uuid::Uuid::new_v4()));
         std::fs::write(&path, r#"{"popupMonitor":"DP-2"}"#).unwrap();
-        let state = SettingsState::load(Some(path.clone()));
+        let (state, error) = SettingsState::load(Some(path.clone()));
+        assert_eq!(error, None);
         state.update(|s| s.min_segment_secs = 30).unwrap();
-        let again = load(&path);
+        let (again, _) = load(&path, chrono::Local::now());
         let _ = std::fs::remove_file(&path);
         assert_eq!(
             (again.popup_monitor.as_deref(), again.min_segment_secs),
             (Some("DP-2"), 30)
+        );
+    }
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("tt-settings-{name}-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_good_file_loads_as_it_is() {
+        let dir = temp_dir("good");
+        let path = dir.join("settings.json");
+        std::fs::write(&path, r#"{"minSegmentSecs":5,"wheelEffect":false}"#).unwrap();
+        let (state, error) = SettingsState::load(Some(path.clone()));
+        let s = state.read(|s| s.clone()).unwrap();
+        assert_eq!((s.min_segment_secs, s.wheel_effect, error), (5, false, None));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_file_gives_the_defaults_silently() {
+        let dir = temp_dir("missing");
+        let (state, error) = SettingsState::load(Some(dir.join("settings.json")));
+        assert_eq!(state.read(|s| s.clone()).unwrap(), Settings::default());
+        assert_eq!(error, None);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_broken_file_is_moved_aside_and_reported() {
+        let dir = temp_dir("broken");
+        let path = dir.join("settings.json");
+        std::fs::write(&path, b"{ not json").unwrap();
+        let (state, error) = SettingsState::load(Some(path.clone()));
+        assert_eq!(state.read(|s| s.clone()).unwrap(), Settings::default());
+        let error = error.expect("an error");
+        assert!(error.contains("could not be parsed"), "{error}");
+        assert!(!path.exists());
+        let moved: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(moved.len(), 1);
+        let name = moved[0].file_name().unwrap().to_string_lossy().into_owned();
+        assert!(
+            name.starts_with("settings.broken-") && name.ends_with(".json"),
+            "{name}"
+        );
+        assert!(error.contains(&name), "{error}");
+        assert_eq!(std::fs::read(&moved[0]).unwrap(), b"{ not json");
+        // The next change writes a fresh file and leaves the broken copy alone.
+        state.update(|s| s.wheel_effect = false).unwrap();
+        assert_eq!(std::fs::read(&moved[0]).unwrap(), b"{ not json");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_patch_changes_only_its_fields_and_clamps() {
+        let mut s = Settings {
+            popup_monitor: Some("DP-2".into()),
+            ..Settings::default()
+        };
+        let patch: SettingsPatch =
+            serde_json::from_str(r#"{"minSegmentSecs":99999,"wheelEffect":false}"#).unwrap();
+        s.apply(patch);
+        assert_eq!(s.min_segment_secs, MAX_MIN_SEGMENT_SECS);
+        assert!(!s.wheel_effect);
+        let untouched = Settings {
+            popup_monitor: Some("DP-2".into()),
+            min_segment_secs: MAX_MIN_SEGMENT_SECS,
+            wheel_effect: false,
+            ..Settings::default()
+        };
+        assert_eq!(s, untouched);
+        let patch: SettingsPatch = serde_json::from_str(
+            r#"{"autoBreak":{"onLock":false,"onIdle":true,"idleMins":0},"dragAsText":true}"#,
+        )
+        .unwrap();
+        s.apply(patch);
+        assert_eq!(
+            (s.auto_break, s.drag_as_text),
+            (
+                AutoBreak {
+                    on_lock: false,
+                    on_idle: true,
+                    idle_mins: 1
+                },
+                true
+            )
+        );
+        let patch: SettingsPatch =
+            serde_json::from_str(r#"{"autoBreak":{"onLock":true,"onIdle":true,"idleMins":999}}"#).unwrap();
+        s.apply(patch);
+        assert_eq!(s.auto_break.idle_mins, MAX_IDLE_MINS);
+        assert!(serde_json::from_str::<SettingsPatch>(r#"{"popupMonitor":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn update_settings_default_on_and_versions_absent() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert!(s.auto_check_updates && s.whats_new_after_update);
+        assert_eq!(
+            (s.last_seen_version, s.updated_from, s.skipped_version),
+            (None, None, None)
+        );
+        let mut s = Settings::default();
+        let patch: SettingsPatch = serde_json::from_str(
+            r#"{"autoCheckUpdates":false,"lastSeenVersion":"1.06","updatedFrom":"1.05a"}"#,
+        )
+        .unwrap();
+        s.apply(patch);
+        assert!(!s.auto_check_updates && s.whats_new_after_update);
+        assert_eq!(s.last_seen_version.as_deref(), Some("1.06"));
+        assert_eq!(s.updated_from.as_deref(), Some("1.05a"));
+        // Absent from a patch: kept.
+        s.apply(serde_json::from_str(r#"{"skippedVersion":"1.07"}"#).unwrap());
+        assert_eq!(
+            (s.last_seen_version.as_deref(), s.skipped_version.as_deref()),
+            (Some("1.06"), Some("1.07"))
+        );
+    }
+
+    #[test]
+    fn hints_start_undecided_and_a_patch_replaces_them() {
+        let mut s: Settings = serde_json::from_str(r#"{"wheelEffect":false}"#).unwrap();
+        assert_eq!(s.hints, None);
+        let patch: SettingsPatch =
+            serde_json::from_str(r#"{"hints":{"on":true,"seen":["firstRun"]}}"#).unwrap();
+        s.apply(patch);
+        let hints = Hints {
+            on: true,
+            seen: vec!["firstRun".into()],
+        };
+        assert_eq!(s.hints.as_ref(), Some(&hints));
+        // A patch without hints, or with null, leaves them.
+        s.apply(serde_json::from_str(r#"{"hints":null}"#).unwrap());
+        assert_eq!(s.hints.as_ref(), Some(&hints));
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(
+            text.contains(r#""hints":{"on":true,"seen":["firstRun"]}"#),
+            "{text}"
         );
     }
 }

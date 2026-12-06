@@ -106,7 +106,7 @@
 		</Dialog.Header>
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (confirmOpen = false)}>Cancel</Button>
-			<Button variant="destructive" onclick={confirmImport}>Import</Button>
+			<Button variant="destructive-solid" onclick={confirmImport}>Import</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

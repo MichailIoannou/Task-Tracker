@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { taskHref } from '$lib/taskPanel';
 	import { Ellipsis } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
+	import { showToast } from '$lib/toasts';
 	import { updateTask } from '$lib/api';
 	import { STATUSES } from '$lib/constants';
 	import { Button } from '$lib/components/ui/button';
@@ -10,7 +10,7 @@
 	import TagBadge from '$lib/components/shared/TagBadge.svelte';
 	import TimerButton from '$lib/components/shared/TimerButton.svelte';
 	import { tags } from '$lib/stores/tasks';
-	import { runningTaskId } from '$lib/stores/timer';
+	import { runningTaskId } from '$lib/stores/timer.svelte';
 	import { tagsOf } from '$lib/totals';
 	import type { Task } from '$lib/types';
 	import { holdDrag } from './holdDrag';
@@ -30,10 +30,10 @@
 		const status = STATUSES.find((s) => s.value === target);
 		if (!status || status.value === task.status) return;
 		updateTask({ ...task, status: status.value });
-		toast.success(`Moved “${task.title}” to ${status.label}`);
+		showToast({ variant: 'success', title: `Moved “${task.title}” to ${status.label}` });
 	}
 
-	const running = $derived($runningTaskId === task.id);
+	const running = $derived(runningTaskId.current === task.id);
 	const taskTags = $derived(tagsOf(task, $tags));
 </script>
 

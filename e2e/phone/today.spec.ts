@@ -50,7 +50,7 @@ test('Start new task creates the task and starts its timer; pause and stop day',
 
 	await expect(card.getByRole('link', { name: 'Focus work' })).toBeVisible();
 	await expect(card.getByRole('button', { name: 'Pause timer' })).toBeVisible();
-	await expect(card).toContainText('0:00 / 15:00');
+	await expect(card).toContainText('0:00 of 0:15');
 	const log = (await calls(page)).map((c) => c.cmd);
 	expect(log.indexOf('create_task')).toBeGreaterThan(-1);
 	expect(log.indexOf('start_timer')).toBeGreaterThan(log.indexOf('create_task'));
@@ -62,7 +62,7 @@ test('Start new task creates the task and starts its timer; pause and stop day',
 	await shot(page, 'today-timing');
 
 	await card.getByRole('button', { name: 'Add 15 minutes' }).click();
-	await expect(card).toContainText('/ 30:00');
+	await expect(card).toContainText('of 0:30');
 
 	await card.getByRole('button', { name: 'Pause timer' }).click();
 	await expect(card.getByText('Break', { exact: true })).toBeVisible();

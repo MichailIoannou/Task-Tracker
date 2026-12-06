@@ -16,3 +16,9 @@ Publish/*.appimage
 
 Publish/
 __pycache__/
+
+# Local loop state and usage counters (stay on disk, not tracked)
+.claude/loop.lock
+.claude/loop-counter
+.claude/loop-state.json
+.claude/usage.json

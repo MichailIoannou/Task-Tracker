@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { BlockRef, Edge } from '$lib/timelineRules';
+import type { HintsState } from '$lib/hints/state';
 import type {
 	DayTracker,
 	LogEntry,
@@ -8,6 +9,7 @@ import type {
 	PopupMonitor,
 	Tag,
 	Task,
+	TaskDay,
 	Timer
 } from '$lib/types';
 
@@ -21,6 +23,39 @@ export const mergeTasks = (keepId: string, absorbedId: string) =>
 export const moveTask = (id: string, beforeId: string | null) =>
 	invoke<void>('move_task', { id, beforeId });
 export const deleteTask = (id: string) => invoke<void>('delete_task', { id });
+
+/** One step of `applyBatch` (batch.rs `BatchOp`): the same rules as the command it names. */
+export type BatchOp =
+	| { op: 'update'; task: Task }
+	| { op: 'delete'; id: string }
+	| { op: 'move'; id: string; beforeId: string | null }
+	| { op: 'hide'; title: string; hidden: boolean }
+	| { op: 'tag'; title: string; tagId: string; on: boolean }
+	| { op: 'merge'; keepTitle: string; absorbedTitle: string };
+/** Runs `ops` in order as one operation (one save, one undo step), all or nothing: a failing step
+ * leaves everything as it was. Resolves to the number of steps run; an empty batch is not sent. */
+export const applyBatch = (ops: BatchOp[]) =>
+	ops.length ? invoke<number>('apply_batch', { ops }) : Promise.resolve(0);
+
+// Cross-day tasks: every task with the same title key (`normalizeTitle`) is one task across days.
+/** The title keys hidden from autocomplete. */
+export const getHiddenTitles = () => invoke<string[]>('get_hidden_titles');
+/** Every day-task of the task named `title`: undated first, then newest day first. */
+export const getTaskDays = (title: string) => invoke<TaskDay[]>('get_task_days', { title });
+/** Renames the task on every day; a name another task has merges the days that have both. Resolves to the number of day-tasks renamed. */
+export const renameTaskEverywhere = (title: string, newTitle: string) =>
+	invoke<number>('rename_task_everywhere', { title, newTitle });
+/** Every day of `absorbedTitle` takes `keepTitle`'s name; a day that had both ends with one task. */
+export const mergeTasksEverywhere = (keepTitle: string, absorbedTitle: string) =>
+	invoke<number>('merge_tasks_everywhere', { keepTitle, absorbedTitle });
+/** Gives the day-tasks `ids` the name `newTitle`, so they are no longer the task they were. */
+export const splitTaskDays = (ids: string[], newTitle: string) =>
+	invoke<number>('split_task_days', { ids, newTitle });
+/** Adds (`on`) or removes a tag on every day of the task; resolves to the number of day-tasks changed. */
+export const setTagEverywhere = (title: string, tagId: string, on: boolean) =>
+	invoke<number>('set_tag_everywhere', { title, tagId, on });
+export const setTaskHidden = (title: string, hidden: boolean) =>
+	invoke<void>('set_task_hidden', { title, hidden });
 
 export type PeriodKind = 'week' | 'month';
 export interface Stats {
@@ -97,6 +132,9 @@ export const showPopup = () => invoke<void>('show_popup');
 export const autoShowPopup = () => invoke<void>('auto_show_popup');
 /** Closes the popup by hand: nothing re-shows it until a manual open, a new break or a time-up. */
 export const dismissPopup = () => invoke<void>('dismiss_popup');
+/** Grows the popup upwards (keeping its bottom edge) while its hints show, and back. */
+export const setPopupExpanded = (expanded: boolean) =>
+	invoke<void>('set_popup_expanded', { expanded });
 
 /** The global key the app itself registers for the popup (Windows), or `null` where a command is bound in the desktop's settings instead (Linux). */
 export const getPopupShortcut = () => invoke<string | null>('get_popup_shortcut');
@@ -105,27 +143,49 @@ export const getPopupMonitors = () => invoke<PopupMonitor[]>('get_popup_monitors
 /** `null` puts the popup on the primary monitor. */
 export const setPopupMonitor = (name: string | null) => invoke<void>('set_popup_monitor', { name });
 
-/** Seconds: a stretch shorter than this is given to the task switched to (0: off). Saved per device. */
-export const getMinSegmentSecs = () => invoke<number>('get_min_segment_secs');
-export const setMinSegmentSecs = (secs: number) => invoke<void>('set_min_segment_secs', { secs });
 /** Automatic breaks (desktop): on screen lock (the task continues on unlock) and after `idleMins` without input. */
 export type AutoBreak = { onLock: boolean; onIdle: boolean; idleMins: number };
-export const getAutoBreak = () => invoke<AutoBreak>('get_auto_break');
-export const setAutoBreak = (value: AutoBreak) => invoke<void>('set_auto_break', { value });
-
-/** Desktop: the main window's native title bar and borders (default on). Off: the page draws its own bar. Saved per device. */
-export const getNativeDecorations = () => invoke<boolean>('get_native_decorations');
+/** The settings saved per device in `settings.json` (settings.rs `Settings`). */
+export interface Settings {
+	/** `null` puts the popup on the primary monitor; changed with `setPopupMonitor`. */
+	popupMonitor: string | null;
+	/** Seconds: a stretch shorter than this is given to the task switched to (0: off; 0..=3600). */
+	minSegmentSecs: number;
+	/** Desktop: the main window's native title bar and borders (default on). Off: the page draws its own bar. */
+	nativeDecorations: boolean;
+	/** Skip a tab's opening animation if it ran in the last 30 minutes (default on). */
+	skipRecentAnimations: boolean;
+	/** Long status lists scale and fade toward their edges (default on). */
+	wheelEffect: boolean;
+	/** A dragged task card also carries its text line for other programs (default off). */
+	dragAsText: boolean;
+	/** `idleMins` is 1..=240. */
+	autoBreak: AutoBreak;
+	/** Look for a new version at start and every few hours (default on). */
+	autoCheckUpdates: boolean;
+	/** Open What's new once on the first start of a new version (default on). */
+	whatsNewAfterUpdate: boolean;
+	/** The app version that last started on this device; null on a fresh install. */
+	lastSeenVersion: string | null;
+	/** The version the last update came from. */
+	updatedFrom: string | null;
+	/** A version the user chose to skip. */
+	skippedVersion: string | null;
+	/** Onboarding hints: on / off and the sequences seen; `null` until the first start decides (see `firstLaunch` in hints/state.ts). */
+	hints: HintsState | null;
+}
+type VersionKey = 'lastSeenVersion' | 'updatedFrom' | 'skippedVersion';
+/** The settings to change; the rest stay as they are. The version strings can be set, not cleared. */
+export type SettingsPatch = Partial<
+	Omit<Settings, 'popupMonitor' | VersionKey> & Record<VersionKey, string>
+>;
+export const getSettings = () => invoke<Settings>('get_settings');
+/** Changes the settings in `patch` (the backend clamps the numbers; a new `nativeDecorations` applies to the
+ * window at once where the platform allows) and returns all the settings as they now are. */
+export const updateSettings = (patch: SettingsPatch) =>
+	invoke<Settings>('update_settings', { patch });
+/** Whether the main window really has its native frame now (it can differ from the setting until a restart). */
 export const getWindowDecorated = () => invoke<boolean>('get_window_decorated');
-export const setNativeDecorations = (on: boolean) => invoke<void>('set_native_decorations', { on });
-
-/** Skip a tab's opening animation if it ran in the last 30 minutes (default on). Saved per device. */
-export const getSkipRecentAnimations = () => invoke<boolean>('get_skip_recent_animations');
-export const setSkipRecentAnimations = (on: boolean) =>
-	invoke<void>('set_skip_recent_animations', { on });
-export const getWheelEffect = () => invoke<boolean>('get_wheel_effect');
-export const setWheelEffect = (on: boolean) => invoke<void>('set_wheel_effect', { on });
-export const getDragAsText = () => invoke<boolean>('get_drag_as_text');
-export const setDragAsText = (on: boolean) => invoke<void>('set_drag_as_text', { on });
 
 export const logMessage = (level: string, source: string, message: string) =>
 	invoke<void>('log_message', { level, source, message });

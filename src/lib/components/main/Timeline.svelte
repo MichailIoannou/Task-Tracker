@@ -18,7 +18,7 @@
 	import TimelineAddTask from './TimelineAddTask.svelte';
 	import { clock, formatDate, fromDateKey, toDateKey } from '$lib/dates';
 	import { tags } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import {
 		blockClass,
 		blockGradient,
@@ -56,7 +56,9 @@
 		day,
 		focusTaskIds,
 		readonly = false,
-		intro
+		intro,
+		hint,
+		bar = false
 	}: {
 		tasks: Task[];
 		day?: string;
@@ -64,6 +66,11 @@
 		readonly?: boolean;
 		/** Opening animation key (the Today tab); none: no animation. */
 		intro?: string;
+		/** Marks the strip as an onboarding hint's target (`data-hint`). */
+		hint?: string;
+		/** Daily's bottom bar: the labels above a 42 px track whose bottom lines up with the bar's 48 px pills,
+		 * and the zoom group as a matching pill. Off (the task page): the compact strip. */
+		bar?: boolean;
 	} = $props();
 
 	// Opening animation (`intro`, the Today tab): the background wipes in from the left and the blocks
@@ -88,7 +95,7 @@
 	// One "now" per render: the open block's end and the now line both use it.
 	const now = $derived.by(() => {
 		void beat;
-		void $timer;
+		void timer.current;
 		return Date.now();
 	});
 	// The open block starts where the timer's reading arrived, not at each render's "now".
@@ -102,7 +109,9 @@
 	});
 	const isToday = $derived(toDateKey(new Date(dayMs)) === toDateKey(new Date(now)));
 	// The blocks the rules work on (all of the day) and the ones drawn (focus mode merges the others).
-	const blocks = $derived(buildBlocks(tasks, $tags, $timer, now, readingAt($timer, now), dayMs));
+	const blocks = $derived(
+		buildBlocks(tasks, $tags, timer.current, now, readingAt(timer.current, now), dayMs)
+	);
 	const drawn = $derived(focusTaskIds === undefined ? blocks : mergeOthers(blocks, focusTaskIds));
 	// What the drag, the placing and the held-edge expansion read of the strip, all lazily.
 	const view: StripView = {
@@ -262,7 +271,10 @@
 <svelte:window onkeydown={drag.onKey} />
 
 {#if !readonly || drawn.length > 0}
-	<div class="relative flex min-w-0 flex-1 items-start gap-2">
+	<div
+		class="relative flex min-w-0 flex-1 {bar ? 'items-end gap-4' : 'items-start gap-2'}"
+		data-hint={hint}
+	>
 		{#if notice}
 			<p
 				role="status"
@@ -272,7 +284,7 @@
 				{notice}
 			</p>
 		{/if}
-		<!-- The scroller's fixed height is its content (strip h-8 / h-7 + labels h-4) plus 12 px that hold its
+		<!-- The scroller's fixed height is its content (strip h-8 / h-7, or h-[42px] in the bar, + labels h-4) plus 12 px that hold its
 			horizontal scroll bar, so the timeline does not move when the bar appears or goes (zoom); the negative
 			margin (-mb-3) cancels those 12 px. The gap-4 between strips in TrackedTimes.svelte is sized to clear
 			that bar: change them together. -->
@@ -282,15 +294,31 @@
 			onscroll={scroll.onScroll}
 			class="-mb-3 min-w-0 flex-1 [scrollbar-width:thin] {readonly
 				? 'h-14 touch-pan-y overflow-hidden'
-				: 'h-15 overflow-x-auto overflow-y-hidden'}"
+				: `${bar ? 'h-[70px]' : 'h-15'} overflow-x-auto overflow-y-hidden`}"
 		>
-			<div bind:this={strip} style:width="{layout.contentWidth}px">
+			<!-- In the bar the time labels sit above the track (a 16 px row), so the track's bottom meets the pills'. -->
+			<div
+				bind:this={strip}
+				class="flex {bar ? 'flex-col-reverse' : 'flex-col'}"
+				style:width="{layout.contentWidth}px"
+			>
 				<div
 					class="relative {readonly
 						? 'h-7'
-						: 'h-8'} overflow-hidden rounded-md bg-muted/50 ring-1 ring-border ring-inset"
+						: bar
+							? 'h-[42px]'
+							: 'h-8'} overflow-hidden rounded-md bg-muted/50 ring-1 ring-border ring-inset"
 					style:clip-path={wipeClip(wipe)}
 				>
+					{#if drawn.length === 0}
+						<!-- An empty strip says what it is for. -->
+						<span
+							class="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center text-xs text-muted-foreground"
+							>{isToday
+								? 'Nothing tracked yet. Start the day to fill this in.'
+								: 'Nothing tracked on this day.'}</span
+						>
+					{/if}
 					<div aria-hidden="true" class="pointer-events-none absolute inset-0">
 						{#each layout.ticks as tick (tick.left)}
 							<div
@@ -523,30 +551,37 @@
 			{/key}
 		{/if}
 		{#if !readonly}
-			<div class="flex shrink-0 items-center gap-0.5">
+			<!-- One outlined group as tall as the strip; in the bar, a pill like Start day and Breaks. -->
+			<div
+				class="flex shrink-0 items-center border border-border {bar
+					? 'h-12 rounded-xl bg-card px-[7px] shadow-sm'
+					: 'h-8 rounded-md p-0.5'}"
+				role="group"
+				aria-label="Zoom"
+			>
 				<Button
 					variant="ghost"
-					size="icon-xs"
+					size={bar ? 'icon' : 'icon-xs'}
 					aria-label="Zoom out"
 					disabled={layout.zoom <= 1}
 					{...tooltipProps('Zoom out')}
 					onclick={zoom.zoomOut}
 				>
-					<Minus />
+					<Minus class={bar ? 'size-5' : undefined} strokeWidth={bar ? 1.6 : 2} />
 				</Button>
 				<Button
 					variant="ghost"
-					size="icon-xs"
+					size={bar ? 'icon' : 'icon-xs'}
 					aria-label="Zoom in"
 					disabled={layout.zoom >= layout.maxZoom}
 					{...tooltipProps('Zoom in')}
 					onclick={zoom.zoomIn}
 				>
-					<Plus />
+					<Plus class={bar ? 'size-5' : undefined} strokeWidth={bar ? 1.6 : 2} />
 				</Button>
 				<Button
 					variant="ghost"
-					size="icon-xs"
+					size={bar ? 'icon' : 'icon-xs'}
 					aria-label="Fit the day"
 					disabled={layout.zoom <= 1}
 					{...tooltipProps('Fit the whole day')}

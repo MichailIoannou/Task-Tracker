@@ -63,12 +63,12 @@ test("a resized block's task keeps its plan, raised to its tracked time when tha
 }) => {
 	await openApp(page, '/today');
 	const strip = timelineStrip(page);
-	// Buy groceries 10:30–11:00 (0:30 / 0:30), free time after it; now is 11:30.
+	// Buy groceries 10:30–11:00 (0:30 of 0:30), free time after it; now is 11:30.
 	const card = page
 		.locator('main')
 		.getByRole('link', { name: 'Buy groceries', exact: true })
 		.locator('../..');
-	await expect(card).toContainText('0:30 / 0:30');
+	await expect(card).toContainText('0:30 of 0:30');
 	// A minute a press: each one is awaited, the handle being named by its time.
 	const step = async (key: 'ArrowLeft' | 'ArrowRight', from: number, to: number) => {
 		const dir = to > from ? 1 : -1;
@@ -82,12 +82,12 @@ test("a resized block's task keeps its plan, raised to its tracked time when tha
 	await expect(strip.getByRole('link', { name: /^Buy groceries · 10:30–11:01/ })).toBeVisible();
 	await step('ArrowRight', 1, 10);
 	await expect(strip.getByRole('link', { name: /^Buy groceries · 10:30–11:10/ })).toBeVisible();
-	// 40 minutes, past the plan: raised to exactly 0:40 / 0:40, not 0:40 / 0:45.
-	await expect(card).toContainText('0:40 / 0:40');
+	// 40 minutes, past the plan: raised to exactly 0:40 of 0:40, not 0:40 of 0:45.
+	await expect(card).toContainText('0:40 of 0:40');
 	await step('ArrowLeft', 10, 5);
 	await expect(strip.getByRole('link', { name: /^Buy groceries · 10:30–11:05/ })).toBeVisible();
 	// 35 minutes: the plan stays (the rest is planned time off the timeline).
-	await expect(card).toContainText('0:35 / 0:40');
+	await expect(card).toContainText('0:35 of 0:40');
 });
 
 test("the first block's start can go earlier, and the block follows", async ({ page }) => {
@@ -647,4 +647,34 @@ test('a one-tag block blends from a darker to a lighter version of its own colou
 	await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
 	await page.waitForTimeout(500);
 	await shot(strip, 'timeline-one-tag-blend-catppuccin-light');
+});
+
+test('dragging an end across a block into the running block of the same task still ends on release', async ({
+	page
+}) => {
+	const today = localDateKey();
+	const fixture = seedFixture(today);
+	const task = (id: string, title: string, spans: [string, string][]) =>
+		trackedTask(fixture, today, { id, title, tagIds: [], spans });
+	// The same task before and after another one, and running again since 11:10 (the clock is at 11:30).
+	const v = task('v', 'Questionnaire', [['10:50', '11:00']]);
+	fixture.tasks = [v, task('p', 'Planning', [['11:00', '11:10']])];
+	await openApp(page, '/today', { fixture });
+	await emitTick(page, { taskId: 'v', plannedSecs: 3600, elapsedSecs: v.trackedSecs + 1200 });
+	const strip = timelineStrip(page);
+	const ppm = await pxPerMin(strip.getByRole('link', { name: 'Planning · 11:00–11:10 · 10m' }), 10);
+	const handle = strip.getByRole('separator', { name: 'End of Questionnaire, 11:00' });
+	await handle.hover();
+	// Its end reaches the running block: the preview joins the two, which takes the dragged block (and the
+	// handle holding the pointer) off the strip. The release must still end the drag and send it.
+	const { x, y } = await dragHandleBy(page, handle, 15, ppm, { release: false, steps: 15 });
+	await expect(handle).toHaveCount(0);
+	await expect(page.getByTestId('timeline-drag-label')).toHaveText('11:15');
+	await page.mouse.up();
+	await expect(page.getByTestId('timeline-drag-label')).toHaveCount(0);
+	expect(await calls(page, 'resize_stretch')).toHaveLength(1);
+	// Hovering afterwards moves nothing: no drag is left behind.
+	await page.mouse.move(x - 20 * ppm, y, { steps: 5 });
+	await expect(page.getByTestId('timeline-drag-label')).toHaveCount(0);
+	expect(await calls(page, 'resize_stretch')).toHaveLength(1);
 });

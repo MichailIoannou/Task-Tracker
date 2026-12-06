@@ -46,7 +46,8 @@ describe('editing planned time', () => {
 		const a = [blockOf('a', at(9), at(9, 30), at(11))];
 		const res = resizeStretches(a, a[0], 'start', at(8, 30), now);
 		expect(res).toEqual({
-			changes: [expect.objectContaining({ start: at(8, 30), end: at(9, 30) })]
+			changes: [expect.objectContaining({ start: at(8, 30), end: at(9, 30) })],
+			at: at(8, 30)
 		});
 		const f = [blockOf('f', at(11), at(11), at(12))];
 		expect('error' in resizeStretches(f, f[0], 'start', at(10, 30), now)).toBe(true);
@@ -59,7 +60,8 @@ describe('editing planned time', () => {
 			changes: [
 				expect.objectContaining({ taskId: 'b', start: at(10), end: at(10) }),
 				expect.objectContaining({ taskId: 'a', start: at(9), end: at(10) })
-			]
+			],
+			at: at(10)
 		});
 	});
 

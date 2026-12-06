@@ -15,7 +15,7 @@
 		/** What the arrows step over; names their aria-labels ("Previous week"). */
 		unit: 'week' | 'month';
 		title: string;
-		/** Go To Current is disabled while the shown period is the current one. */
+		/** "Today" is disabled while the shown period is the current one. */
 		currentDisabled: boolean;
 		onprev: () => void;
 		onnext: () => void;
@@ -35,7 +35,7 @@
 		<Button variant="outline" size="icon" aria-label="Next {unit}" onclick={onnext}>
 			<ChevronRight />
 		</Button>
-		<Button variant="outline" disabled={currentDisabled} onclick={oncurrent}>Go To Current</Button>
+		<Button variant="outline" disabled={currentDisabled} onclick={oncurrent}>Today</Button>
 		<h1 class="ml-2 text-2xl font-semibold">{title}</h1>
 	</div>
 	<div class="col-start-2">

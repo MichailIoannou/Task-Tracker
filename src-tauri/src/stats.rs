@@ -132,7 +132,7 @@ pub fn compute(store: &Store, start: NaiveDate, kind: PeriodKind) -> Stats {
         .into_iter()
         .map(|(tag_id, tracked_secs)| TagStats { tag_id, tracked_secs })
         .collect();
-    stats.by_tag.sort_by(|a, b| b.tracked_secs.cmp(&a.tracked_secs));
+    stats.by_tag.sort_by_key(|t| std::cmp::Reverse(t.tracked_secs));
     stats
 }
 

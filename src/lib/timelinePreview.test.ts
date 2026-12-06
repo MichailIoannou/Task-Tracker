@@ -93,6 +93,25 @@ describe('resizePreview', () => {
 		expect(resizePreview(blocks, 0, 'end', at(9, 59, 40), at(12))?.removed).toEqual([1]);
 	});
 
+	it('lands where dragged when the end joins the running block of its own task over another block', () => {
+		// a 9:00-9:20, b 9:20-9:30, a running again since 9:30 (at 10:00).
+		const blocks = buildBlocks(
+			[
+				task('a', { trackedSecs: 1200, stretches: [str(at(9), at(9, 20))] }),
+				task('b', { trackedSecs: 600, stretches: [str(at(9, 20), at(9, 30))] })
+			],
+			tags,
+			timer('a', 1200 + 1800),
+			at(10)
+		);
+		const p = resizePreview(blocks, 0, 'end', at(9, 40), at(10));
+		// b is consumed and the dragged block joins the running one (drawn from 9:00); its edge is at 9:40,
+		// not back at 9:20, so a release sends the edit instead of dropping it as unchanged.
+		expect(p?.to).toBe(at(9, 40));
+		expect(p?.removed.sort()).toEqual([0, 1]);
+		expect(p?.pushed).toMatchObject({ index: 2, edge: 'start', at: at(9) });
+	});
+
 	it('keeps a minute, and stays out of the future', () => {
 		const blocks = two();
 		expect(resizePreview(blocks, 0, 'end', at(8), at(12))?.to).toBe(at(9, 1));

@@ -46,5 +46,5 @@ test('the phone has no native-decorations setting and no title bar', async ({ pa
 	await expect(page.getByRole('switch', { name: 'Native window decorations' })).toHaveCount(0);
 	await expect(page.getByText('Native window decorations')).toHaveCount(0);
 	await expect(page.getByTestId('title-bar')).toHaveCount(0);
-	expect((await calls(page, 'get_native_decorations')).length).toBe(0);
+	expect((await calls(page, 'get_window_decorated')).length).toBe(0);
 });

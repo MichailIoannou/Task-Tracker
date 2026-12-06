@@ -2,20 +2,19 @@
 	import { openTask } from '$lib/taskPanel';
 	import { onMount } from 'svelte';
 	import { listen } from '@tauri-apps/api/event';
-	import { toast } from 'svelte-sonner';
+	import { showToast } from '$lib/toasts';
 	import { Toaster } from '$lib/components/ui/sonner';
-	import {
-		loadNativeDecorations,
-		loadSkipRecentAnimations,
-		loadWheelEffect,
-		loadDragAsText
-	} from '$lib/stores/settings';
+	import { loadSettings, loadWindowDecorated } from '$lib/stores/settings';
 	import AppHeader from '$lib/components/layout/AppHeader.svelte';
 	import PhoneShell from '$lib/components/phone/PhoneShell.svelte';
 	import { isPhone } from '$lib/platform';
 	import OopsPopup from '$lib/components/main/OopsPopup.svelte';
 	import TaskPanel from '$lib/components/main/TaskPanel.svelte';
 	import MergePrompt from '$lib/components/shared/MergePrompt.svelte';
+	import UpdateDialog from '$lib/components/updates/UpdateDialog.svelte';
+	import WhatsNewPanel from '$lib/components/updates/WhatsNewPanel.svelte';
+	import { updater } from '$lib/updates/updater.svelte';
+	import HintsHost from '$lib/components/hints/HintsHost.svelte';
 
 	let { children } = $props();
 
@@ -32,20 +31,33 @@
 	}
 
 	onMount(() => {
-		if (!isPhone) loadNativeDecorations();
-		loadSkipRecentAnimations();
-		loadWheelEffect();
-		loadDragAsText();
+		if (!isPhone) loadWindowDecorated();
+		loadSettings();
+		// The updater does not cover the phone (side-loaded APK).
+		if (!isPhone) updater.start();
 		const unlisten = listen<string>('open-task', (e) => openTask(e.payload));
+		// A save that failed in any window (the popup has no toasts) or in a call that caught its
+		// error: a short title, the reason as the detail. The toast id is the text, so the same error
+		// from a rejection here shows once. Errors stay until dismissed.
+		const unlistenSave = listen<string>('save-failed', (e) =>
+			showToast({
+				id: e.payload,
+				variant: 'error',
+				title: 'Your change could not be saved',
+				detail: e.payload
+			})
+		);
 		// Tauri command errors arrive as plain strings.
 		function onRejection(e: PromiseRejectionEvent) {
-			toast.error(typeof e.reason === 'string' ? e.reason : String(e.reason));
+			const message = typeof e.reason === 'string' ? e.reason : String(e.reason);
+			showToast({ id: message, variant: 'error', title: 'Something went wrong', detail: message });
 			e.preventDefault();
 		}
 		window.addEventListener('unhandledrejection', onRejection);
 		return () => {
 			window.removeEventListener('unhandledrejection', onRejection);
 			unlisten.then((f) => f());
+			unlistenSave.then((f) => f());
 		};
 	});
 </script>
@@ -60,7 +72,10 @@
 			{@render children()}
 		</main>
 		<TaskPanel />
+		<WhatsNewPanel />
+		<UpdateDialog />
 	</div>
+	<HintsHost window="main" />
 {/if}
 <OopsPopup />
 <MergePrompt />
@@ -79,5 +94,7 @@
 		}}
 	/>
 {:else}
-	<Toaster />
+	<!-- Top right, just under the 56 px header and the page gutter in from the right: clear of
+	     Daily's busy bottom bar, and beside the header's update button. -->
+	<Toaster position="top-right" offset={{ top: '4.25rem', right: '1.5rem' }} />
 {/if}

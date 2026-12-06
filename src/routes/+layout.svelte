@@ -5,8 +5,8 @@
 	import { isPhone } from '$lib/platform';
 	import { initLogging } from '$lib/logging';
 	import { initTaskStores } from '$lib/stores/tasks';
-	import { initTimerStore } from '$lib/stores/timer';
-	import { initDayStore } from '$lib/stores/day';
+	import { initTimerStore } from '$lib/stores/timer.svelte';
+	import { initDayStore } from '$lib/stores/day.svelte';
 
 	let { children } = $props();
 

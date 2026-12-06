@@ -4,7 +4,9 @@
 	import { Button } from '$lib/components/ui/button';
 	import { clearLogs, getLogs } from '$lib/api';
 	import { tagColorClass } from '$lib/tagColors';
-	import { todayKey } from '$lib/dates';
+	import { ScrollText } from '@lucide/svelte';
+	import EmptyState from '$lib/components/shared/EmptyState.svelte';
+	import { formatDate, todayKey } from '$lib/dates';
 	import type { LogEntry } from '$lib/types';
 
 	let entries = $state<LogEntry[]>([]);
@@ -32,12 +34,27 @@
 
 <div class="mx-auto flex max-w-4xl flex-col gap-4">
 	<div class="flex flex-wrap items-center justify-between gap-2">
-		<h1 class="text-2xl font-semibold">Logs <span class="text-base font-normal text-muted-foreground">{todayKey()}</span></h1>
-		<Button variant="outline" class="border-destructive text-destructive" onclick={() => clearLogs()}>Clear</Button>
+		<h1 class="text-2xl font-semibold">
+			Logs
+			<span class="text-base font-normal text-muted-foreground"
+				>{formatDate(todayKey(), { weekday: 'long', day: 'numeric', month: 'long' })}</span
+			>
+		</h1>
+		<!-- Soft (a page-level button), and disabled with nothing to clear. -->
+		<Button
+			variant="outline"
+			class="text-destructive"
+			disabled={entries.length === 0}
+			onclick={() => clearLogs()}>Clear</Button
+		>
 	</div>
 
 	{#if entries.length === 0}
-		<p class="text-sm text-muted-foreground">No log entries today.</p>
+		<EmptyState
+			icon={ScrollText}
+			title="No log entries today"
+			hint="Warnings and errors the app writes today are listed here, oldest first."
+		/>
 	{:else}
 		<!-- Oldest first. The bottom padding lets the last entry be scrolled up to the top, leaving room for new ones to appear below it. -->
 		<ul class="flex flex-col gap-1 pb-[calc(100vh-12rem)] font-mono text-xs">

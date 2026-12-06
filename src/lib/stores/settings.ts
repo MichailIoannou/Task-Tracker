@@ -1,16 +1,6 @@
-import { writable, type Writable } from 'svelte/store';
+import { writable } from 'svelte/store';
 import { clamp } from '$lib/utils';
-import {
-	getNativeDecorations,
-	getSkipRecentAnimations,
-	getWindowDecorated,
-	setNativeDecorations,
-	setSkipRecentAnimations,
-	getWheelEffect,
-	setWheelEffect,
-	getDragAsText,
-	setDragAsText
-} from '$lib/api';
+import { getSettings, getWindowDecorated, updateSettings, type Settings } from '$lib/api';
 
 export type Theme = 'dark' | 'light';
 export type Scheme = 'nord' | 'catppuccin' | 'islands';
@@ -104,87 +94,92 @@ const vibrancySetting = percentSetting('vibrancy', VIBRANCY_DEFAULT, '--vibrancy
 export const vibrancy = vibrancySetting.store;
 export const snapVibrancy = vibrancySetting.snap;
 
-/** The load/choose pair of a boolean setting kept by the backend; a failed save reloads the stored value. */
-function backendSetting(
-	store: Writable<boolean>,
-	get: () => Promise<boolean>,
-	set: (on: boolean) => Promise<unknown>,
-	readError: string,
-	afterSet?: () => void
-) {
-	function load() {
-		// Keeps the default on failure; logged so a failing command is not silent.
-		get()
-			.then((on) => store.set(on))
-			.catch((e) => console.error(readError, e));
-	}
+/** The boolean settings kept by the backend that have a store here. */
+type BoolKey =
+	| 'skipRecentAnimations'
+	| 'wheelEffect'
+	| 'dragAsText'
+	| 'nativeDecorations'
+	| 'autoCheckUpdates'
+	| 'whatsNewAfterUpdate';
+
+const boolStores = {} as Record<BoolKey, ReturnType<typeof writable<boolean>>>;
+
+/** Puts the backend's settings into the stores. */
+function show(settings: Settings) {
+	for (const key of Object.keys(boolStores) as BoolKey[]) boolStores[key].set(settings[key]);
+}
+
+/** Reads the backend settings into the stores; on failure they keep their values (logged, so a failing
+ * command is not silent). */
+export function loadSettings() {
+	getSettings()
+		.then(show)
+		.catch((e) => console.error('Could not read the settings:', e));
+}
+
+/** A boolean setting kept by the backend: its store (starting at `initial`) and `choose`, which saves a
+ * new value; a failed save reloads the stored settings. */
+function boolSetting(key: BoolKey, initial: boolean, afterSet?: () => void) {
+	const store = writable(initial);
+	boolStores[key] = store;
 	async function choose(on: boolean) {
 		store.set(on);
 		try {
-			await set(on);
+			show(await updateSettings({ [key]: on }));
 		} catch {
-			load();
+			loadSettings();
 			return;
 		}
 		afterSet?.();
 	}
-	return { load, choose };
-}
-
-/** A boolean setting kept by the backend: its store (starting at `initial`) plus the load/choose pair. */
-function boolSetting(
-	name: string,
-	initial: boolean,
-	get: () => Promise<boolean>,
-	set: (on: boolean) => Promise<unknown>
-) {
-	const store = writable(initial);
-	return { store, ...backendSetting(store, get, set, `Could not read the ${name} setting:`) };
+	return { store, choose };
 }
 
 /** Skip a tab's opening animation if it ran in the last 30 minutes (kept by the backend; default on). */
-export const {
-	store: skipRecentAnimations,
-	load: loadSkipRecentAnimations,
-	choose: chooseSkipRecentAnimations
-} = boolSetting('skip-animations', true, getSkipRecentAnimations, setSkipRecentAnimations);
+export const { store: skipRecentAnimations, choose: chooseSkipRecentAnimations } = boolSetting(
+	'skipRecentAnimations',
+	true
+);
 
 /** Wheel effect on long status lists (kept by the backend; default on). */
-export const {
-	store: wheelEffect,
-	load: loadWheelEffect,
-	choose: chooseWheelEffect
-} = boolSetting('wheel-effect', true, getWheelEffect, setWheelEffect);
+export const { store: wheelEffect, choose: chooseWheelEffect } = boolSetting('wheelEffect', true);
 
 /** Whether a dragged task card also carries its text line for other programs (kept by the backend; default off). */
-export const {
-	store: dragAsText,
-	load: loadDragAsText,
-	choose: chooseDragAsText
-} = boolSetting('drag-as-text', false, getDragAsText, setDragAsText);
+export const { store: dragAsText, choose: chooseDragAsText } = boolSetting('dragAsText', false);
 
-/** Native window decorations setting (desktop; kept by the backend in settings.json, not here). */
-export const nativeDecorations = writable(true);
+/** Look for a new version at start and every few hours (kept by the backend; default on). */
+export const { store: autoCheckUpdates, choose: chooseAutoCheckUpdates } = boolSetting(
+	'autoCheckUpdates',
+	true
+);
+
+/** Open What's new once on the first start of a new version (kept by the backend; default on). */
+export const { store: whatsNewAfterUpdate, choose: chooseWhatsNewAfterUpdate } = boolSetting(
+	'whatsNewAfterUpdate',
+	true
+);
+
 /** Whether the window really has its native frame; on Wayland it follows the setting only after a restart. The own title bar shows while false. */
 export const windowDecorated = writable(true);
 
-function loadWindowDecorated() {
+/** Desktop: reads whether the window has its native frame now. */
+export function loadWindowDecorated() {
 	getWindowDecorated()
 		.then((on) => windowDecorated.set(on))
 		.catch((e) => console.error('Could not read the window frame:', e));
 }
 
-const nativeDecor = backendSetting(
-	nativeDecorations,
-	getNativeDecorations,
-	setNativeDecorations,
-	'Could not read the window decorations setting:',
+/** Native window decorations setting (desktop; kept by the backend in settings.json, not here). */
+export const { store: nativeDecorations, choose: chooseNativeDecorations } = boolSetting(
+	'nativeDecorations',
+	true,
 	// Where the window changed at once the own bar follows; on Wayland this stays as it was.
 	loadWindowDecorated
 );
 
+/** Desktop: the window frame as it is and the settings, as the Appearance card shows them. */
 export function loadNativeDecorations() {
 	loadWindowDecorated();
-	nativeDecor.load();
+	loadSettings();
 }
-export const chooseNativeDecorations = nativeDecor.choose;

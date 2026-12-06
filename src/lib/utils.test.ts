@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	clamp,
-	formatDecimalHours,
+	formatTotal,
 	formatHM,
 	formatMinSec,
 	formatSecsHM,
@@ -10,14 +10,14 @@ import {
 	overrunHours
 } from '$lib/utils';
 
-describe('formatDecimalHours', () => {
+describe('formatTotal', () => {
 	it.each([
-		[1.5, '1.50'],
-		[0, '0.00'],
-		[2, '2.00'],
-		[0.256, '0.26']
+		[2.75, '2:45'],
+		[1.5, '1:30'],
+		[0, ''],
+		[0.005, '']
 	])('%d -> %s', (h, s) => {
-		expect(formatDecimalHours(h)).toBe(s);
+		expect(formatTotal(h)).toBe(s);
 	});
 });
 
@@ -47,10 +47,10 @@ describe('formatSecsHM', () => {
 });
 
 describe('formatSpent', () => {
-	it('shows spent / scheduled, each rounded to the nearest minute', () => {
-		expect(formatSpent(2400, 4500)).toBe('0:40 / 1:15');
-		expect(formatSpent(0, 900)).toBe('0:00 / 0:15');
-		expect(formatSpent(4530, 4529.4)).toBe('1:16 / 1:15');
+	it('shows spent of scheduled, each rounded to the nearest minute', () => {
+		expect(formatSpent(2400, 4500)).toBe('0:40 of 1:15');
+		expect(formatSpent(0, 900)).toBe('0:00 of 0:15');
+		expect(formatSpent(4530, 4529.4)).toBe('1:16 of 1:15');
 	});
 });
 
@@ -59,9 +59,9 @@ describe('formatMinSec', () => {
 		[0, '0:00'],
 		[75, '1:15'],
 		[3599, '59:59'],
-		[3600, '1h 00:00'],
-		[10620, '2h 57:00'],
-		[10560, '2h 56:00']
+		[3600, '1:00:00'],
+		[10620, '2:57:00'],
+		[10560, '2:56:00']
 	])('%d s -> %s', (secs, s) => {
 		expect(formatMinSec(secs)).toBe(s);
 	});

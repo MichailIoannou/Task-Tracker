@@ -1,35 +1,50 @@
 <script lang="ts">
+	import CardSelectionBar from '$lib/components/main/CardSelectionBar.svelte';
 	import DayColumn from '$lib/components/main/DayColumn.svelte';
+	import FoldedDay from '$lib/components/main/FoldedDay.svelte';
 	import PagedTab from '$lib/components/main/PagedTab.svelte';
 	import PeriodNav from '$lib/components/main/PeriodNav.svelte';
 	import PeriodStats from '$lib/components/main/PeriodStats.svelte';
 	import PhoneWeekly from '$lib/components/phone/PhoneWeekly.svelte';
 	import { tasksInWeek } from '$lib/boardTasks';
 	import { tags, tasks } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { isBreakTask } from '$lib/constants';
-	import { today } from '$lib/stores/today';
+	import { today } from '$lib/stores/today.svelte';
 	import { addDays, formatDate, startOfWeek, todayKey } from '$lib/dates';
 	import { isPhone } from '$lib/platform';
-	import { shownWeekDays, WEEK_GRID_CLASS, weekGridStyle } from '$lib/weekGrid';
+	import type { Task } from '$lib/types';
+	import { foldedWeekDays, WEEK_GRID_CLASS, weekGridStyle } from '$lib/weekGrid';
 
 	let page = $state(0);
 	let weekStart = $state(startOfWeek(todayKey()));
 
 	const days = $derived(Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)));
-	const currentWeekStart = $derived(startOfWeek($today));
+	const currentWeekStart = $derived(startOfWeek(today.current));
 	const weekTasks = $derived(tasksInWeek($tasks, days));
-	// Days with nothing on them (usually the weekend) give their width to the others. Breaks with no
-	// time are left out, as DayColumn does not show them, so they cannot keep an empty column.
-	const shownDays = $derived(
-		shownWeekDays(
+	// Monday to Friday always get a full column; an empty Saturday or Sunday folds into a narrow strip.
+	// Breaks with no time are left out, as DayColumn does not show them, so they cannot keep a day open.
+	// `adding`: the folded day whose "+" was pressed, shown full with its New Task box open.
+	let adding = $state<string | null>(null);
+	const folded = $derived.by(() => {
+		const set = foldedWeekDays(
 			days,
 			weekTasks.filter(
-				(t) => !(t.trackedSecs === 0 && $timer?.taskId !== t.id && isBreakTask(t, $tags))
+				(t) => !(t.trackedSecs === 0 && timer.current?.taskId !== t.id && isBreakTask(t, $tags))
 			),
-			$today
-		)
-	);
+			today.current
+		);
+		if (adding) set.delete(adding);
+		return set;
+	});
+	// Keeps the day open until its new task is in the list, so it does not fold and open again.
+	function finishAdding(created: Promise<Task> | null) {
+		if (!created) adding = null;
+		else
+			created
+				.finally(() => (adding = null))
+				.catch((err) => console.error('Could not create the task', err));
+	}
 
 	const range = $derived(
 		`${formatDate(weekStart, { month: 'short', day: 'numeric' })} – ${formatDate(addDays(weekStart, 6), { month: 'short', day: 'numeric', year: 'numeric' })}`
@@ -52,19 +67,28 @@
 		/>
 
 		<!-- Two stacked full-height pages: the week's days, then the statistics. -->
-		<div class="min-h-0 flex-1">
+		<div class="relative min-h-0 flex-1">
+			<CardSelectionBar scope="{weekStart}:{page}" />
 			<PagedTab bind:page>
 				{#snippet first()}
-					<!-- The gutter is kept below `xl` so the statistics' per-day row lines up with the days. -->
-					<div
-						class="h-full overflow-y-auto rounded-lg border p-3 max-xl:[scrollbar-gutter:stable] xl:overflow-hidden"
-					>
+					<!-- No frame of its own: the day columns are already cards. The gutter is kept below `xl`
+					     so the statistics' per-day row lines up with the days. -->
+					<div class="h-full overflow-y-auto max-xl:[scrollbar-gutter:stable] xl:overflow-hidden">
 						<div
 							class="{WEEK_GRID_CLASS} xl:h-full xl:grid-rows-[minmax(0,1fr)]"
-							style={weekGridStyle(shownDays.length)}
+							style={weekGridStyle(days, folded)}
 						>
-							{#each shownDays as date (date)}
-								<DayColumn {date} tasks={weekTasks.filter((t) => t.date === date)} />
+							{#each days as date (date)}
+								{#if folded.has(date)}
+									<FoldedDay {date} onadd={() => (adding = date)} />
+								{:else}
+									<DayColumn
+										{date}
+										tasks={weekTasks.filter((t) => t.date === date)}
+										adding={adding === date}
+										onaddfinish={finishAdding}
+									/>
+								{/if}
 							{/each}
 						</div>
 					</div>
@@ -72,7 +96,7 @@
 				{#snippet second()}
 					<!-- Mounted only while shown, so its count-up starts when the user opens it. -->
 					{#if page === 1}
-						<PeriodStats tasks={weekTasks} days={shownDays} intro="week:{weekStart}" />
+						<PeriodStats tasks={weekTasks} {days} {folded} intro="week:{weekStart}" />
 					{/if}
 				{/snippet}
 			</PagedTab>

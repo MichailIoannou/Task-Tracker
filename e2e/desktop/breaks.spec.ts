@@ -26,7 +26,7 @@ test('the break box shows the total and number of breaks', async ({ page }) => {
 	await openApp(page, '/today');
 	// Seeded: one 15 minute break.
 	await expect(page.getByTestId('break-total')).toHaveText('0:15');
-	await expect(page.getByTestId('break-count')).toHaveText('1');
+	await expect(page.getByTestId('break-count')).toHaveText('1 break');
 });
 
 test('Start break pauses the timed task into a break', async ({ page }) => {
@@ -77,7 +77,7 @@ test('with the day not started, Start break starts the day with a break', async 
 	expect((await calls(page, 'pause_timer')).length).toBe(0);
 });
 
-test('the break box stays bottom left above the timeline while the columns scroll', async ({
+test('the break box sits in the bottom bar between Start day and the timeline, clear of the board', async ({
 	page
 }) => {
 	await openApp(page, '/today');
@@ -95,9 +95,39 @@ test('the break box stays bottom left above the timeline while the columns scrol
 	const after = (await box.boundingBox())!;
 	expect(after).toEqual(before);
 
+	// After the Start day pill, before the timeline, below the board.
+	const pill = (await page.getByRole('button', { name: 'Start day' }).boundingBox())!;
 	const strip = (await timelineStrip(page).boundingBox())!;
-	expect(after.y + after.height).toBeLessThanOrEqual(strip.y);
-	expect(after.x).toBeLessThan(120);
+	const board = (await scroller.boundingBox())!;
+	expect(after.x).toBeGreaterThanOrEqual(pill.x + pill.width);
+	expect(after.x + after.width).toBeLessThanOrEqual(strip.x);
+	expect(after.y).toBeGreaterThanOrEqual(board.y + board.height);
+});
+
+test('the day pill and the break box keep their size in every state; on a break the cup steams', async ({
+	page
+}) => {
+	await openApp(page, '/today');
+	const box = page.getByTestId('break-box');
+	const pill = page.getByRole('button', { name: /^(Start|Stop) day$/ });
+	const sizes = async () => {
+		const [p, b] = [(await pill.boundingBox())!, (await box.boundingBox())!];
+		return [p.width, p.height, b.width, b.height].map(Math.round);
+	};
+	const cupWisps = page.getByTestId('break-cup').locator('path.wisp');
+
+	expect(await sizes()).toEqual([148, 48, 148, 48]);
+	await expect(cupWisps).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Start day' }).click(); // the day starts on a break
+	await expect(box).toHaveAccessibleName('On a break');
+	await expect(cupWisps).toHaveCount(2);
+	await expect(box).toHaveAttribute('aria-disabled', 'true');
+	expect(await sizes()).toEqual([148, 48, 148, 48]);
+
+	await taskCard(page, 'Review pull requests').getByRole('button', { name: 'Start timer' }).click();
+	await expect(cupWisps).toHaveCount(0);
+	expect(await sizes()).toEqual([148, 48, 148, 48]);
 });
 
 test('short breaks are dots on a continuous bar: hover text, moved not resized, a segment when zoomed in', async ({

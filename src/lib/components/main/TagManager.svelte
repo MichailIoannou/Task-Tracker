@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Switch } from '$lib/components/ui/switch';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -9,7 +10,6 @@
 	import { TAG_COLOR_CLASS } from '$lib/tagColors';
 	import { tags, tasks } from '$lib/stores/tasks';
 	import { isPhone } from '$lib/platform';
-	import { tooltipProps } from '$lib/tooltip';
 	import type { Tag } from '$lib/types';
 
 	let pending = $state<Tag | null>(null);
@@ -81,17 +81,14 @@
 					{/each}
 				</div>
 				<div class="ml-auto flex items-center gap-1.5">
-					<Button
-						variant={tag.track ? 'default' : 'outline'}
-						size="sm"
-						aria-pressed={tag.track}
-						aria-label="Track tasks tagged {tag.name} in time totals"
-						{...tooltipProps('Count tasks with this tag in time totals')}
+					<!-- An on/off setting, so a switch like every other one. -->
+					<span class="text-xs text-muted-foreground" aria-hidden="true">Track</span>
+					<Switch
+						checked={tag.track}
+						label="Track tasks tagged {tag.name} in time totals"
 						disabled={isBreak(tag)}
-						onclick={() => updateTag({ ...tag, track: !tag.track })}
-					>
-						Track
-					</Button>
+						onchange={(on) => updateTag({ ...tag, track: on })}
+					/>
 					{#if !isBreak(tag)}
 						<Button
 							variant="ghost"
@@ -116,7 +113,7 @@
 		</Dialog.Header>
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (pending = null)}>Cancel</Button>
-			<Button variant="destructive" onclick={confirmDelete}>Delete</Button>
+			<Button variant="destructive-solid" onclick={confirmDelete}>Delete</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

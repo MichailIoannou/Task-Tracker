@@ -2,10 +2,10 @@
 	import TagBadge from '$lib/components/shared/TagBadge.svelte';
 	import ProgressBar from '$lib/components/shared/ProgressBar.svelte';
 	import { tags } from '$lib/stores/tasks';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { countedTasks, roundMinuteHours, secsByTag, sumHours } from '$lib/totals';
 	import { tagBgClass } from '$lib/tagColors';
-	import { formatDecimalHours } from '$lib/utils';
+	import { formatHM } from '$lib/utils';
 	import type { Task } from '$lib/types';
 	import { createCountUp, scaled, scaledPercent } from '$lib/countUp.svelte';
 
@@ -16,7 +16,7 @@
 	const progress = $derived(count.value);
 
 	const done = $derived(tasks.filter((t) => t.status === 'done'));
-	const running = $derived($timer);
+	const running = $derived(timer.current);
 	const totalHours = $derived(sumHours(tasks, $tags, running));
 	const doneHours = $derived(sumHours(done, $tags, running));
 
@@ -46,7 +46,7 @@
 			label: 'Hours done',
 			value: doneHours,
 			total: totalHours,
-			text: `${formatDecimalHours(scaled(doneHours, progress))} / ${formatDecimalHours(totalHours)}`
+			text: `${formatHM(scaled(doneHours, progress))} / ${formatHM(totalHours)}`
 		}
 	]);
 </script>
@@ -85,9 +85,7 @@
 						percent={scaledPercent(row.hours, maxHours, progress)}
 						colorClass={tagBgClass(row.tag?.color)}
 					/>
-					<span class="w-14 text-right tabular-nums"
-						>{formatDecimalHours(scaled(row.hours, progress))}</span
-					>
+					<span class="w-14 text-right tabular-nums">{formatHM(scaled(row.hours, progress))}</span>
 				</div>
 			{/each}
 		</div>

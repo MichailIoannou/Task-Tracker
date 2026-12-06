@@ -59,7 +59,7 @@ fn locked() -> Option<bool> {
             return None;
         }
         let info = &*(buf as *const WTSINFOEXW);
-        let flags = (info.Level == 1).then(|| info.Data.WTSInfoExLevel1.SessionFlags);
+        let flags = (info.Level == 1).then_some(info.Data.WTSInfoExLevel1.SessionFlags);
         WTSFreeMemory(buf.cast());
         flags.map(|f| f as u32 == WTS_SESSIONSTATE_LOCK)
     }

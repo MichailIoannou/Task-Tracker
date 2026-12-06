@@ -97,7 +97,7 @@ pub(crate) fn record<R: Runtime>(app: &AppHandle<R>, before: Snapshot) {
     }
 }
 
-fn step<R: Runtime>(app: &AppHandle<R>, undo: bool) -> Result<bool, String> {
+pub(crate) fn step<R: Runtime>(app: &AppHandle<R>, undo: bool) -> Result<bool, String> {
     apply_unrecorded(app, |c| {
         let Some(state) = app.try_state::<HistoryState>() else {
             return Ok(false);

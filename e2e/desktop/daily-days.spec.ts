@@ -7,16 +7,14 @@ test('Daily: the header shows the running task with its progress bar, and its do
 	await openApp(page, '/today');
 	await taskCard(page, 'Review pull requests').getByRole('button', { name: 'Start timer' }).click();
 
-	// The row of the heading: the date group (day, date, "Started at"), then the current task (CurrentTimer).
+	// The row of the heading: the date group (day, date), then the current task (CurrentTimer).
 	const header = page.getByRole('heading', { level: 1 }).locator('xpath=../..');
 	await expect(header.getByLabel('Current task title')).toHaveValue('Review pull requests');
 	await expect(header.getByRole('progressbar')).toBeVisible();
 
-	// "Started at" sits right next to the date, inside the same group.
-	const group = page.getByRole('heading', { level: 1 }).locator('xpath=..');
-	const dateBox = await page.getByRole('heading', { level: 1 }).boundingBox();
-	const startedBox = await group.getByText(/^Started at/).boundingBox();
-	expect(startedBox!.x - (dateBox!.x + dateBox!.width)).toBeLessThan(24);
+	// The start time moved out of the header into the Stop day button's second line.
+	await expect(header.getByText(/^Started/)).toHaveCount(0);
+	await expect(page.getByTestId('day-detail')).toHaveText(/^Started \d{1,2}:\d{2}/);
 
 	await header.getByRole('button', { name: 'Pause timer' }).click();
 	expect(await calls(page, 'pause_timer')).toHaveLength(1);

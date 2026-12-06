@@ -5,13 +5,16 @@ import { openApp, pageErrors } from '../helpers';
 const TODAY = '2026-10-14';
 const DAY_NAME = /^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day/;
 
-test('Weekly statistics show hours by tag per shown day, lined up with the day columns', async ({
+test('Weekly statistics show hours by tag per day, lined up with the day columns', async ({
 	page
 }) => {
 	await openApp(page, '/weekly', { today: TODAY });
 
-	// The day columns of the first page, measured before moving to the statistics.
-	const columns = page.getByRole('region', { name: DAY_NAME });
+	// The full day columns of the first page (not a folded empty weekend day, whose cell in the row
+	// below is an empty strip), measured before moving to the statistics.
+	const columns = page
+		.getByRole('region', { name: DAY_NAME })
+		.and(page.locator(':not([data-testid="folded-day"])'));
 	await expect(columns.first()).toBeVisible();
 	const count = await columns.count();
 	const columnBoxes = await Promise.all(
@@ -24,14 +27,14 @@ test('Weekly statistics show hours by tag per shown day, lined up with the day c
 	const cells = row.getByTestId('day-tag-stats');
 	await expect(cells).toHaveCount(count);
 
-	// Today: Learning 1.25, Work 0.75 + 0.25, Home 0.50; the Break is left out.
+	// Today: Learning 1:15, Work 0:45 + 0:15, Home 0:30; the Break is left out.
 	const today = row.getByRole('region', { name: /^Wednesday/ });
 	await expect(today.locator('header')).toContainText(/Oct 14|14 Oct/);
-	await expect(today.locator('header')).toContainText('2.75');
+	await expect(today.locator('header')).toContainText('2:45');
 	await expect(today.getByTestId('day-tag-row')).toHaveText([
-		/Learning\s*1\.25/,
-		/Work\s*1\.00/,
-		/Home\s*0\.50/
+		/Learning\s*1:15/,
+		/Work\s*1:00/,
+		/Home\s*0:30/
 	]);
 	await expect(today).not.toContainText('Break');
 	// Another shown day has tasks but nothing tracked.

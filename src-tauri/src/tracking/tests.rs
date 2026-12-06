@@ -88,7 +88,7 @@ impl Harness {
         app.manage(TimerState(Mutex::new(None)));
         // The minimum segment is off here (the many tests that switch tasks at once expect the old
         // behaviour); the tests of the rule turn it on with `set_min`.
-        let settings = crate::settings::SettingsState::load(None);
+        let (settings, _) = crate::settings::SettingsState::load(None);
         settings.settings.lock().unwrap().min_segment_secs = 0;
         app.manage(settings);
         app.manage(crate::oops::OopsState(Mutex::new(Vec::new())));

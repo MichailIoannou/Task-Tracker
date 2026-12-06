@@ -8,22 +8,29 @@
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import TimerIcon from '@lucide/svelte/icons/timer';
 	import { showPopup } from '$lib/api';
-	import { day } from '$lib/stores/day';
+	import { day } from '$lib/stores/day.svelte';
 	import { dayRunning } from '$lib/tracking';
 	import TitleBar from './TitleBar.svelte';
 	import { windowDecorated } from '$lib/stores/settings';
+	import UpdateButton from '$lib/components/updates/UpdateButton.svelte';
+	import { updater } from '$lib/updates/updater.svelte';
 </script>
 
 {#snippet bar()}
 	{#if $windowDecorated}<span class="hidden items-baseline gap-1 lg:inline-flex">
 			<span class="font-semibold text-foreground">Task Tracker</span>
-			<span class="text-[0.625rem] text-muted-foreground" data-testid="app-version"
-				>v{APP_VERSION}</span
+			<button
+				type="button"
+				class="text-[0.625rem] text-muted-foreground hover:text-foreground"
+				data-testid="app-version"
+				onclick={() => updater.openWhatsNew()}
+				{...tooltipProps('What’s new')}>v{APP_VERSION}</button
 			>
 		</span>{/if}
 	<TabNavigation />
 	<div class="ml-auto flex shrink-0 items-center gap-1">
-		{#if dayRunning($day)}
+		<UpdateButton />
+		{#if dayRunning(day.current)}
 			<Button
 				variant="ghost"
 				size="icon"

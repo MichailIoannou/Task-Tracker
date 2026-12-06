@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DURATION_STEP } from './tracking';
-import { timer } from './stores/timer';
+import { timer } from './stores/timer.svelte';
 import type { Task, Timer } from './types';
 import { startNewTask, submitNewTask } from './newTask';
 

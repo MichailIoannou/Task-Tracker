@@ -38,7 +38,14 @@
 		{ key: 'Ctrl+Z', label: 'Undo' },
 		{ key: 'Ctrl+Shift+Z', label: 'Redo' },
 		{ key: 'Ctrl+Y', label: 'Redo' },
-		{ key: 'Delete', label: 'Delete the focused task card' }
+		{ key: 'Delete', label: 'Delete the focused card or the selection' }
+	];
+	// Multi-select in the lists that have one (cards, task names, the days table): `$lib/selection`.
+	const selectionKeys = [
+		{ label: 'Add to the selection', keys: ['Ctrl+click'] },
+		{ label: 'Select a range', keys: ['Shift+click'] },
+		{ label: 'Select all in the list', keys: ['Ctrl+A'] },
+		{ label: 'Clear the selection', keys: ['Esc'] }
 	];
 
 	function onkeydown(e: KeyboardEvent) {
@@ -92,16 +99,56 @@
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
-	<Popover.Content align="end">
-		<ul class="flex flex-col gap-1.5">
-			{#each [...shortcuts, ...historyKeys] as s (s.key)}
-				<li class="flex items-center justify-between gap-4">
-					<span>{s.label}</span>
-					<kbd class="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs"
-						>{s.key}</kbd
-					>
-				</li>
+	<Popover.Content align="end" class="w-80">
+		<!-- Grouped, with the two Redo keys on one row. -->
+		{@const groups = [
+			[
+				'Views',
+				shortcuts
+					.filter((s) => /^\d$/.test(s.key))
+					.map((s) => ({ label: s.label.replace('Go to ', ''), keys: [s.key] }))
+			],
+			[
+				'Tasks',
+				[
+					...shortcuts.filter((s) => ['n', 'Escape'].includes(s.key)),
+					...historyKeys.filter((s) => s.key === 'Delete')
+				].map((s) => ({ label: s.label, keys: [s.key] }))
+			],
+			['Select', selectionKeys],
+			[
+				'Edit',
+				[
+					{ label: 'Undo', keys: ['Ctrl+Z'] },
+					{ label: 'Redo', keys: ['Ctrl+Shift+Z', 'Ctrl+Y'] }
+				]
+			],
+			[
+				'App',
+				shortcuts
+					.filter((s) => ['t', '?', 'r'].includes(s.key))
+					.map((s) => ({ label: s.label, keys: [s.key] }))
+			]
+		] as const}
+		<div class="flex w-full flex-col gap-3 text-sm">
+			{#each groups as [name, rows] (name)}
+				<div class="flex flex-col gap-1">
+					<div class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+						{name}
+					</div>
+					{#each rows as row (row.label)}
+						<div class="flex items-center justify-between gap-4">
+							<span>{row.label}</span>
+							<span class="flex gap-1">
+								{#each row.keys as k (k)}<kbd
+										class="min-w-6 rounded border border-border bg-muted px-1.5 py-0.5 text-center font-mono text-xs"
+										>{k}</kbd
+									>{/each}
+							</span>
+						</div>
+					{/each}
+				</div>
 			{/each}
-		</ul>
+		</div>
 	</Popover.Content>
 </Popover.Root>

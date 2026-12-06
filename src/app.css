@@ -171,11 +171,12 @@
 }
 
 :root[data-theme='light'] {
-	--base-background: var(--color-nord6);
+	/* The page is nord5, cards are lighter (nord6 towards white), hover is nord6. */
+	--base-background: var(--color-nord5);
 	--base-foreground: var(--color-nord0);
-	--base-card: var(--color-nord5);
-	--base-muted: var(--color-nord5);
-	--base-muted-foreground: var(--color-nord2);
+	--base-card: color-mix(in oklab, var(--color-nord6) 55%, white);
+	--base-muted: var(--color-nord6);
+	--base-muted-foreground: var(--color-nord3);
 	--base-border: var(--color-nord4);
 	--primary: var(--color-nord10);
 	--primary-foreground: var(--color-nord6);

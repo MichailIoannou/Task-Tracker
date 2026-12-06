@@ -3,6 +3,11 @@
 // Android WebView, so a pass here says nothing about engine-specific rendering or behaviour.
 import { defineConfig } from '@playwright/test';
 
+// PW_PORT moves both dev servers (desktop PW_PORT, phone PW_PORT + 1), so runs in sibling worktrees
+// don't reuse each other's server.
+const desktopPort = Number(process.env.PW_PORT) || 4310;
+const phonePort = desktopPort + 1;
+
 export default defineConfig({
 	testMatch: '*.spec.ts',
 	// Traces, reports and failure artefacts. Deliberate screenshots go to e2e/screenshots/<project>/.
@@ -16,16 +21,16 @@ export default defineConfig({
 	// Own ports: `tauri dev` owns 1420 (strictPort).
 	webServer: [
 		{
-			command: 'bunx vite dev --port 4310 --strictPort',
-			url: 'http://127.0.0.1:4310',
+			command: `bunx vite dev --port ${desktopPort} --strictPort`,
+			url: `http://127.0.0.1:${desktopPort}`,
 			reuseExistingServer: true,
 			timeout: 120_000
 		},
 		{
 			// `env`, not a `VITE_PHONE=1` prefix: Windows' shell does not know that form.
-			command: 'bunx vite dev --port 4311 --strictPort',
+			command: `bunx vite dev --port ${phonePort} --strictPort`,
 			env: { VITE_PHONE: '1' },
-			url: 'http://127.0.0.1:4311',
+			url: `http://127.0.0.1:${phonePort}`,
 			reuseExistingServer: true,
 			timeout: 120_000
 		}
@@ -37,7 +42,17 @@ export default defineConfig({
 			use: {
 				browserName: 'chromium',
 				viewport: { width: 1280, height: 800 },
-				baseURL: 'http://127.0.0.1:4310'
+				baseURL: `http://127.0.0.1:${desktopPort}`
+			}
+		},
+		{
+			// Not a test: refreshes the What's new media (skipped unless CAPTURE_WHATS_NEW is set).
+			name: 'whats-new',
+			testDir: 'e2e/whats-new',
+			use: {
+				browserName: 'chromium',
+				viewport: { width: 1280, height: 800 },
+				baseURL: `http://127.0.0.1:${desktopPort}`
 			}
 		},
 		{
@@ -49,7 +64,7 @@ export default defineConfig({
 				isMobile: true,
 				hasTouch: true,
 				deviceScaleFactor: 2,
-				baseURL: 'http://127.0.0.1:4311'
+				baseURL: `http://127.0.0.1:${phonePort}`
 			}
 		}
 	]

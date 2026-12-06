@@ -7,11 +7,12 @@
 	import { popupKeyAction } from '$lib/popupKeys';
 	import { searchTags, tagKeyAction } from '$lib/tagPicker';
 	import { submitNewTask } from '$lib/newTask';
-	import { tags, tasks } from '$lib/stores/tasks';
+	import { hiddenTitles, tags, tasks } from '$lib/stores/tasks';
 	import type { Tag } from '$lib/types';
 	import { createTaskSuggest } from '$lib/taskSuggest.svelte';
-	import { runningTaskId, timer } from '$lib/stores/timer';
+	import { runningTaskId, timer } from '$lib/stores/timer.svelte';
 	import { openTaskInMain } from '$lib/windows';
+	import { hints } from '$lib/hints/hints.svelte';
 	import DurationStep from '$lib/components/shared/DurationStep.svelte';
 	import TimerBar from '$lib/components/shared/TimerBar.svelte';
 	import TimerTime from '$lib/components/shared/TimerTime.svelte';
@@ -29,6 +30,8 @@
 		timerView
 	} from '$lib/tracking';
 	import XIcon from '@lucide/svelte/icons/x';
+	import PauseIcon from '@lucide/svelte/icons/pause';
+	import { tooltipProps } from '$lib/tooltip';
 	import { tagColorClass } from '$lib/tagColors';
 	import { Button } from '$lib/components/ui/button';
 
@@ -36,9 +39,9 @@
 	const [send, receive] = crossfade({ duration: 300 });
 
 	// The timer store changes every second; effects must depend on this instead so a tick doesn't re-run them.
-	const taskId = $derived($runningTaskId ?? undefined);
+	const taskId = $derived(runningTaskId.current ?? undefined);
 	const task = $derived($tasks.find((t) => t.id === taskId));
-	const view = $derived(timerView($timer));
+	const view = $derived(timerView(timer.current));
 	// A boolean, so it changes only when tracking starts or stops. `view` is a new object every
 	// tick, and effects that read `view.tracking` would re-run each second and restart the idle hide.
 	const tracking = $derived(view.tracking);
@@ -127,9 +130,13 @@
 		tags: () => $tags,
 		text: () => text,
 		hidden: () => !!pending,
-		limit: 3
+		hiddenTitles: () => $hiddenTitles,
+		limit: Infinity
 	});
-	const suggestions = $derived(suggest.suggestions);
+	// Only the first two fit the row; a "+N" chip counts the rest.
+	const SHOWN_SUGGESTIONS = 2;
+	const suggestions = $derived(suggest.suggestions.slice(0, SHOWN_SUGGESTIONS));
+	const moreSuggestions = $derived(suggest.suggestions.length - suggestions.length);
 
 	// The new timer arrives as an event after the create/start round trip; swapping the overlay
 	// for the title in the same update is what lets the crossfade pair them.
@@ -149,7 +156,8 @@
 			shownFor = taskId;
 			autoShowPopup();
 		}
-		if (!popupIdleHides(tracking, text + tagQuery)) return;
+		// Not while its hints show: they would vanish mid-read.
+		if (!popupIdleHides(tracking, text + tagQuery) || hints.active) return;
 		const handle = setTimeout(() => getCurrentWindow().hide(), IDLE_MS);
 		return () => clearTimeout(handle);
 	});
@@ -221,7 +229,7 @@
 		}
 		e.preventDefault();
 		if (action === 'toggle-pause') {
-			const timerAction = currentTimerAction($timer);
+			const timerAction = currentTimerAction(timer.current);
 			if (timerAction === 'resume') resumeTimer();
 			else if (timerAction === 'pause') pauseTimer();
 		} else if (canAdjustDuration(view) && task) {
@@ -252,11 +260,13 @@
 		     margin leaves the 28 px button the dot's own room in the row, so the title stays where it is. -->
 		<TrackingDot
 			tracking={view.tracking}
-			pausable={!!$timer && !view.onBreak}
-			resumable={canResume($timer)}
-			class={$timer && (!view.onBreak || canResume($timer)) ? '-m-[9px]' : ''}
+			tone={timer.current ? undefined : 'muted'}
+			pausable={!!timer.current && !view.onBreak}
+			resumable={canResume(timer.current)}
+			hint="popup-dot"
+			class={timer.current && (!view.onBreak || canResume(timer.current)) ? '-m-[9px]' : ''}
 		/>
-		{#if $timer}
+		{#if timer.current}
 			{#key taskId}
 				<button
 					type="button"
@@ -274,6 +284,19 @@
 				data-tauri-drag-region
 				class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
 			/>
+			{#if !view.onBreak}
+				<!-- A labelled Pause button, so pausing does not depend on knowing the dot is one. -->
+				<Button
+					variant="outline"
+					size="icon-xs"
+					class="shrink-0"
+					aria-label="Pause"
+					{...tooltipProps('Pause (starts a break)')}
+					onclick={pauseTimer}
+				>
+					<PauseIcon class="size-3.5" />
+				</Button>
+			{/if}
 		{:else}
 			<span data-tauri-drag-region class="min-w-0 flex-1 truncate text-sm text-muted-foreground"
 				>Not tracking</span
@@ -285,6 +308,7 @@
 			size="icon"
 			class="ml-2 size-6 shrink-0"
 			aria-label="Dismiss"
+			data-hint="popup-hide"
 			onpointerdown={stopActivity}
 			onpointermove={stopActivity}
 			onfocusin={stopActivity}
@@ -304,6 +328,14 @@
 					{s.title}
 				</button>
 			{/each}
+			{#if moreSuggestions > 0}
+				<span
+					class="flex h-6 shrink-0 items-center rounded-full px-1.5 text-xs text-muted-foreground"
+					title="{moreSuggestions} more matching task{moreSuggestions === 1 ? '' : 's'}"
+				>
+					+{moreSuggestions}
+				</span>
+			{/if}
 		</div>
 	{/if}
 	{#if tagging}
@@ -329,7 +361,7 @@
 				placeholder="Search tags"
 				aria-label="Search tags"
 				autocomplete="off"
-				class="h-6 min-w-16 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none placeholder:text-hint focus-visible:ring-2 focus-visible:ring-ring"
+				class="h-6 min-w-16 flex-1 rounded-md border border-input bg-card px-2 text-xs text-foreground outline-none placeholder:text-hint focus-visible:ring-2 focus-visible:ring-ring dark:bg-background"
 			/>
 		</div>
 	{:else}
@@ -355,7 +387,7 @@
 					{onkeydown}
 					placeholder="Start new task"
 					aria-label="Start new task"
-					class="h-8 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none placeholder:text-hint focus-visible:ring-2 focus-visible:ring-ring"
+					class="h-8 w-full rounded-md border border-input bg-card px-2 text-sm text-foreground outline-none placeholder:text-hint focus-visible:ring-2 focus-visible:ring-ring dark:bg-background"
 				/>
 				{#if pending}
 					<span

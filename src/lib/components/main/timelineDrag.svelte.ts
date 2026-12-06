@@ -122,9 +122,39 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 
 	/** Ends the drag: its preview and what it added to the strip go. */
 	function drop() {
+		removeWindowResize();
 		hold.stop();
 		drag = null;
 		hold.clear();
+	}
+
+	/**
+	 * A resize follows the pointer and ends on its release wherever these happen, not only on its handle: the
+	 * preview can take the dragged block off the strip (its end reaching the running block of the same task
+	 * joins the two), which removes the handle and its pointer capture with it. Without these the release was
+	 * lost, the drag stayed half done (its preview on screen, nothing sent) and hovering any handle moved it.
+	 */
+	function onWindowResizeMove(e: PointerEvent) {
+		if (drag?.kind !== 'resize' || drag.done) return;
+		if (e.buttons === 0) endResize(e);
+		else moveResize(e);
+	}
+
+	function onWindowResizeRelease(e: PointerEvent) {
+		removeWindowResize();
+		endResize(e);
+	}
+
+	function addWindowResize() {
+		globalThis.window?.addEventListener('pointermove', onWindowResizeMove);
+		globalThis.window?.addEventListener('pointerup', onWindowResizeRelease);
+		globalThis.window?.addEventListener('pointercancel', onWindowResizeRelease);
+	}
+
+	function removeWindowResize() {
+		globalThis.window?.removeEventListener('pointermove', onWindowResizeMove);
+		globalThis.window?.removeEventListener('pointerup', onWindowResizeRelease);
+		globalThis.window?.removeEventListener('pointercancel', onWindowResizeRelease);
 	}
 
 	/** A block's index among the drawn ones (`layout().blocks`) and among the real ones (`blocks()`, the rules'). */
@@ -279,10 +309,16 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 			future: mode === 'plan',
 			done: false
 		};
+		addWindowResize();
 	}
 
 	function moveResize(e: PointerEvent) {
 		if (drag?.kind !== 'resize' || drag.done) return;
+		// No button down any more: the release happened where the events don't reach us (as `moveMove`).
+		if (e.buttons === 0) {
+			endResize(e);
+			return;
+		}
 		if (e.clientX !== drag.x0) drag.still = false;
 		drag.x = e.clientX;
 		drag.to = wanted(drag);
@@ -297,6 +333,7 @@ export function createTimelineDrag(deps: TimelineDragDeps) {
 	function endResize(e: PointerEvent) {
 		if (drag?.kind !== 'resize' || drag.done) return;
 		const d = drag;
+		removeWindowResize();
 		hold.stop();
 		const at = d.still ? null : target(d, d.to);
 		if (at === null || at === Math.round(d.edge0) || e.type === 'pointercancel') {

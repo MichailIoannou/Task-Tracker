@@ -55,6 +55,22 @@ pub fn register_shortcut(app: &AppHandle) {
 const POPUP_MARGIN: f64 = 16.0;
 #[cfg(desktop)]
 const POPUP_SIZE: (f64, f64) = (380.0, 90.0);
+/// The size while the popup's onboarding hints show: taller, with the bar still at the bottom.
+#[cfg(desktop)]
+const EXPANDED_SIZE: (f64, f64) = (380.0, 240.0);
+
+/// Set while the popup's hints show (`set_popup_expanded`).
+static EXPANDED: AtomicBool = AtomicBool::new(false);
+
+/// The popup's logical size now.
+#[cfg(desktop)]
+fn popup_size() -> (f64, f64) {
+    if EXPANDED.load(Ordering::SeqCst) {
+        EXPANDED_SIZE
+    } else {
+        POPUP_SIZE
+    }
+}
 
 /// Moves the popup to the bottom-right corner of the chosen monitor's work area (the primary
 /// one unless Settings says otherwise).
@@ -67,11 +83,23 @@ pub(crate) fn position_bottom_right<R: tauri::Runtime>(app: &impl Manager<R>) ->
         return Ok(());
     };
 
-    let margin = (POPUP_MARGIN * monitor.scale_factor()).round() as i32;
+    let scale = monitor.scale_factor();
+    let margin = (POPUP_MARGIN * scale).round() as i32;
     let work_area = monitor.work_area();
-    // outer_size() is not reliable before the window is mapped; the popup is undecorated anyway.
-    let size = popup.inner_size()?;
+    let (width, height) = popup_size();
+    // Not `resizable: false` in the config: GTK then freezes the window at its natural
+    // size (200px high) instead of the configured 90. The limits are lifted first so a change
+    // between the normal and the expanded size is never outside them.
+    let size = LogicalSize::new(width, height);
+    popup.set_min_size(None::<LogicalSize<f64>>)?;
+    popup.set_max_size(None::<LogicalSize<f64>>)?;
+    popup.set_size(size)?;
+    popup.set_min_size(Some(size))?;
+    popup.set_max_size(Some(size))?;
 
+    // From the size just set rather than inner_size(), which lags behind a resize (and outer_size()
+    // is not reliable before the window is mapped; the popup is undecorated anyway).
+    let physical = ((width * scale).round() as u32, (height * scale).round() as u32);
     let (x, y) = popup_monitor::physical_bottom_right(
         (
             work_area.position.x,
@@ -79,15 +107,10 @@ pub(crate) fn position_bottom_right<R: tauri::Runtime>(app: &impl Manager<R>) ->
             work_area.size.width,
             work_area.size.height,
         ),
-        (size.width, size.height),
+        physical,
         margin,
     );
     popup.set_position(PhysicalPosition::new(x, y))?;
-    // Not `resizable: false` in the config: GTK then freezes the window at its natural
-    // size (200px high) instead of the configured 90.
-    let size = LogicalSize::new(POPUP_SIZE.0, POPUP_SIZE.1);
-    popup.set_min_size(Some(size))?;
-    popup.set_max_size(Some(size))?;
     Ok(())
 }
 
@@ -106,7 +129,7 @@ pub(crate) fn logical_position<R: tauri::Runtime>(app: &impl Manager<R>) -> Opti
             area.size.height,
         ),
         monitor.scale_factor(),
-        POPUP_SIZE,
+        popup_size(),
         POPUP_MARGIN,
     ))
 }
@@ -216,6 +239,18 @@ pub fn auto_show_popup(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn dismiss_popup(app: AppHandle) {
     dismiss(&app);
+}
+
+/// The popup's hints: grows the popup upwards to the expanded size (its bottom-right corner stays) while
+/// they show, and back to the normal size after.
+#[tauri::command]
+pub fn set_popup_expanded(app: AppHandle, expanded: bool) -> Result<(), String> {
+    EXPANDED.store(expanded, Ordering::SeqCst);
+    #[cfg(desktop)]
+    position_bottom_right(&app).map_err(err)?;
+    #[cfg(mobile)]
+    let _ = app;
+    Ok(())
 }
 
 /// The popup's built-in global key, for Settings > Shortcuts. `None` where the app registers no

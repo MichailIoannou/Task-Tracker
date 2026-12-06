@@ -3,8 +3,16 @@
 	import CompactTask from '$lib/components/shared/CompactTask.svelte';
 	import TaskCard from '$lib/components/shared/TaskCard.svelte';
 	import TimelineMenu from './TimelineMenu.svelte';
+	import BreaksCard from '$lib/components/shared/BreaksCard.svelte';
 	import TaskQuickAdd from '$lib/components/shared/TaskQuickAdd.svelte';
-	import { moveTask, updateTask } from '$lib/api';
+	import { applyBatch, moveTask, updateTask } from '$lib/api';
+	import { moveOps, statusOps } from '$lib/bulk';
+	import {
+		cardSelection,
+		dragGroup,
+		droppedGroup,
+		selectableCard
+	} from '$lib/stores/cardSelection';
 	import { STATUSES } from '$lib/constants';
 	import { tasks as allTasks, tags } from '$lib/stores/tasks';
 	import { draggableTask, taskDropZone } from '$lib/dnd';
@@ -12,10 +20,10 @@
 	import { createTasksFromText } from '$lib/textDrop';
 	import { wheel } from '$lib/wheel';
 	import { wheelEffect } from '$lib/stores/settings';
-	import { timer } from '$lib/stores/timer';
+	import { timer } from '$lib/stores/timer.svelte';
 	import { chronological, firstStart, timedCount } from '$lib/order';
 	import { sumHours } from '$lib/totals';
-	import { formatDecimalHours } from '$lib/utils';
+	import { formatTotal } from '$lib/utils';
 	import { createCountUp, scaled } from '$lib/countUp.svelte';
 	import type { Task, TaskStatus } from '$lib/types';
 
@@ -25,7 +33,8 @@
 		date,
 		compact = false,
 		reorder = false,
-		intro
+		intro,
+		breaks = []
 	}: {
 		status: TaskStatus;
 		tasks: Task[];
@@ -35,7 +44,10 @@
 		reorder?: boolean;
 		/** Opening animation key (the Today tab): cards fade in oldest first, the hours count up. */
 		intro?: string;
+		/** The day's breaks shown as one card at the end (`splitBreaks`'s `taken`), or none. */
+		breaks?: Task[];
 	} = $props();
+	const breakSecs = $derived(breaks.reduce((sum, t) => sum + t.trackedSecs, 0));
 
 	const count = createCountUp(() => intro);
 	const progress = $derived(count.value);
@@ -46,24 +58,33 @@
 	}
 
 	const label = $derived(STATUSES.find((s) => s.value === status)?.label ?? status);
-	const total = $derived(sumHours(tasks, $tags, $timer));
+	const total = $derived(sumHours(tasks, $tags, timer.current));
 	// Timed tasks first, by when they were first timed; the rest in their manual order.
-	const ordered = $derived(chronological(tasks, $timer));
-	const timed = $derived(timedCount(ordered, $timer));
+	const ordered = $derived(chronological(tasks, timer.current));
+	const timed = $derived(timedCount(ordered, timer.current));
 
 	// Timed tasks stand where the clock puts them, so only the untimed tail takes a dropped position.
 	function pinned(id: string) {
 		const task = $allTasks.find((t) => t.id === id);
-		return task && firstStart(task, $timer, Date.now()) !== null ? null : timed;
+		return task && firstStart(task, timer.current, Date.now()) !== null ? null : timed;
 	}
 
 	// The dragged card usually comes from another column, so look it up in the full list.
 	async function drop(id: string, beforeId: string | null) {
+		const group = droppedGroup(id, $allTasks);
+		if (group) return dropGroup(group, beforeId);
 		const task = $allTasks.find((t) => t.id === id);
 		if (!task) return;
 		if (task.status !== status) await updateTask({ ...task, status });
 		if (reorder && pinned(id) !== null) await moveTask(id, beforeId);
 	}
+
+	/** A dragged multi-selection: every card takes this status (and the drop position), as one undo step. */
+	async function dropGroup(group: Task[], beforeId: string | null) {
+		const placed = reorder ? group.filter((t) => pinned(t.id) !== null).map((t) => t.id) : [];
+		await applyBatch([...statusOps(group, status), ...moveOps(placed, beforeId)]);
+	}
+	const selected = $derived(new Set($cardSelection.ids));
 </script>
 
 <section
@@ -78,7 +99,7 @@
 >
 	<header class="flex items-center gap-2 px-1">
 		<StatusBadge {status} />
-		<span class="text-sm text-muted-foreground">{formatDecimalHours(scaled(total, progress))}</span>
+		<span class="text-sm text-muted-foreground">{formatTotal(scaled(total, progress))}</span>
 	</header>
 	<TimelineMenu tasks={ordered}>
 		{#snippet children(props)}
@@ -87,17 +108,25 @@
 					<div
 						role="listitem"
 						data-task-id={task.id}
-						use:draggableTask={{ id: task.id, text: formatTasks([task], $tags) }}
+						use:draggableTask={{
+							id: task.id,
+							text: formatTasks([task], $tags),
+							count: () => dragGroup(task.id).length
+						}}
+						use:selectableCard={task.id}
 						class="rounded-lg"
 						style:opacity={fade(i, ordered.length)}
 					>
 						{#if compact}
-							<CompactTask {task} />
+							<CompactTask {task} selected={selected.has(task.id)} />
 						{:else}
-							<TaskCard {task} />
+							<TaskCard {task} selected={selected.has(task.id)} />
 						{/if}
 					</div>
 				{/each}
+				{#if breaks.length}
+					<div role="listitem"><BreaksCard taken={breaks} secs={breakSecs} /></div>
+				{/if}
 			</div>
 		{/snippet}
 	</TimelineMenu>
