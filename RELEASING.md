@@ -28,14 +28,18 @@ Installed copies check this repository's latest GitHub release at start-up and e
 
 The repository must stay public, because the app downloads updates without signing in. GitHub secrets are not needed, because releases are built on this PC and not in CI.
 
+## Branches
+
+Work for the next version goes to the `canditate` branch. `main` only moves when a version is released: `canditate` is merged into it, and the release is built from `main`.
+
 ## Every release
 
-1. Set the version with `APP_VERSION` in `src/lib/constants.ts`, for example `1.01b`, and give the same version in semver in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, for example `1.1.0-beta`. A unit test fails if they differ.
+1. On `canditate`, set the version with `APP_VERSION` in `src/lib/constants.ts`, for example `1.01b`, and give the same version in semver in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, for example `1.1.0-beta`. A unit test fails if they differ.
 2. Write the notes as a new entry at the top of `BUNDLED_RELEASES` in `src/lib/updates/releases.ts`. If they have new media, re-record it:
    ```powershell
    $env:CAPTURE_WHATS_NEW = 1; bunx playwright test --project=whats-new; Remove-Item Env:CAPTURE_WHATS_NEW
    ```
-3. Merge to main, then tag it and push the tag:
+3. Push `canditate`, open a pull request from `canditate` to `main` (https://github.com/MichailIoannou/Task-Tracker/compare/main...canditate) and merge it. Then tag `main` and push the tag:
    ```powershell
    git checkout main; git pull; bun install; git tag v1.01b; git push origin v1.01b
    ```
