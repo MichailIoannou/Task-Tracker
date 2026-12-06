@@ -1,11 +1,12 @@
 // Release notes bundled with the app, so What's new works offline on the first start of a version.
-// Newest first. When a version ships, its notes go at the top (the same blocks a release's
-// whats-new.json would hold on GitHub); media files go in static/whats-new/ and stay small (posters a
-// few tens of kB). Each image and clip comes in a dark and a light copy, shown with the app's theme;
+// Newest first. When a version ships, its notes go at the top (scripts/release.mjs publishes the
+// top entry with the release, in its latest.json); media files go in static/whats-new/ and stay
+// small (posters a few tens of kB). Each image and clip comes in a dark and a light copy, shown with the app's theme;
 // e2e/whats-new/capture.spec.ts records them from the app.
 
 import { formatDate } from '$lib/dates';
 import type { Theme } from '$lib/stores/settings';
+import { RELEASES_URL } from './github';
 
 /** A media file, or one per theme. */
 export type MediaSrc = string | Record<Theme, string>;
@@ -92,8 +93,7 @@ export function changeCount(release: Release): number {
 export const releaseDate = (release: Release) =>
 	formatDate(release.date, { day: 'numeric', month: 'short', year: 'numeric' });
 
-/** Where releases live online; null until the app is wired to GitHub (the links stay hidden). */
-export const RELEASES_URL: string | null = null;
+export { RELEASES_URL };
 
 /** A release's page online, or null while there is none. */
 export const releaseUrl = (version: string) =>

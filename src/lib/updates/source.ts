@@ -1,14 +1,12 @@
 // Where updates come from. The update store (updater.svelte.ts) only talks to an `UpdateSource`, so the
 // real one can be plugged in without touching the UI.
 //
-// GitHub / Tauri updater, when wired: a `TauriUpdateSource` built on tauri-plugin-updater
-// (@tauri-apps/plugin-updater `check()` → `Update`, `update.download(onEvent)` with its
-// Started / Progress / Finished events, `update.install()`) and @tauri-apps/plugin-process `relaunch()`.
-// The endpoint is the GitHub release's latest.json (plugins.updater.endpoints and pubkey in
-// tauri.conf.json); `notes` there gives `highlights`, and the release's whats-new.json the full blocks.
-// Map the plugin's errors onto `UpdateError` kinds; then return it from `productionSource()` below.
+// The real one is tauriSource.ts (GitHub releases through tauri-plugin-updater).
 
+import { isPhone } from '$lib/platform';
+import { UPDATER_CONFIGURED } from './github';
 import type { Release } from './releases';
+import { tauriUpdateSource } from './tauriSource';
 
 /** A newer version offered by the source; `release` carries its notes (at least the highlights). */
 export type AvailableUpdate = Release;
@@ -43,7 +41,7 @@ export interface UpdateSource {
 	relaunch(): Promise<void>;
 }
 
-/** The source until GitHub is wired: always up to date, so nothing downloads or installs. */
+/** No updates (the browser, the phone, or a build without the signing key): always up to date. */
 export const noUpdateSource: UpdateSource = {
 	check: async () => null,
 	download: async () => {
@@ -55,4 +53,10 @@ export const noUpdateSource: UpdateSource = {
 	relaunch: async () => {}
 };
 
-export const productionSource = (): UpdateSource => noUpdateSource;
+let real: UpdateSource | null = null;
+
+/** The GitHub releases in the desktop app once the release key is set up; otherwise no updates. */
+export function productionSource(): UpdateSource {
+	if (isPhone || !UPDATER_CONFIGURED || !('__TAURI_INTERNALS__' in window)) return noUpdateSource;
+	return (real ??= tauriUpdateSource());
+}

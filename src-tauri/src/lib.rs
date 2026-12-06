@@ -79,6 +79,12 @@ pub fn run() {
             let _ = main.set_focus();
         }
     }));
+    // Desktop: in-app updates from the GitHub releases (endpoint and public key in tauri.conf.json),
+    // and the restart into the installed version.
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init());
     // Windows: the popup's global key (Linux binds its own, see Settings > Shortcuts). The key is
     // registered in setup, not here: a key that is taken would otherwise stop the app from starting.
     #[cfg(windows)]
