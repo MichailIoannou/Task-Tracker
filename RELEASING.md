@@ -7,7 +7,7 @@ Installed copies check this repository's latest GitHub release at start-up and e
 1. **Make the signing key.** Choose a password when it asks:
 
    ```powershell
-   bun tauri signer generate -w "$HOME\.tauri\task-tracker.key"
+   bunx tauri signer generate -w "$HOME\.tauri\task-tracker.key"
    ```
 
    Back up `task-tracker.key` and its password, for example in your password manager. If you lose either one, installed copies can never update again. Never commit the key. Only its public half goes in the repository.

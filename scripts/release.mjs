@@ -65,7 +65,7 @@ const semver = conf.version;
 const keyPath =
 	process.env.TAURI_SIGNING_PRIVATE_KEY_PATH || join(homedir(), '.tauri/task-tracker.key');
 if (!existsSync(keyPath) || !existsSync(`${keyPath}.pub`))
-	die(`no updater key at ${keyPath}. Make one with:\n  bun tauri signer generate -w "${keyPath}"`);
+	die(`no updater key at ${keyPath}. Make one with:\n  bunx tauri signer generate -w "${keyPath}"`);
 const pubkey = readFileSync(`${keyPath}.pub`, 'utf8').trim();
 const updater = conf.plugins.updater;
 if (!updater.pubkey) {
