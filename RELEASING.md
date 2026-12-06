@@ -40,13 +40,26 @@ The repository must stay public, because the app downloads updates without signi
    git checkout main; git pull; git tag v1.01b; git push origin v1.01b
    ```
 4. Build, sign and publish:
+
    ```powershell
    $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = Read-Host -AsSecureString "Key password" | ConvertFrom-SecureString -AsPlainText
    ```
+
    ```powershell
    bun scripts/release.mjs --upload
    ```
-   Without `--upload`, the files are left in `Publish\release-<version>\`. To publish them by hand, open https://github.com/MichailIoannou/Task-Tracker/releases/new, choose the tag, attach every file in the folder and publish. Leave **pre-release** unticked, because the apps only read the latest release.
+
+   **Without gh:** run `bun scripts/release.mjs` (no `--upload`). It leaves everything in `Publish\release-<version>\`:
+   - `Task-Tracker-<version>-setup.exe`, the installer
+   - `latest.json`, which the apps read. It holds the installer's signature, so there is no separate `.sig` to upload.
+   - the What's new media, for example `tracking-dark.webm` and `weekly-light.jpg`
+
+   Then publish the release on the GitHub website:
+   1. Open https://github.com/MichailIoannou/Task-Tracker/releases/new.
+   2. Choose the tag `v<version>` and use the title `Task Tracker <version>`.
+   3. Drag in **every** file from the folder.
+   4. Leave **Set as a pre-release** unticked, and keep **Set as the latest release** ticked. The apps only read the latest release.
+   5. Press **Publish release**.
 
 ## Installing
 
